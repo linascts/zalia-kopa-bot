@@ -21,7 +21,11 @@
       var dir = sessionStorage.getItem('zk-dir');
       if ('onpagereveal' in window) {
         window.addEventListener('pagereveal', function (e) {
-          if (e.viewTransition && dir) e.viewTransition.types.add(dir);
+          // Only day-to-day moves slide. Switching tabs or opening a job is instant:
+          // animating whole pages there caused half-drawn headers on iPhone.
+          if (e.viewTransition) {
+            if (dir) e.viewTransition.types.add(dir); else e.viewTransition.skipTransition();
+          }
           sessionStorage.removeItem('zk-dir');
         });
       } else {
@@ -29,6 +33,13 @@
         sessionStorage.removeItem('zk-dir');
       }
     } catch (e) {}
+    // Back/forward restores the page from memory: never replay a slide there.
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted) {
+        document.documentElement.classList.remove('enter-next', 'enter-prev');
+        try { sessionStorage.removeItem('zk-dir'); } catch (err) {}
+      }
+    });
   })();
 </script>
 <title>{% block title %}Valymai{% endblock %}</title>

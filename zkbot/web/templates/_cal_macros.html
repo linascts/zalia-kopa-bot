@@ -2,9 +2,11 @@
 {% macro header_chunk(chunk, today) -%}
 <div class="c2-chunk c2-hchunk" data-start="{{ chunk.start.isoformat() }}">
   {%- for c in chunk.cols %}
-  <div class="c2-day{% if c.today %} today{% endif %}{% if c.weekend %} we{% endif %}{% if c.day < today %} past{% endif %}{% if c.count %} has{% endif %}"
-       data-date="{{ c.day.isoformat() }}" aria-label="{{ c.day.isoformat() }}{% if c.count %}: {{ c.count }} valym.{% endif %}">
-    <span class="m">{{ c.month }}</span><b>{{ c.num }}</b><span class="wd">{{ c.wd }}</span>
+  <div class="c2-day{% if c.today %} today{% endif %}{% if c.weekend %} we{% endif %}{% if c.day < today %} past{% endif %}{% if c.count %} has{% endif %}{% if c.day.day == 1 %} mstart{% endif %}"
+       data-date="{{ c.day.isoformat() }}" data-month="{{ MONTHS_NOM[c.day.month - 1] }} {{ c.day.year }}"
+       aria-label="{{ c.day.isoformat() }}{% if c.count %}: {{ c.count }} valym.{% endif %}">
+    {%- if c.day.day == 1 %}<span class="mpill">{{ MONTHS_NOM[c.day.month - 1]|upper }}{% if c.day.month == 1 %} {{ c.day.year }}{% endif %}</span>{% endif %}
+    <b>{{ c.num }}</b><span class="wd">{{ c.wd }}</span>
     {%- if c.count %}<i class="n">{{ c.count }}</i>{% endif %}
   </div>
   {%- endfor %}
@@ -15,6 +17,7 @@
 {% set ti = (today - chunk.start).days %}
 <div class="c2-chunk" data-start="{{ chunk.start.isoformat() }}">
   {%- if 0 <= ti < chunk.cols|length %}<div class="c2-todaycol" style="left:calc(var(--w) * {{ ti }})"></div>{% endif %}
+  {%- for c in chunk.cols %}{% if c.day.day == 1 %}<div class="c2-mline" style="left:calc(var(--w) * {{ loop.index0 }})"></div>{% endif %}{% endfor %}
   {%- for b in r.bars %}
   <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)"

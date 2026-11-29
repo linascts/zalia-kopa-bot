@@ -346,7 +346,11 @@ def test_calendar_page_starts_two_weeks_back_with_three_chunks_and_counts(env):
     assert starts == ["2026-11-17", "2026-12-01", "2026-12-15"]
     assert 'data-min="2026-10-02"' in page and 'data-max="2027-05-16"' in page
     # her cleaning on 12-03 (A1, guests arrive the same day) is a fast chip with a count in the header
-    assert re.search(r'data-date="2026-12-03"[^>]*>\s*<span class="m"></span><b>3</b><span class="wd">\w+</span><i class="n">1</i>', page)
+    assert re.search(r'data-date="2026-12-03"[^>]*>\s*<b>3</b><span class="wd">\w+</span><i class="n">1</i>', page)
+    # month boundaries: a pill on the 1st (with the year in January) and a divider line in every row
+    assert re.search(r'class="c2-day[^"]*mstart"[^>]*data-date="2026-12-01"[^>]*>\s*<span class="mpill">GRUODIS</span>', page)
+    assert 'data-month="Gruodis 2026"' in page and '<span id="cal-month" aria-live="polite">Gruodis 2026</span>' in page
+    assert page.count('class="c2-mline"') >= 2
     assert re.search(r'class="c2-mk st-naujas fast"\s+href="/darbas/A1"', page)
 
 
@@ -360,6 +364,8 @@ def test_chunk_endpoint_returns_fragments_per_row_and_respects_bounds(env):
     assert rows[0] == "hdr" and "L1" in rows and "L2" in rows and rows[-1] == "sheets" and "L3" not in rows
     # beyond the 14-day job horizon: planned cleaning from reservations (F1 leaves 12-21, F2 arrives the same day)
     assert re.search(r'class="c2-mk st-planuojamas fast"\s+href="/\?d=2026-12-21"', r.text)
+    jan = c.get("/kalendorius/dalis?nuo=2026-12-29").text
+    assert '<span class="mpill">SAUSIS 2027</span>' in jan
     assert c.get("/kalendorius/dalis?nuo=2027-08-01").status_code == 204  # past +180 days
     assert c.get("/kalendorius/dalis?nuo=2026-08-01").status_code == 204  # before −60 days
     assert c.get("/kalendorius/dalis?nuo=bad").status_code == 400

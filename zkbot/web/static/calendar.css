@@ -101,11 +101,19 @@
 .c2-day{width:var(--w);flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
   font-size:11px;color:var(--soft);line-height:1.1;position:relative;padding:3px 0}
 .c2-day b{font-size:17px;color:var(--ink)}
-.c2-day .m{position:absolute;top:2px;left:4px;font-size:9px;text-transform:uppercase;letter-spacing:.03em;font-weight:700;color:var(--green2)}
+.c2-day .mpill{position:absolute;top:2px;left:3px;z-index:2;white-space:nowrap;font-size:9px;font-weight:700;letter-spacing:.04em;
+  color:#fff;background:var(--green2);border-radius:99px;padding:1px 6px;line-height:13px}
+.c2-day.mstart{box-shadow:inset 2px 0 0 var(--green2)}
+.c2-day.mstart b{margin-top:10px}
+.c2-mline{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--green2);opacity:.55;z-index:1}
+#cal-month{display:inline-block}
+#cal-month.swap{animation:mswap .35s var(--ease)}
+@keyframes mswap{from{opacity:0;transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){#cal-month.swap{animation:none}}
 .c2-day.we b{color:var(--soft)}
 .c2-day.past{opacity:.55}
 .c2-day.today{background:var(--green);color:#fff;border-radius:12px;margin:4px 2px;width:calc(var(--w) - 4px);opacity:1}
-.c2-day.today b,.c2-day.today .m{color:#fff}
+.c2-day.today b{color:#fff}
 .c2-day .n{position:absolute;bottom:3px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--green2);font-size:0}
 .c2-day.today .n{background:#fff}
 

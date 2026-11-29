@@ -32,6 +32,12 @@
     </a>
     {% endfor %}
   </nav>
+  <script>
+    (function () { // centre the selected day before the first paint (no jump)
+      var s = document.getElementById('wstrip'), o = s && s.querySelector('.wday.on');
+      if (o) s.scrollLeft = o.offsetLeft - (s.clientWidth - o.clientWidth) / 2 - s.offsetLeft;
+    })();
+  </script>
 </header>
 
 <main class="daypane" id="daypane">

@@ -46,6 +46,22 @@
     wasAway = away;
   }
 
+  // ---- month + year of the leftmost visible day, in the top bar ----
+  const monthEl = document.getElementById('cal-month');
+  function updateMonth() {
+    if (!monthEl) return;
+    const edge = box.getBoundingClientRect().left + nameWidth() + 2;
+    let label = null;
+    for (const d of box.querySelectorAll('.c2-head .c2-day')) {
+      if (d.getBoundingClientRect().right > edge) { label = d.dataset.month; break; }
+    }
+    if (label && monthEl.textContent !== label) {
+      monthEl.classList.remove('swap'); void monthEl.offsetWidth;
+      monthEl.textContent = label;
+      monthEl.classList.add('swap');
+    }
+  }
+
   // ---- lazy loading: fetch the next two weeks when the scroll nears an edge ----
   let loading = false;
   const chunkDays = +box.dataset.chunk || 14;
@@ -81,6 +97,7 @@
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
       updateToday();
+      updateMonth();
       const margin = colWidth() * 10;
       if (box.scrollLeft < margin) load('prev');
       else if (box.scrollLeft + box.clientWidth > box.scrollWidth - margin) load('next');
@@ -103,5 +120,5 @@
     if (e.key === 'Escape') document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   });
 
-  requestAnimationFrame(() => { goToday(false); updateToday(); });
+  goToday(false); updateToday(); updateMonth();
 })();
