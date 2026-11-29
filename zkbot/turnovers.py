@@ -69,10 +69,15 @@ def _local_moment(res: dict[str, Any], which: str, listing: dict[str, Any]) -> d
     # 1. An explicit planned time on the reservation wins.
     if planned and day:
         return datetime.combine(date.fromisoformat(day[:10]), _hhmm(planned, fallback), tzinfo=tz)
-    # 2. Guesty's checkIn/checkOut are UTC datetimes that already include the
-    #    listing's check-in/out time.
+    # 2. Guesty's checkIn/checkOut carry the real time for this booking
+    #    (including early check-in / late check-out upsells). Although they end
+    #    in "Z", the clock time in them is the property's LOCAL time: on the
+    #    first real run every 11:00 check-out came back as "...T11:00:00Z".
+    #    So keep the wall-clock time and attach the property's timezone
+    #    instead of converting from UTC.
     if iso and "T" in iso:
-        return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(tz)
+        wall = datetime.fromisoformat(iso.replace("Z", "+00:00")).replace(tzinfo=None)
+        return wall.replace(tzinfo=tz)
     # 3. Local date plus the listing default (or our default).
     if day:
         return datetime.combine(date.fromisoformat(day[:10]), _hhmm(default, fallback), tzinfo=tz)

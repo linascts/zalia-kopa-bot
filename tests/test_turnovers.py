@@ -85,11 +85,18 @@ def test_lithuanian_listing():
     assert "Paupys Suite (Vilnius) 11:00–15:00, atvyksta 2 sv." in text
 
 
-def test_utc_times_from_guesty_are_shown_in_local_time():
-    # Guesty v3 checkOut is UTC and already includes the listing time: 09:00Z = 11:00 Vilnius in winter
+def test_guesty_times_are_local_wall_clock():
+    # Guesty sends the local time with a "Z" suffix: 11:00Z means 11:00 in Vilnius
     [j] = build([{"_id": "A", "listingId": "L1", "status": "confirmed",
-                  "checkOutDateLocalized": "2026-12-02", "checkOut": "2026-12-02T09:00:00.000Z"}])
+                  "checkOutDateLocalized": "2026-12-02", "checkOut": "2026-12-02T11:00:00.000Z"},
+                 {"_id": "B", "listingId": "L1", "status": "confirmed",
+                  "checkInDateLocalized": "2026-12-02", "checkIn": "2026-12-02T13:00:00.000Z",
+                  "checkOutDateLocalized": "2026-12-09", "checkOut": "2026-12-09T11:00:00.000Z"}],
+                to="2026-12-02")
     assert j.window_start.strftime("%H:%M") == "11:00"
+    assert j.window_end.strftime("%H:%M") == "13:00"  # early check-in upsell
+    assert j.priority == "skubu"
+    assert str(j.window_start.tzinfo) == "Europe/Vilnius"
 
 
 def test_later_arrival_shows_its_date_not_just_a_time():
