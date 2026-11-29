@@ -460,10 +460,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             cols, rows = cleaner_chunk(c, st_, scope)
             chunks.append({"start": st_, "cols": cols, "rows": rows, "by_id": {r.listing_id: r for r in rows}})
         lo, hi = chunk_bounds(today)
-        agenda = agenda_items(c, today - timedelta(days=7), today + timedelta(days=90))
         return render("calendar.html", c=c, chunks=chunks, rows=chunks[0]["rows"], today=today, tab="kalendorius",
-                      chunk_days=CHUNK, min_start=lo, max_start=hi, agenda=agenda, addr=S.addresses(),
-                      other_regions=", ".join(sorted(scope[2])))
+                      chunk_days=CHUNK, min_start=lo, max_start=hi, other_regions=", ".join(sorted(scope[2])))
 
     @app.get("/kalendorius/dalis")
     def cleaner_calendar_chunk(request: Request, nuo: str):
@@ -482,23 +480,6 @@ def create_app(ctx: Ctx) -> FastAPI:
         cols, rows = cleaner_chunk(c, start, cleaner_cal_scope(c))
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
                       chunk_days=CHUNK, fragments=True)
-
-    def agenda_items(c, start: date, end: date) -> list[tuple[date, list[dict]]]:
-        """Her cleanings by date: real jobs inside the horizon, planned ones beyond it."""
-        today = ctx.now().date()
-        horizon = today + timedelta(days=JOB_HORIZON_DAYS)
-        lo, _ = day_bounds(start)
-        _, hi = day_bounds(min(end, horizon - timedelta(days=1)))
-        days: dict[date, list[dict]] = {}
-        for j in S.jobs_for_cleaner(c["id"], lo, hi):
-            days.setdefault(j.window_start.date(), []).append(
-                {"job": j, "next": S.get_stay(j.next_reservation_id), "time": j.window_start,
-                 "fast": bool(j.next_reservation_id and j.window_end.date() == j.window_start.date())})
-        for d_, items in planned_in_range(c["id"], max(start, horizon), end).items():
-            for p in items:
-                days.setdefault(d_, []).append({"job": None, "stay": p["stay"], "next": p["next"],
-                                                "time": p["stay"].check_out, "fast": p["same_day"]})
-        return [(d_, sorted(v, key=lambda x: x["time"])) for d_, v in sorted(days.items())]
 
     @app.get("/darbas/{rid}")
     def job_page(request: Request, rid: str, perimta: int = 0):

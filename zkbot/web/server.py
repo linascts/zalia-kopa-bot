@@ -9,7 +9,10 @@ import time
 from datetime import datetime, time as dtime, timedelta
 from pathlib import Path
 
+from urllib.parse import urlparse
+
 import httpx
+from fastapi.responses import RedirectResponse
 
 from .. import webpush
 from ..config import Settings
@@ -115,7 +118,8 @@ class Scheduler(threading.Thread):
             store.set_meta("last_sync_error", str(e)[:200])
 
 
-def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str, secure_cookies: bool):
+def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str, secure_cookies: bool,
+          public_url: str = ""):
     data = settings.data_dir
     data.mkdir(parents=True, exist_ok=True)
     secret_path = data / "secret.key"
@@ -130,6 +134,18 @@ def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str,
     ctx = Ctx(LocalStore(settings.db_path), data, secret_path.read_bytes(), admin_password,
               vapid.public_key_b64, pusher, scheduler.request_sync, secure_cookies=secure_cookies)
     app = create_app(ctx)
+
+    # One address for everyone: push subscriptions and the home-screen app belong to a
+    # single origin, so visits to the Fly default name are sent to the public address.
+    canonical = urlparse(public_url).netloc if public_url.startswith("https://") else ""
+    if canonical:
+        @app.middleware("http")
+        async def canonical_host(request, call_next):
+            host = request.headers.get("host", "").split(":")[0]
+            if host.endswith(".fly.dev") and host != canonical:
+                q = f"?{request.url.query}" if request.url.query else ""
+                return RedirectResponse(f"https://{canonical}{request.url.path}{q}", status_code=301)
+            return await call_next(request)
 
     @app.on_event("startup")
     def _start():

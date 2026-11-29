@@ -295,11 +295,11 @@ def test_calendar_shows_other_region_properties_separately(env):
     c, *_ = env
     as_cleaner(c, "4821")
     full = c.get("/kalendorius").text
-    page = full[full.index('id="view-cal"'):]
+    page = full[full.index('id="c2"'):]
     mine_at, other_at = page.index("Mano objektai"), page.index("Kiti objektai")
     assert mine_at < page.index("Genio 9E-2") < other_at < page.index("Kontininku 5A Vila")
     assert "Krokuvos 60" not in full  # Vilnius: not her region
-    assert 'href="/perimti/R1"' in page and '<span class="who">Rasa</span>' in page
+    assert 'href="/perimti/R1"' in page and 'title="Valo: Rasa"' in page and '<i class="who" aria-hidden="true">R</i>' in page
     assert 'href="/darbas/A1"' in page
     assert "2222" not in page and "1111" not in page
 
@@ -365,16 +365,6 @@ def test_chunk_endpoint_returns_fragments_per_row_and_respects_bounds(env):
     assert c.get("/kalendorius/dalis?nuo=bad").status_code == 400
 
 
-def test_agenda_lists_her_cleanings_by_date_including_planned(env):
-    c, *_ = env
-    as_cleaner(c, "4821")
-    page = c.get("/kalendorius").text
-    agenda = page[page.index('id="view-list"'):page.index('id="view-cal"')]
-    assert re.search(r'data-date="2026-12-03"[\s\S]*?href="/darbas/A1"', agenda)
-    assert re.search(r'data-date="2026-12-21"[\s\S]*?Planuojamas', agenda)
-    assert "Kontininku 5A Vila" not in agenda  # only her own cleanings
-
-
 def test_hourly_wide_sync_asks_guesty_for_the_full_calendar_range():
     from datetime import date as D
     from zkbot.__main__ import make_fetcher
@@ -396,3 +386,19 @@ def test_hourly_wide_sync_asks_guesty_for_the_full_calendar_range():
     snap = fetch(D(2026, 12, 1), D(2026, 12, 14), wide=True)
     assert g.calls == [("checkOut", "2026-10-02", "2027-05-30"), ("checkIn", "2026-10-02", "2027-05-30")]
     assert (snap.checkout_from, snap.checkout_to) == (D(2026, 10, 2), D(2027, 5, 30))
+
+
+def test_fly_default_host_redirects_to_the_public_address(tmp_path, monkeypatch):
+    from zkbot.config import Settings
+    from zkbot.web import server
+    monkeypatch.setattr(server.Scheduler, "start", lambda self: None)
+    app = server.build(Settings("id", "secret", tmp_path), lambda a, b: [], admin_password="x" * 12,
+                       vapid_subject="https://zaliakopa.lt", secure_cookies=True,
+                       public_url="https://darbai.zaliakopa.lt")
+    c = TestClient(app, base_url="https://zalia-kopa-valymai.fly.dev")
+    r = c.get("/kalendorius?x=1", follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "https://darbai.zaliakopa.lt/kalendorius?x=1"
+    ok = TestClient(app, base_url="https://darbai.zaliakopa.lt").get("/prisijungti")
+    assert ok.status_code == 200
+    internal = TestClient(app, base_url="http://172.19.0.2:8080").get("/manifest.webmanifest")
+    assert internal.status_code == 200  # health checks hit the machine directly

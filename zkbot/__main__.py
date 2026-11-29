@@ -83,7 +83,7 @@ def run_web(host: str, port: int) -> None:
     public_url = os.environ.get("PUBLIC_URL", f"http://localhost:{port}")
     app = build(s, make_fetcher(g), admin_password=admin_password,
                 vapid_subject=os.environ.get("VAPID_SUBJECT", "https://zaliakopa.lt"),
-                secure_cookies=public_url.startswith("https://"))
+                secure_cookies=public_url.startswith("https://"), public_url=public_url)
     print(f"Valytojų programėlė: {public_url}   Valdymas: {public_url}/admin")
     uvicorn.run(app, host=host, port=port, log_level="info", proxy_headers=True, forwarded_allow_ips="*")
 

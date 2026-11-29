@@ -1,4 +1,5 @@
-// Cleaner calendar: list/calendar toggle, open on today, load two-week chunks as you scroll.
+// Cleaner calendar: open on today, load two-week chunks as you scroll, and make the
+// "Šiandien" button come alive (with an arrow) once today is out of view.
 (function () {
   const root = document.documentElement;
   const appbar = document.getElementById('appbar');
@@ -6,54 +7,53 @@
   setBarHeight();
   window.addEventListener('resize', setBarHeight);
 
-  // ---- view toggle (remembered on this phone) ----
-  const tabs = document.querySelectorAll('.seg [data-view]');
-  const mark = () => tabs.forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === root.dataset.calview)));
-  tabs.forEach(b => b.addEventListener('click', () => {
-    root.dataset.calview = b.dataset.view;
-    try { localStorage.setItem('zk-calview', b.dataset.view); } catch (e) {}
-    mark();
-    goToday(false);
-  }));
-  mark();
-
-  // ---- calendar grid ----
   const box = document.getElementById('c2');
   const sheets = document.getElementById('c2-sheets');
+  const btn = document.getElementById('go-today');
+  if (!box) return;
   const DAY = 864e5;
   const iso = d => d.toISOString().slice(0, 10);
   const addDays = (s, n) => iso(new Date(Date.parse(s + 'T12:00:00Z') + n * DAY));
-  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function colWidth() { const d = box && box.querySelector('.c2-day'); return d ? d.offsetWidth : 56; }
-  function nameWidth() { const n = box && box.querySelector('.c2-corner'); return n ? n.offsetWidth : 0; }
+  const colWidth = () => { const d = box.querySelector('.c2-day'); return d ? d.offsetWidth : 52; };
+  const nameWidth = () => { const n = box.querySelector('.c2-corner'); return n ? n.offsetWidth : 0; };
+  const todayCell = () => box.querySelector('.c2-day.today');
 
   function goToday(animate) {
-    if (root.dataset.calview === 'list') {
-      const t = document.querySelector('.ag-day.today') ||
-        [...document.querySelectorAll('.ag-day')].find(s => s.dataset.date >= (box ? box.dataset.today : ''));
-      if (t) window.scrollTo({ top: t.offsetTop - (appbar ? appbar.offsetHeight : 0) - 8, behavior: animate && smooth ? 'smooth' : 'auto' });
-      else window.scrollTo({ top: 0 });
-      return;
-    }
-    if (!box) return;
-    const cell = box.querySelector('.c2-day.today');
+    const cell = todayCell();
     if (!cell) return;
     // Keep yesterday visible on the left, so today reads as "now".
     const x = cell.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft - nameWidth() - colWidth();
-    box.scrollTo({ left: Math.max(0, x), behavior: animate && smooth ? 'smooth' : 'auto' });
+    box.scrollTo({ left: Math.max(0, x), behavior: animate && !calm ? 'smooth' : 'auto' });
   }
-  const todayBtn = document.getElementById('go-today');
-  if (todayBtn) todayBtn.addEventListener('click', () => goToday(true));
+  if (btn) btn.addEventListener('click', () => goToday(true));
 
-  // Lazy loading: when the scroll gets near either end, fetch the next two weeks.
+  // ---- "Šiandien" state: calm while today is visible, active with an arrow when it isn't ----
+  let wasAway = false;
+  function updateToday() {
+    const cell = todayCell();
+    if (!btn || !cell) return;
+    const r = cell.getBoundingClientRect(), b = box.getBoundingClientRect();
+    const left = b.left + nameWidth();
+    const away = r.right < left + 8 || r.left > b.right - 8;
+    btn.classList.toggle('away', away);
+    btn.classList.toggle('left', away && r.right < left + 8);
+    btn.classList.toggle('right', away && r.left > b.right - 8);
+    if (away && !wasAway) {           // nudge once each time today leaves the screen
+      btn.classList.remove('nudge'); void btn.offsetWidth; btn.classList.add('nudge');
+    }
+    wasAway = away;
+  }
+
+  // ---- lazy loading: fetch the next two weeks when the scroll nears an edge ----
   let loading = false;
-  const chunkDays = box ? +box.dataset.chunk : 14;
+  const chunkDays = +box.dataset.chunk || 14;
   const firstStart = () => box.querySelector('.c2-hchunk').dataset.start;
   const lastStart = () => { const all = box.querySelectorAll('.c2-hchunk'); return all[all.length - 1].dataset.start; };
 
   async function load(side) {
-    if (loading || !box) return;
+    if (loading) return;
     const start = side === 'prev' ? addDays(firstStart(), -chunkDays) : addDays(lastStart(), chunkDays);
     if (start < box.dataset.min || start > box.dataset.max) return;
     loading = true;
@@ -76,19 +76,18 @@
     finally { loading = false; box.classList.remove('loading-' + side); }
   }
 
-  if (box) {
-    let raf = 0;
-    box.addEventListener('scroll', () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const margin = colWidth() * 10;
-        if (box.scrollLeft < margin) load('prev');
-        else if (box.scrollLeft + box.clientWidth > box.scrollWidth - margin) load('next');
-      });
-    }, { passive: true });
-  }
+  let raf = 0;
+  box.addEventListener('scroll', () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      updateToday();
+      const margin = colWidth() * 10;
+      if (box.scrollLeft < margin) load('prev');
+      else if (box.scrollLeft + box.clientWidth > box.scrollWidth - margin) load('next');
+    });
+  }, { passive: true });
 
-  // ---- reservation detail sheets ----
+  // ---- sheets (reservation details, legend) ----
   function openSheet(id) { const s = document.getElementById(id); if (s) s.classList.add('open'); }
   document.addEventListener('click', e => {
     const a = e.target.closest('[data-sheet]');
@@ -104,5 +103,5 @@
     if (e.key === 'Escape') document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   });
 
-  requestAnimationFrame(() => goToday(false));
+  requestAnimationFrame(() => { goToday(false); updateToday(); });
 })();

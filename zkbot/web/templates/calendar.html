@@ -1,88 +1,52 @@
 {% extends "base.html" %}
 {% from "_cal_macros.html" import header_chunk, row_chunk, sheets %}
 {% block title %}Kalendorius{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}">
-<script>
-  // Pick the view before first paint: remembered choice, else the list on phones.
-  (function () {
-    var v = null; try { v = localStorage.getItem('zk-calview'); } catch (e) {}
-    if (v !== 'cal' && v !== 'list') v = window.matchMedia('(max-width: 700px)').matches ? 'list' : 'cal';
-    document.documentElement.setAttribute('data-calview', v);
-  })();
-</script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}">{% endblock %}
 {% block bodyclass %}has-tabs cal-page{% endblock %}
 {% block body %}
-<header class="appbar simple" id="appbar">
-  <div class="appbar-row"><h1 class="page-title">Kalendorius</h1>
-    <button type="button" class="pill-today" id="go-today">Šiandien</button></div>
-  <div class="appbar-row">
-    <div class="seg" role="tablist" aria-label="Vaizdas">
-      <button type="button" role="tab" data-view="list">Tik valymai</button>
-      <button type="button" role="tab" data-view="cal">Kalendorius</button>
-    </div>
-  </div>
+<header class="calbar" id="appbar">
+  <h1>Kalendorius</h1>
+  <a class="help" href="#legend" data-sheet="legend" aria-label="Ką reiškia ženklai?">?</a>
+  <button type="button" class="today-btn" id="go-today" aria-label="Grįžti į šiandieną">
+    <span class="arr arr-l" aria-hidden="true">←</span><span>Šiandien</span><span class="arr arr-r" aria-hidden="true">→</span>
+  </button>
 </header>
 
 <main class="calmain">
-  {# ---- agenda: one big card per cleaning, grouped by date ---- #}
-  <section class="view-list" id="view-list" aria-label="Tik valymai">
-    {% for d, items in agenda %}
-    {% set rel = rel_day(d, today) %}
-    <section class="ag-day{% if d == today %} today{% endif %}{% if d < today %} past{% endif %}" data-date="{{ d.isoformat() }}">
-      <h2 class="ag-date">{{ ["Pirm.","Antr.","Treč.","Ketv.","Penkt.","Šešt.","Sekm."][d.weekday()] }}, {{ MONTHS[d.month - 1] }} {{ d.day }} d.{% if rel %} · <span>{{ rel }}</span>{% endif %}</h2>
-      {% for it in items %}
-        {% set n = it.next %}
-        {% if it.job %}{% set j = it.job %}
-        <a class="jc st-{{ j.status }}{% if it.fast and j.status != 'baigta' %} hot{% endif %}" href="/darbas/{{ j.reservation_id }}">
-          <div class="jc-top"><span class="jc-time">{{ it.time.strftime("%H:%M") }}{% if it.fast %} <i class="zap">⚡</i>{% endif %}</span>
-            <span class="pill p-{{ j.status }}">{{ {'naujas':'Laukia','priimta':'Laukia','vyksta':'Valoma','baigta':'Baigta ✓','problema':'Problema'}.get(j.status, '') }}</span></div>
-          <div class="jc-name">{{ j.listing_name }}</div>
-          <div class="jc-addr">{{ addr.get(j.listing_id) or j.city }}</div>
-        {% else %}{% set st = it.stay %}
-        <a class="jc plan" href="/?d={{ d.isoformat() }}">
-          <div class="jc-top"><span class="jc-time">{{ it.time.strftime("%H:%M") }}{% if it.fast %} <i class="zap">⚡</i>{% endif %}</span>
-            <span class="pill p-plan">Planuojamas</span></div>
-          <div class="jc-name">{{ st.listing_name }}</div>
-          <div class="jc-addr">{{ addr.get(st.listing_id) or st.city }}</div>
-        {% endif %}
-          {% if n %}<div class="jc-guests"><span>Atvyksta {% if it.fast %}<b>{{ n.check_in.strftime("%H:%M") }}</b>{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b></span></div>{% endif %}
-        </a>
-      {% endfor %}
-    </section>
-    {% else %}
-    <div class="summary-card"><div class="empty"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><path d="M15 25l6 6 12-13"/></svg>
-      <div><b>Valymų nėra</b><span>Artimiausiems 3 mėnesiams jums nieko nesuplanuota.</span></div></div></div>
-    {% endfor %}
-  </section>
-
-  {# ---- calendar: properties × days, loaded in two-week chunks as you scroll ---- #}
-  <section class="view-cal" id="view-cal" aria-label="Kalendorius">
-    <div class="c2-legend" aria-hidden="true">
-      <span><i class="lg-chip"></i>valymas</span><span><i class="lg-zap">⚡</i>svečiai atvyksta tą pačią dieną</span>
-      <span><i class="lg-plan"></i>planuojamas</span><span><i class="lg-bar"></i>svečiai gyvena</span>
-    </div>
-    <div class="c2" id="c2" data-min="{{ min_start.isoformat() }}" data-max="{{ max_start.isoformat() }}"
-         data-chunk="{{ chunk_days }}" data-today="{{ today.isoformat() }}" tabindex="0">
-      <div class="c2-inner">
-        <div class="c2-row c2-head" data-row="hdr">
-          <div class="c2-name c2-corner">Objektas</div>
-          <div class="c2-tracks">{% for ch in chunks %}{{ header_chunk(ch, today) }}{% endfor %}</div>
-        </div>
-        {% set ns = namespace(mine=None) %}
-        {% for r in rows %}
-          {% if r.mine != ns.mine %}{% set ns.mine = r.mine %}
-          <div class="c2-group{% if not r.mine %} quiet{% endif %}"><span>{% if r.mine %}Mano objektai{% else %}Kiti objektai{% if other_regions %} · {{ other_regions }}{% endif %}{% endif %}</span></div>{% endif %}
-          <div class="c2-row{% if not r.mine %} other{% endif %}" data-row="{{ r.listing_id }}">
-            <div class="c2-name" title="{{ r.name }}"><b>{{ r.name }}</b><small>{{ r.city }}</small></div>
-            <div class="c2-tracks">{% for ch in chunks %}{{ row_chunk(ch.by_id[r.listing_id], ch, today) }}{% endfor %}</div>
-          </div>
-        {% else %}
-          <div class="cal-empty">Objektų dar nėra. Paprašykite, kad jums priskirtų objektus.</div>
-        {% endfor %}
+  <div class="c2" id="c2" data-min="{{ min_start.isoformat() }}" data-max="{{ max_start.isoformat() }}"
+       data-chunk="{{ chunk_days }}" data-today="{{ today.isoformat() }}" tabindex="0" aria-label="Kalendorius">
+    <div class="c2-inner">
+      <div class="c2-row c2-head" data-row="hdr">
+        <div class="c2-name c2-corner"></div>
+        <div class="c2-tracks">{% for ch in chunks %}{{ header_chunk(ch, today) }}{% endfor %}</div>
       </div>
+      {% set ns = namespace(mine=None) %}
+      {% for r in rows %}
+        {% if r.mine != ns.mine %}{% set ns.mine = r.mine %}
+        <div class="c2-group{% if not r.mine %} quiet{% endif %}"><span>{% if r.mine %}Mano objektai{% else %}Kiti objektai{% if other_regions %} · {{ other_regions }}{% endif %}{% endif %}</span></div>{% endif %}
+        <div class="c2-row{% if not r.mine %} other{% endif %}" data-row="{{ r.listing_id }}">
+          <div class="c2-name" title="{{ r.name }}"><b>{{ r.name }}</b><small>{{ r.city }}</small></div>
+          <div class="c2-tracks">{% for ch in chunks %}{{ row_chunk(ch.by_id[r.listing_id], ch, today) }}{% endfor %}</div>
+        </div>
+      {% else %}
+        <div class="cal-empty">Objektų dar nėra. Paprašykite, kad jums priskirtų objektus.</div>
+      {% endfor %}
     </div>
-    <div id="c2-sheets">{% for ch in chunks %}{{ sheets(ch) }}{% endfor %}</div>
-  </section>
+  </div>
+  <div id="c2-sheets">{% for ch in chunks %}{{ sheets(ch) }}{% endfor %}</div>
+
+  <div class="sheet" id="legend" role="dialog" aria-label="Ženklų reikšmės"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+    <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
+    <h3>Ką reiškia ženklai</h3>
+    <div class="lg"><span class="c2-mk st-naujas demo"><span class="chip">{% include "_broom.svg" %}</span></span>Valymas – reikia išvalyti</div>
+    <div class="lg"><span class="c2-mk st-vyksta demo"><span class="chip">{% include "_broom.svg" %}</span></span>Valoma dabar</div>
+    <div class="lg"><span class="c2-mk st-baigta demo"><span class="chip">✓</span></span>Išvalyta</div>
+    <div class="lg"><span class="c2-mk st-problema demo"><span class="chip">!</span></span>Problema</div>
+    <div class="lg"><span class="c2-mk st-planuojamas demo"><span class="chip">{% include "_broom.svg" %}</span></span>Planuojamas (toliau nei 2 savaitės)</div>
+    <div class="lg"><span class="c2-mk st-naujas fast demo"><span class="chip">{% include "_broom.svg" %}<i class="zap">⚡</i></span></span>Svečiai atvyksta tą pačią dieną</div>
+    <div class="lg"><span class="lg-bar"></span>Svečiai gyvena (paspauskite – pamatysite kiek)</div>
+    <p class="muted">Paspauskite valymo ženklą – atsidarys valymas su laiku ir detalėmis.</p>
+  </div></div>
 </main>
 {% include "_tabs.html" %}
 <script src="/static/calendar.js?v={{ v }}" defer></script>

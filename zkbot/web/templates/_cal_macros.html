@@ -24,9 +24,11 @@
   {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas'}.get(m.status, '') %}
   <{{ 'a' if m.url else 'span' }} class="c2-mk st-{{ m.status }}{% if m.fast %} fast{% endif %}{% if not r.mine %} theirs{% endif %}{% if m.label == 'nepriskirta' %} free{% endif %}"
      {% if m.url %}href="{{ m.url }}"{% endif %} style="left:calc(var(--w) * {{ m.day_index }})"
-     aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, {{ m.label }}{% endif %}">
-    <span class="chip">{% if m.status == 'baigta' %}✓&nbsp;{% elif m.status == 'problema' %}!&nbsp;{% endif %}{{ m.time }}{% if m.fast %}<i class="zap" aria-hidden="true">⚡</i>{% endif %}</span>
-    {%- if m.label %}<span class="who">{{ m.label }}</span>{% endif %}
+     {% if m.label %}title="Valo: {{ m.label }}"{% endif %}
+     aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, valo: {{ m.label }}{% endif %}">
+    <span class="chip">{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% else %}{% include "_broom.svg" %}{% endif %}
+      {%- if m.fast %}<i class="zap" aria-hidden="true">⚡</i>{% endif %}
+      {%- if m.label %}<i class="who{% if m.label == 'nepriskirta' %} free{% endif %}" aria-hidden="true">{% if m.label == 'nepriskirta' %}?{% else %}{{ m.label[:1] }}{% endif %}</i>{% endif %}</span>
   </{{ 'a' if m.url else 'span' }}>
   {%- endfor %}
 </div>
