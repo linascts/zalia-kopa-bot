@@ -83,7 +83,8 @@ CREATE INDEX IF NOT EXISTS stays_dates ON stays (check_out, check_in);
 CREATE TABLE IF NOT EXISTS listings (
     listing_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    city TEXT NOT NULL
+    city TEXT NOT NULL,
+    address TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS outbox (     -- notifications waiting to be sent (quiet hours, grouping)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -155,6 +156,9 @@ class Store:
         self._migrate()
 
     def _migrate(self) -> None:
+        lcols = {r[1] for r in self.db.execute("PRAGMA table_info(listings)")}
+        if "address" not in lcols:
+            self.db.execute("ALTER TABLE listings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         ccols = {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}
         for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0")]:
             if name not in ccols:
@@ -166,6 +170,15 @@ class Store:
                            ("change_kind", "TEXT NOT NULL DEFAULT 'naujas'")]:
             if name not in cols:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
+        # Every page query is bounded to a date window; these keep them fast as data grows.
+        self.db.executescript("""
+            CREATE INDEX IF NOT EXISTS jobs_start ON jobs (window_start);
+            CREATE INDEX IF NOT EXISTS jobs_cleaner_start ON jobs (cleaner_id, window_start);
+            CREATE INDEX IF NOT EXISTS stays_listing_in ON stays (listing_id, check_in);
+            CREATE INDEX IF NOT EXISTS outbox_pending ON outbox (sent_at);
+            CREATE INDEX IF NOT EXISTS log_reservation ON log (reservation_id);
+            CREATE INDEX IF NOT EXISTS properties_cleaner ON properties (cleaner_id);
+        """)
         self.db.commit()
 
     def _now(self) -> str:
@@ -431,9 +444,14 @@ class Store:
         self.db.commit()
 
     # ---- listings ------------------------------------------------------------------------
-    def save_listings(self, rows: list[tuple[str, str, str]]) -> None:
-        self.db.executemany("INSERT OR REPLACE INTO listings VALUES (?,?,?)", rows)
+    def save_listings(self, rows: list[tuple]) -> None:
+        """(listing_id, name, city[, full address]) from Guesty."""
+        self.db.executemany("INSERT OR REPLACE INTO listings (listing_id, name, city, address) VALUES (?,?,?,?)",
+                            [(r[0], r[1], r[2], r[3] if len(r) > 3 else "") for r in rows])
         self.db.commit()
+
+    def addresses(self) -> dict[str, str]:
+        return {r[0]: r[1] for r in self.db.execute("SELECT listing_id, address FROM listings WHERE address != ''")}
 
     def listings(self) -> list[sqlite3.Row]:
         """All properties we know (from Guesty, or failing that from jobs), with settings."""

@@ -1,5 +1,5 @@
 {% extends "admin_base.html" %}{% set page='calendar' %}
-{% block head %}<link rel="stylesheet" href="/static/calendar.css">
+{% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}">
 <style>@media(min-width:800px){.cal{--w:max(58px,calc((min(100vw,1240px) - 2 * max(3vw,14px) - var(--nm) - 4px) / var(--n)))}}</style>{% endblock %}
 {% block main %}
 <div class="bar">

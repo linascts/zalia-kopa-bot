@@ -26,7 +26,7 @@ CALENDAR_DAYS = 45
 class Snapshot:
     turnovers: list[Turnover]
     stays: list[Stay]
-    listings: list[tuple[str, str, str]]  # (listing_id, name, city)
+    listings: list[tuple[str, str, str, str]]  # (listing_id, name, city, address)
     checkout_from: date
     checkout_to: date
     checkin_from: date
@@ -47,7 +47,8 @@ def make_fetcher(g: GuestyClient):
             turnovers=build_turnovers(everything, listings, from_day=first, to_day=last),
             stays=build_stays(everything, listings),
             listings=[(l["_id"], l.get("nickname") or l.get("title") or l["_id"],
-                       (l.get("address") or {}).get("city") or "") for l in listings],
+                       (l.get("address") or {}).get("city") or "", (l.get("address") or {}).get("full") or "")
+                      for l in listings],
             checkout_from=first, checkout_to=co_to, checkin_from=first, checkin_to=ci_to,
         )
     return fetch

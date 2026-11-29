@@ -64,20 +64,20 @@ def as_admin(c):
 # ---- week strip -------------------------------------------------------------------------
 
 def strip_days(page):
-    return re.findall(r'<a href="/\?d=(\d{4}-\d\d-\d\d)" class="[^"]*">\s*<span>', page)
+    return re.findall(r'data-date="(\d{4}-\d\d-\d\d)"', page)
 
 
-def test_strip_contains_the_selected_day_and_pages_by_week(env):
+def test_strip_scrolls_from_last_week_to_six_weeks_ahead_and_marks_the_day(env):
     c, *_ = env
     as_cleaner(c, "4821")
     page = c.get("/").text
-    assert strip_days(page)[0] == "2026-12-01" and len(strip_days(page)) == 7
-    assert 'aria-label="Kita savaitė"' in page and 'href="/?d=2026-12-08"' in page
-
-    page = c.get("/?d=2026-12-10").text  # 2nd week block
     days = strip_days(page)
-    assert days[0] == "2026-12-08" and "2026-12-10" in days
-    assert 'href="/?d=2026-12-01" aria-label="Ankstesnė savaitė"' in page
+    assert days[0] == "2026-11-24" and days[-1] == "2027-01-12" and len(days) == 50
+    assert re.search(r'class="wday on today[^"]*"[^>]*data-date="2026-12-01"', page)
+    assert 'href="/?d=2026-12-02" data-dir="next"' in page and 'data-dir="prev"' in page
+    page = c.get("/?d=2026-12-10").text
+    assert re.search(r'class="wday on[^"]*"[^>]*data-date="2026-12-10"', page)
+    assert "Gruodis 2026" in page and "Šiandien</a>" in page
 
 
 def test_planned_cleanings_beyond_job_horizon_come_from_reservations(env):
@@ -85,10 +85,10 @@ def test_planned_cleanings_beyond_job_horizon_come_from_reservations(env):
     as_cleaner(c, "4821")
     page = c.get("/?d=2026-12-21").text  # day 20: check-out of F1, F2 arrives same day
     assert "Planuojamas" in page and "Genio 9E-2" in page
-    assert "3 suaugę, 2 vaikai" in page and "Planuojamų valymų: <b>1</b>" in page
+    assert "3 suaugę, 2 vaikai" in page and '<div class="sum-n">1</div><div class="sum-l">planuojami' in page
     assert "/darbas/F1" not in page  # no job page yet
     # the strip shows the planned count on that day
-    assert re.search(r'href="/\?d=2026-12-21" class="[^"]*plan[^"]*">\s*<span>\w+</span><b>21</b><i>1</i>', page)
+    assert re.search(r'class="wday on[^"]*plan[^"]*"[^>]*data-date="2026-12-21"[\s\S]*?<i class="cnt">1</i>', page)
 
 
 def test_browsing_is_limited_to_the_known_window(env):
@@ -301,3 +301,35 @@ def test_calendar_shows_other_region_properties_separately(env):
     assert 'href="/perimti/R1"' in page and ">Rasa</span>" in page
     assert 'href="/darbas/A1"' in page
     assert "2222" not in page and "1111" not in page
+
+
+# ---- app shell, caching, profile -------------------------------------------------------------
+
+def test_profile_page_and_tabs(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/profilis").text
+    assert "Asta" in page and "Pajūris" in page and "Genio 9E-2" in page and "Atsijungti" in page
+    assert 'href="/profilis" class="on"' in page and "Kalendorius" in page
+
+
+def test_static_files_are_versioned_and_cached(env):
+    c, *_ = env
+    page = c.get("/prisijungti").text
+    v = re.search(r'/static/app.css\?v=(\w+)', page).group(1)
+    r = c.get(f"/static/app.css?v={v}")
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]
+    assert "immutable" not in c.get("/static/app.css").headers["cache-control"]
+    sw = c.get("/sw.js")
+    assert f"const V = '{v}'" in sw.text and sw.headers["cache-control"] == "no-cache"
+    assert "/offline" in sw.text and "Nėra interneto ryšio" in c.get("/offline").text
+
+
+def test_indexes_exist_and_address_is_shown(env):
+    c, store, *_ = env
+    names = {r[0] for r in store.db.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+    assert {"jobs_start", "jobs_cleaner_start", "stays_listing_in", "outbox_pending"} <= names
+    store.save_listings([("L1", "Genio 9E-2", "Kunigiškės", "Genio g. 9E-2, Kunigiškės, Palangos m.")])
+    as_cleaner(c, "4821")
+    assert "Genio g. 9E-2, Kunigiškės" in c.get("/?d=2026-12-03").text
+    assert "Genio g. 9E-2, Kunigiškės" in c.get("/darbas/A1").text

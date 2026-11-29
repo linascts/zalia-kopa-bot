@@ -181,8 +181,8 @@ def test_cleaner_can_open_any_day_with_arrows_and_date(env):
     c, _ = env
     c.post("/prisijungti", data={"pin": "4821"})
     today = c.get("/").text
-    assert "Labas, Asta!" in today and "Šią dieną valymų nėra" in today
-    assert 'href="/?d=2026-12-02"' in today and 'type="date"' in today
+    assert "Labas, Asta!" in today and "Valymų nėra" in today
+    assert 'href="/?d=2026-12-02" data-dir="next"' in today and 'type="date"' in today
     day = c.get("/?d=2026-12-03").text
     assert "Dovydaitis 94-1B" in day and "2 suaugę, 1 vaikas, 1 kūdikis" in day and "3 naktys" in day
     assert "Kalendorius" in day

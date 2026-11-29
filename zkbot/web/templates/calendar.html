@@ -1,17 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Kalendorius{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/calendar.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs{% endblock %}
 {% block body %}
-<div class="top">
-  <div class="hi">Kalendorius</div>
-  <div class="date">{{ cols[0].day.strftime("%m-%d") }} – {{ cols[-1].day.strftime("%m-%d") }}</div>
-</div>
-<main class="wide">
+<header class="appbar simple">
+  <div class="appbar-row"><h1 class="page-title">Kalendorius</h1>
+    <span class="muted">{{ cols[0].day.strftime("%m-%d") }} – {{ cols[-1].day.strftime("%m-%d") }}</span></div>
   <div class="calnav">
-    <a href="/kalendorius?nuo={{ prev.isoformat() }}" aria-label="Savaitė atgal">◀ 7 d.</a>
+    <a href="/kalendorius?nuo={{ prev.isoformat() }}" data-dir="prev" aria-label="Savaitė atgal">◀ 7 d.</a>
     <a href="/kalendorius" class="{% if start == today %}on{% endif %}">Šiandien</a>
-    <a href="/kalendorius?nuo={{ next.isoformat() }}" aria-label="Savaitė pirmyn">7 d. ▶</a>
+    <a href="/kalendorius?nuo={{ next.isoformat() }}" data-dir="next" aria-label="Savaitė pirmyn">7 d. ▶</a>
   </div>
+</header>
+<main class="wide daypane">
   {% include "_calendar.html" %}
   <p class="hint">Paspauskite spalvotą juostą, kad matytumėte svečių skaičių ir laikus. 🧹 – jūsų valymas.</p>
 </main>

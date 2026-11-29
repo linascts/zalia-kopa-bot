@@ -37,6 +37,8 @@ PROBLEMS = ["Svečiai dar neišvykę", "Kažkas sugedo", "Trūksta patalynės ar
 COAST = {"palanga", "kunigiškės", "šventoji", "nida", "klaipėda", "juodkrantė", "monciškės", "karklė", "giruliai"}
 MONTHS = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "liepos", "rugpjūčio",
           "rugsėjo", "spalio", "lapkričio", "gruodžio"]
+MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis",
+              "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"]
 COOKIE = "zk"
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 
@@ -124,9 +126,26 @@ def create_app(ctx: Ctx) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape())
+    # Cache-busting: every static URL carries ?v=<hash of the static files>, so browsers can
+    # keep them for a year and still get new versions right after a deploy.
+    digest = hashlib.sha1()
+    for f in sorted((HERE / "static").iterdir()):
+        if f.is_file():
+            digest.update(f.name.encode() + f.read_bytes())
+    asset_v = digest.hexdigest()[:10]
+    env.globals["v"] = asset_v
+
+    @app.middleware("http")
+    async def cache_headers(request: Request, call_next):
+        resp = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if request.query_params.get("v")
+                                             else "public, max-age=3600")
+        return resp
     env.globals.update(CHECKLIST=CHECKLIST, PROBLEMS=PROBLEMS, region_of=region_of, lt_date=lt_date,
                        WEEKDAYS=WEEKDAYS, guests_text=guests_text, nights_text=cal.nights_text,
-                       when_text=cal.when_text, CHANNELS=cal.CHANNELS, rel_day=rel_day)
+                       when_text=cal.when_text, CHANNELS=cal.CHANNELS, rel_day=rel_day, MONTHS=MONTHS,
+                       MONTHS_NOM=MONTHS_NOM)
     S = ctx.store
 
     def render(name: str, **kw) -> HTMLResponse:
@@ -181,8 +200,9 @@ def create_app(ctx: Ctx) -> FastAPI:
     # ---- PWA plumbing -----------------------------------------------------------------
     @app.get("/sw.js")
     def sw():
-        return FileResponse(HERE / "static" / "sw.js", media_type="text/javascript",
-                            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+        code = (HERE / "static" / "sw.js").read_text().replace("__VERSION__", asset_v)
+        return Response(code, media_type="text/javascript",
+                        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
 
     @app.get("/manifest.webmanifest")
     def manifest():
@@ -227,49 +247,77 @@ def create_app(ctx: Ctx) -> FastAPI:
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
-        today = ctx.now().date()
-        day = today + timedelta(days=1) if diena == "rytoj" and not d else parse_day(d, today, hi=BROWSE_DAYS)
+        now = ctx.now()
+        today = now.date()
+        last = today + timedelta(days=BROWSE_DAYS)
+        first = today - timedelta(days=7)
+        day = today + timedelta(days=1) if diena == "rytoj" and not d else parse_day(d, today, lo=-7, hi=BROWSE_DAYS)
         horizon = today + timedelta(days=JOB_HORIZON_DAYS)
+
         jobs = S.jobs_for_cleaner(c["id"], *day_bounds(day))
         nxt = {j.reservation_id: S.get_stay(j.next_reservation_id) for j in jobs}
-        planned = planned_cleanings(c["id"], day) if day >= horizon else []
+        planned_by_day = planned_in_range(c["id"], horizon, last)
+        planned = planned_by_day.get(day, []) if day >= horizon else []
 
-        # Week strip: the 7-day block (counted from today) that contains the selected day.
-        ws = today + timedelta(days=7 * ((day - today).days // 7))
-        lo, _ = day_bounds(ws)
-        week_jobs = S.jobs_for_cleaner(c["id"], lo, lo + timedelta(days=7))
+        # Week strip: one bounded query for jobs, one for planned cleanings.
+        lo, _ = day_bounds(first)
+        _, hi = day_bounds(last)
+        counts: dict[date, int] = {}
+        for j in S.jobs_for_cleaner(c["id"], lo, hi):
+            counts[j.window_start.date()] = counts.get(j.window_start.date(), 0) + 1
         strip = []
-        for i in range(7):
-            d_ = ws + timedelta(days=i)
-            if d_ < horizon:
-                strip.append((d_, sum(1 for j in week_jobs if j.window_start.date() == d_), False))
-            else:
-                strip.append((d_, len(planned_cleanings(c["id"], d_)), True))
-        last = today + timedelta(days=BROWSE_DAYS)
+        for i in range((last - first).days + 1):
+            d_ = first + timedelta(days=i)
+            plan = d_ >= horizon
+            strip.append({"day": d_, "n": len(planned_by_day.get(d_, [])) if plan else counts.get(d_, 0),
+                          "plan": plan, "today": d_ == today, "on": d_ == day})
+
+        done = sum(1 for j in jobs if j.status == "baigta")
+        upcoming = [j for j in jobs if j.status != "baigta" and (day != today or j.window_end >= now)]
         return render("list.html", c=c, jobs=jobs, planned=planned, day=day, today=today, nxt=nxt, strip=strip,
-                      strip_prev=ws - timedelta(days=7) if ws > today - timedelta(days=60) else None,
-                      strip_next=ws + timedelta(days=7) if ws + timedelta(days=7) <= last else None,
-                      prev=day - timedelta(days=1), next=day + timedelta(days=1) if day < last else None,
-                      tab="darbai", left=sum(1 for j in jobs if j.status != "baigta"), last=last,
+                      prev=day - timedelta(days=1) if day > first else None,
+                      next=day + timedelta(days=1) if day < last else None,
+                      first=first, last=last, tab="darbai", done=done, left=len(jobs) - done,
+                      next_job=upcoming[0] if upcoming else None, addr=S.addresses(),
                       team=team_cleanings(c, day, jobs))
 
-    def planned_cleanings(cid: int, day: date) -> list[dict]:
-        """Beyond the job horizon: check-outs at her properties, from stored reservations."""
+    def planned_in_range(cid: int, start: date, end: date) -> dict[date, list[dict]]:
+        """Beyond the job horizon: check-outs at her properties, worked out from stored reservations."""
         mine = S.listing_ids_for_cleaner(cid)
-        if not mine:
-            return []
-        lo, hi = day_bounds(day)
-        stays = S.stays_overlapping(lo - timedelta(days=60), hi + timedelta(days=60), listing_ids=mine)
-        out = []
+        if not mine or end < start:
+            return {}
+        lo, _ = day_bounds(start)
+        _, hi = day_bounds(end)
+        stays = S.stays_overlapping(lo, hi + timedelta(days=45), listing_ids=mine)
+        by_listing: dict[str, list] = {}
         for st in stays:
-            if st.check_out.date() != day:
+            by_listing.setdefault(st.listing_id, []).append(st)
+        out: dict[date, list[dict]] = {}
+        for st in stays:
+            day_ = st.check_out.date()
+            if not start <= day_ <= end:
                 continue
-            following = [n for n in stays if n.listing_id == st.listing_id and n.id != st.id
-                         and n.check_in >= st.check_out]
+            following = [n for n in by_listing[st.listing_id] if n.id != st.id and n.check_in >= st.check_out]
             nxt_stay = min(following, key=lambda n: n.check_in, default=None)
-            out.append({"stay": st, "next": nxt_stay,
-                        "same_day": bool(nxt_stay and nxt_stay.check_in.date() == day)})
-        return sorted(out, key=lambda p: (p["stay"].check_out, p["stay"].listing_name))
+            out.setdefault(day_, []).append({"stay": st, "next": nxt_stay,
+                                             "same_day": bool(nxt_stay and nxt_stay.check_in.date() == day_)})
+        for v in out.values():
+            v.sort(key=lambda p: (p["stay"].check_out, p["stay"].listing_name))
+        return out
+
+    @app.get("/profilis")
+    def profile(request: Request):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        props = list(S.db.execute(
+            "SELECT l.name, l.city FROM properties p JOIN listings l ON l.listing_id=p.listing_id "
+            "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],)))
+        return render("profile.html", c=c, props=props, devices=len(S.subs_for(c["id"])), tab="profilis")
+
+    @app.get("/offline")
+    def offline():
+        return render("offline.html")
 
     def cleaner_regions(c) -> set[str]:
         """Her region(s): her own setting plus the regions of the properties assigned to her."""
@@ -398,7 +446,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
         return render("job.html", c=c, job=job, checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
-                      taken=bool(perimta),
+                      taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id))
 

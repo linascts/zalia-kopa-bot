@@ -42,3 +42,4 @@ select,input[type=text],input[type=password],textarea{font:inherit;padding:7px 9
 .btn.danger-solid{background:var(--red);border-color:var(--red);color:#fff}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 18px}
 label{font-weight:700}
+[hidden]{display:none!important}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Profilis{% endblock %}
+{% block bodyclass %}has-tabs{% endblock %}
+{% block body %}
+<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Profilis</h1></div></header>
+<main class="daypane">
+  <section class="card profile-card">
+    <div class="avatar" aria-hidden="true">{{ c.name[:1] }}</div>
+    <div><div class="pname">{{ c.name }}</div><div class="muted">{{ c.region or "Regionas nenurodytas" }}</div></div>
+  </section>
+
+  <h2 class="lbl">Pranešimai</h2>
+  <section class="card" id="push-card">
+    <p class="push-state" id="push-state">Tikrinama…</p>
+    <button type="button" class="big" id="push-enable" hidden>🔔 Įjungti pranešimus</button>
+    <button type="button" class="big light" id="push-test" hidden>Siųsti bandomąjį pranešimą</button>
+    <p class="muted small">Įrenginių su pranešimais: {{ devices }}</p>
+  </section>
+
+  <h2 class="lbl">Programėlė telefone</h2>
+  <section class="card howto">
+    <p><b>iPhone:</b> Safari → <span class="kbd">Bendrinti ⬆︎</span> → „Pridėti prie pradžios ekrano“. Tada atidarykite iš ikonos.</p>
+    <p><b>Android:</b> Chrome → <span class="kbd">⋮</span> → „Įdiegti programą“.</p>
+  </section>
+
+  <h2 class="lbl">Mano objektai ({{ props|length }})</h2>
+  <section class="card">
+    {% for p in props %}<div class="row"><span>{{ p.name }}</span><b>{{ p.city }}</b></div>
+    {% else %}<p class="muted">Kol kas nepriskirta. Paklauskite Lino.</p>{% endfor %}
+  </section>
+
+  <a class="big sec" href="/atsijungti" data-logout>Atsijungti</a>
+</main>
+{% include "_tabs.html" %}
+{% endblock %}

@@ -50,3 +50,7 @@
 .mk-who{position:absolute;top:40px;font-size:10px;line-height:16px;color:var(--soft);white-space:nowrap;max-width:calc(var(--w) * 1.2);overflow:hidden;text-overflow:ellipsis;z-index:2;pointer-events:none}
 .mk-who.free{color:var(--orange);font-weight:700}
 .mk.free{border-style:dashed;background:transparent}
+/* Calendar navigation inside the green app bar (cleaner app) */
+.appbar .calnav{padding:8px 16px 0;max-width:640px;margin:0 auto 0;gap:8px}
+.appbar .calnav a{border:0;background:rgba(255,255,255,.16);color:#fff;min-height:48px}
+.appbar .calnav a.on{background:#fff;color:var(--green)}

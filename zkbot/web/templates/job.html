@@ -1,13 +1,21 @@
 {% extends "base.html" %}
 {% block body %}
 {% set same = job.next_reservation_id and job.window_end.date() == job.window_start.date() %}
+{% set step = {'naujas': 0, 'priimta': 0, 'vyksta': 1, 'problema': 1, 'baigta': 2, 'atsaukta': 0}[job.status] %}
 <div class="top">
-  <a class="back" href="/{% if job.window_start.date() != today %}?d={{ job.window_start.date().isoformat() }}{% endif %}">← Atgal</a>
+  <a class="back" href="/{% if job.window_start.date() != today %}?d={{ job.window_start.date().isoformat() }}{% endif %}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
   <div class="hi">{{ job.listing_name }}</div>
-  <div class="date">{{ lt_date(job.window_start.date()) }}</div>
+  <div class="date">{{ lt_date(job.window_start.date()) }} · {{ job.window_start.strftime("%H:%M") }}</div>
+  {% if address %}<div class="top-addr">📍 {{ address }}</div>{% endif %}
 </div>
 <main>
   {% if taken %}<div class="banner ok" role="status">✓ Valymas perimtas – dabar jis jūsų.</div>{% endif %}
+  <ol class="stepper big-stepper" aria-label="Eiga">
+    <li class="{% if step > 0 %}done{% elif step == 0 %}cur{% endif %}">Laukia</li>
+    <li class="{% if step > 1 %}done{% elif step == 1 %}cur{% endif %}{% if job.status == 'problema' %} bad{% endif %}">{% if job.status == 'problema' %}Problema{% else %}Valoma{% endif %}</li>
+    <li class="{% if step == 2 %}done cur{% endif %}">Baigta</li>
+  </ol>
   {% include "_stays.html" %}
 
   {% if access %}

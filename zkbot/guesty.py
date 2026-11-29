@@ -147,7 +147,7 @@ class GuestyClient:
     # ---- data -----------------------------------------------------------
 
     def listings(self) -> list[dict[str, Any]]:
-        fields = "_id nickname title address.city timezone defaultCheckInTime defaultCheckOutTime active"
+        fields = "_id nickname title address.city address.full timezone defaultCheckInTime defaultCheckOutTime active"
         return list(self._paged("/listings", {"fields": fields}))
 
     def reservations_between(self, field: str, start: str, end: str) -> list[dict[str, Any]]:
