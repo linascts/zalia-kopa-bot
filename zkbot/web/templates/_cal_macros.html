@@ -1,0 +1,47 @@
+{# Building blocks of the cleaner calendar. Each chunk covers chunk_days days. #}
+{% macro header_chunk(chunk, today) -%}
+<div class="c2-chunk c2-hchunk" data-start="{{ chunk.start.isoformat() }}">
+  {%- for c in chunk.cols %}
+  <div class="c2-day{% if c.today %} today{% endif %}{% if c.weekend %} we{% endif %}{% if c.day < today %} past{% endif %}{% if c.count %} has{% endif %}"
+       data-date="{{ c.day.isoformat() }}" aria-label="{{ c.day.isoformat() }}{% if c.count %}: {{ c.count }} valym.{% endif %}">
+    <span class="m">{{ c.month }}</span><b>{{ c.num }}</b><span class="wd">{{ c.wd }}</span>
+    {%- if c.count %}<i class="n">{{ c.count }}</i>{% endif %}
+  </div>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{% macro row_chunk(r, chunk, today) -%}
+{% set ti = (today - chunk.start).days %}
+<div class="c2-chunk" data-start="{{ chunk.start.isoformat() }}">
+  {%- if 0 <= ti < chunk.cols|length %}<div class="c2-todaycol" style="left:calc(var(--w) * {{ ti }})"></div>{% endif %}
+  {%- for b in r.bars %}
+  <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
+     data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)"
+     aria-label="Svečiai: {{ b.guests_long }}">{{ b.label }}</a>
+  {%- endfor %}
+  {%- for m in r.markers %}
+  {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas'}.get(m.status, '') %}
+  <{{ 'a' if m.url else 'span' }} class="c2-mk st-{{ m.status }}{% if m.fast %} fast{% endif %}{% if not r.mine %} theirs{% endif %}{% if m.label == 'nepriskirta' %} free{% endif %}"
+     {% if m.url %}href="{{ m.url }}"{% endif %} style="left:calc(var(--w) * {{ m.day_index }})"
+     aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, {{ m.label }}{% endif %}">
+    <span class="chip">{% if m.status == 'baigta' %}✓&nbsp;{% elif m.status == 'problema' %}!&nbsp;{% endif %}{{ m.time }}{% if m.fast %}<i class="zap" aria-hidden="true">⚡</i>{% endif %}</span>
+    {%- if m.label %}<span class="who">{{ m.label }}</span>{% endif %}
+  </{{ 'a' if m.url else 'span' }}>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{% macro sheets(chunk) -%}
+{% for r in chunk.rows %}{% for b in r.bars %}
+<div class="sheet" id="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" role="dialog" aria-label="Rezervacija"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
+  <h3>{{ r.name }}</h3>
+  <div class="srow"><span>Atvyksta</span><b>{{ b.check_in_text }}</b></div>
+  <div class="srow"><span>Išvyksta</span><b>{{ b.check_out_text }}</b></div>
+  <div class="srow"><span>Trukmė</span><b>{{ b.nights }}</b></div>
+  <div class="srow"><span>Svečiai</span><b>{{ b.guests_long }}</b></div>
+  {% if b.job_url %}<a class="sbtn" href="{{ b.job_url }}">{{ b.job_label }}</a>{% endif %}
+</div></div>
+{% endfor %}{% endfor %}
+{%- endmacro %}

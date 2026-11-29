@@ -18,8 +18,11 @@ from .turnovers import Stay, Turnover, build_stays, build_turnovers
 
 # Look this far past the last check-out to find the next arrival.
 LOOKAHEAD_DAYS = 30
-# How far ahead the calendar shows reservations.
+# Every 10 minutes: reservations this far ahead (enough for the next weeks' cleanings).
 CALENDAR_DAYS = 45
+# Once an hour: the calendar's full range, so cleaners can scroll back and far ahead.
+WIDE_PAST_DAYS = 60
+WIDE_FUTURE_DAYS = 180
 
 
 @dataclass
@@ -36,12 +39,14 @@ class Snapshot:
 def make_fetcher(g: GuestyClient):
     """fetch(first, last) -> Snapshot: cleaning jobs for check-outs first..last, plus
     every stay the calendar needs. Three read-only Guesty requests (plus paging)."""
-    def fetch(first: date, last: date) -> Snapshot:
+    def fetch(first: date, last: date, wide: bool = False) -> Snapshot:
         listings = [l for l in g.listings() if l.get("active", True)]
-        co_to = max(last, first + timedelta(days=CALENDAR_DAYS))
-        ci_to = max(last + timedelta(days=LOOKAHEAD_DAYS), first + timedelta(days=CALENDAR_DAYS))
-        departures = g.reservations_between("checkOut", first.isoformat(), co_to.isoformat())
-        arrivals = g.reservations_between("checkIn", first.isoformat(), ci_to.isoformat())
+        ahead = WIDE_FUTURE_DAYS if wide else CALENDAR_DAYS
+        frm = first - timedelta(days=WIDE_PAST_DAYS) if wide else first
+        co_to = max(last, first + timedelta(days=ahead))
+        ci_to = max(last + timedelta(days=LOOKAHEAD_DAYS), first + timedelta(days=ahead))
+        departures = g.reservations_between("checkOut", frm.isoformat(), co_to.isoformat())
+        arrivals = g.reservations_between("checkIn", frm.isoformat(), ci_to.isoformat())
         everything = departures + arrivals
         return Snapshot(
             turnovers=build_turnovers(everything, listings, from_day=first, to_day=last),
@@ -49,7 +54,7 @@ def make_fetcher(g: GuestyClient):
             listings=[(l["_id"], l.get("nickname") or l.get("title") or l["_id"],
                        (l.get("address") or {}).get("city") or "", (l.get("address") or {}).get("full") or "")
                       for l in listings],
-            checkout_from=first, checkout_to=co_to, checkin_from=first, checkin_to=ci_to,
+            checkout_from=frm, checkout_to=co_to, checkin_from=frm, checkin_to=ci_to,
         )
     return fetch
 

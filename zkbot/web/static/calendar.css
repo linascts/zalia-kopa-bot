@@ -54,3 +54,106 @@
 .appbar .calnav{padding:8px 16px 0;max-width:640px;margin:0 auto 0;gap:8px}
 .appbar .calnav a{border:0;background:rgba(255,255,255,.16);color:#fff;min-height:48px}
 .appbar .calnav a.on{background:#fff;color:var(--green)}
+
+/* =====================================================================
+   Cleaner calendar (c2): one scroll box, sticky names and dates,
+   cleanings as big tappable chips, reservations as calm bars behind.
+   ===================================================================== */
+.cal-page main.calmain{max-width:none;padding:0}
+.seg{display:flex;width:100%;background:rgba(255,255,255,.16);border-radius:14px;padding:4px;gap:4px;margin-top:6px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.seg button[aria-selected=true]{background:#fff;color:var(--green)}
+.pill-today{border:0;cursor:pointer;font:inherit}
+
+html[data-calview=list] .view-cal{display:none}
+html[data-calview=cal] .view-list{display:none}
+
+/* ---- list view ---- */
+.view-list{max-width:640px;margin:0 auto;padding:8px 16px 24px}
+.ag-day{margin-bottom:6px}
+.ag-date{position:sticky;top:var(--appbar-h,0px);z-index:5;background:var(--bg);padding:12px 4px 8px;font-size:19px;margin:0}
+.ag-date span{color:var(--green2)}
+.ag-day.past{opacity:.62}
+.zap{font-style:normal}
+
+/* ---- calendar view ---- */
+.view-cal{padding:8px 0 0}
+.c2-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--soft);padding:2px 16px 8px}
+.c2-legend i{display:inline-block;vertical-align:-3px;margin-right:6px;font-style:normal}
+.lg-chip{width:22px;height:16px;border-radius:6px;background:var(--green)}
+.lg-plan{width:22px;height:16px;border-radius:6px;border:2px dashed var(--green2)}
+.lg-bar{width:22px;height:8px;border-radius:4px;background:var(--green-soft);box-shadow:inset 0 0 0 1px #b9d9c3;vertical-align:1px!important}
+.c2{
+  --w:60px;--nm:118px;--rh:76px;
+  position:relative;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  height:calc(100dvh - var(--appbar-h,120px) - 76px - var(--safe-b) - 44px);min-height:320px;
+  background:var(--paper);border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+}
+@media(min-width:800px){.c2{--w:68px;--nm:220px;margin:0 16px;border:1px solid var(--line);border-radius:16px}}
+.c2-inner{display:inline-block;min-width:100%}
+.c2-row{display:flex;min-height:var(--rh);border-bottom:1px solid var(--line)}
+.c2-tracks{display:flex;flex:none}
+.c2-name{position:sticky;left:0;z-index:4;width:var(--nm);flex:none;background:var(--paper);padding:8px 10px;
+  border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;line-height:1.2;
+  box-shadow:4px 0 8px -6px rgba(0,0,0,.25)}
+.c2-name b{font-size:15px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.c2-name small{color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c2-row.other .c2-name b{color:var(--soft)}
+
+/* sticky date header */
+.c2-head{position:sticky;top:0;z-index:6;min-height:76px;background:var(--paper);box-shadow:0 2px 6px -4px rgba(0,0,0,.25)}
+.c2-head .c2-name{z-index:7}
+.c2-corner{font-size:13px;color:var(--soft);font-weight:700}
+.c2-hchunk{display:flex}
+.c2-day{width:var(--w);flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:12px;color:var(--soft);line-height:1.15;position:relative;padding:4px 0}
+.c2-day b{font-size:18px;color:var(--ink)}
+.c2-day .m{font-size:10px;min-height:12px;text-transform:uppercase;letter-spacing:.03em;font-weight:700}
+.c2-day.we b{color:var(--soft)}
+.c2-day.past{opacity:.55}
+.c2-day.today{background:var(--green);color:#fff;border-radius:12px;margin:3px 0;opacity:1}
+.c2-day.today b{color:#fff}
+.c2-day .n{margin-top:3px;min-width:22px;height:18px;line-height:18px;border-radius:99px;
+  background:var(--green2);color:#fff;font-style:normal;font-size:12px;font-weight:700;text-align:center;padding:0 5px}
+.c2-day:not(.has)::after{content:"";height:18px;margin-top:3px}
+.c2-day.today .n{background:#fff;color:var(--green)}
+
+/* row tracks */
+.c2-chunk{position:relative;flex:none;width:calc(var(--w) * 14);
+  background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:var(--w) 100%}
+.c2-hchunk{background:none}
+.c2-todaycol{position:absolute;top:0;bottom:0;width:var(--w);background:rgba(43,122,75,.10)}
+.c2-group{position:relative;background:var(--bg);border-bottom:1px solid var(--line)}
+.c2-group span{position:sticky;left:0;display:inline-block;padding:8px 12px;font-weight:700;font-size:14px}
+.c2-group.quiet span{color:var(--soft)}
+
+/* reservations: thin, quiet bars at the top of the row */
+.c2-bar{position:absolute;top:6px;height:20px;border-radius:7px;background:var(--green-soft);color:var(--green);
+  box-shadow:inset 0 0 0 1px #b9d9c3;font-size:12px;font-weight:700;padding:0 6px;display:flex;align-items:center;
+  white-space:nowrap;overflow:hidden;text-decoration:none;z-index:2}
+.c2-bar.cl{border-top-left-radius:0;border-bottom-left-radius:0}.c2-bar.cr{border-top-right-radius:0;border-bottom-right-radius:0}
+.c2-row.other .c2-bar{opacity:.6}
+@media(prefers-color-scheme:dark){.c2-bar{box-shadow:inset 0 0 0 1px #2f5c40;color:var(--green2)}}
+
+/* cleanings: the whole lower part of the day cell is the tap target */
+.c2-mk{position:absolute;top:28px;bottom:2px;width:var(--w);display:flex;flex-direction:column;align-items:center;
+  justify-content:flex-start;gap:1px;text-decoration:none;z-index:3;padding:2px 3px 0;-webkit-tap-highlight-color:transparent}
+.c2-mk .chip{display:flex;align-items:center;justify-content:center;gap:2px;width:100%;min-height:36px;border-radius:10px;
+  background:var(--green);color:#fff;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;position:relative;
+  box-shadow:0 2px 6px rgba(31,94,59,.35);transition:transform .12s var(--ease),filter .12s}
+.c2-mk .chip svg{width:13px;height:13px;stroke-width:2.4}
+.c2-mk:active .chip{transform:scale(.93);filter:brightness(.92)}
+.c2-mk .zap{position:absolute;top:-7px;right:-4px;font-size:13px;line-height:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.c2-mk.st-vyksta .chip{background:#d99a0f}
+.c2-mk.st-problema .chip{background:var(--red)}
+.c2-mk.st-baigta .chip{background:var(--green-soft);color:var(--green);box-shadow:inset 0 0 0 2px var(--green2)}
+.c2-mk.st-planuojamas .chip{background:transparent;color:var(--green2);box-shadow:inset 0 0 0 2px var(--green2);border:0;
+  background-image:repeating-linear-gradient(135deg,rgba(43,122,75,.10) 0 6px,transparent 6px 12px)}
+.c2-mk.theirs .chip{background:var(--paper);color:var(--soft);box-shadow:inset 0 0 0 2px var(--line)}
+.c2-mk.theirs.free .chip{color:var(--orange);box-shadow:inset 0 0 0 2px var(--orange);background:var(--orange-soft)}
+.c2-mk .who{font-size:10px;line-height:12px;color:var(--soft);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c2-mk.free .who{color:var(--orange);font-weight:700}
+.c2.loading-next .c2-head::after,.c2.loading-prev .c2-head::before{content:"";position:absolute;top:0;width:40px;height:3px;background:var(--green2);animation:c2load 1s infinite}
+.c2.loading-next .c2-head::after{right:0}.c2.loading-prev .c2-head::before{left:var(--nm)}
+@keyframes c2load{50%{opacity:.2}}
+@media(prefers-reduced-motion:reduce){.c2-mk .chip{transition:none}}

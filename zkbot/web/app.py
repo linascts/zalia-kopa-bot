@@ -25,7 +25,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from ..format_lt import WEEKDAYS
 from ..notify import TZ
 from ..store import Job, Store
-from ..sync import BROWSE_DAYS, JOB_HORIZON_DAYS
+from ..sync import BROWSE_DAYS, CALENDAR_PAST_DAYS, JOB_HORIZON_DAYS
 from ..turnovers import guests_text
 from . import calendar as cal
 
@@ -409,30 +409,96 @@ def create_app(ctx: Ctx) -> FastAPI:
         ti = (today - start).days
         return cols, rows, (ti if 0 <= ti < cal.DAYS else None)
 
-    @app.get("/kalendorius")
-    def cleaner_calendar(request: Request, nuo: str | None = None):
-        c = cleaner_or_redirect(request)
-        if not c:
-            return RedirectResponse("/prisijungti", status_code=303)
+    CHUNK = 14  # days per lazily loaded calendar chunk
+
+    def cleaner_cal_scope(c):
+        """Which properties her calendar shows: hers first, then the rest of her region(s)."""
         today = ctx.now().date()
-        start = parse_day(nuo, today)
-        start_dt, _ = day_bounds(today)
+        lo, _ = day_bounds(today)
         mine = S.listing_ids_for_cleaner(c["id"]) | {
-            j.listing_id for j in S.jobs_for_cleaner(c["id"], start_dt, start_dt + timedelta(days=60))}
+            j.listing_id for j in S.jobs_for_cleaner(c["id"], lo, lo + timedelta(days=60))}
         regions = cleaner_regions(c)
         others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
+        return mine, others, regions
+
+    def cleaner_chunk(c, start: date, scope) -> tuple:
+        mine, others, regions = scope
         names = cleaner_names()
+        today = ctx.now().date()
 
         def job_url(j: Job) -> str | None:
             if j.cleaner_id == c["id"]:
                 return f"/darbas/{j.reservation_id}"
-            return f"/perimti/{j.reservation_id}" if region_of(j.city) in regions else None
+            return f"/perimti/{j.reservation_id}" if region_of(j.city) in regions and j.window_start.date() >= today else None
 
-        cols, rows, ti = calendar_view(start, mine | others, job_url, mine_ids=mine,
-                                       marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta"))
-        return render("calendar.html", c=c, cols=cols, rows=rows, today_index=ti, grouped=False, start=start,
-                      today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7), tab="kalendorius",
-                      other_regions=", ".join(sorted(regions)))
+        lo = datetime.combine(start, dtime(0), tzinfo=TZ)
+        hi = lo + timedelta(days=CHUNK)
+        ids = mine | others
+        listings = [l for l in S.listings() if l["listing_id"] in ids]
+        stays = S.stays_overlapping(lo, hi, listing_ids=ids)
+        jobs = S.jobs_between(lo, hi)
+        return cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url,
+                         days=CHUNK, mine_ids=mine, marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta"),
+                         planned_from=today + timedelta(days=JOB_HORIZON_DAYS),
+                         planned_url=lambda st: f"/?d={st.check_out.date().isoformat()}"
+                         if st.listing_id in mine else None)
+
+    def chunk_bounds(today: date) -> tuple[date, date]:
+        """First and last chunk start the calendar may load (−60 … +180 days)."""
+        return today - timedelta(days=CALENDAR_PAST_DAYS), today + timedelta(days=BROWSE_DAYS - CHUNK)
+
+    @app.get("/kalendorius")
+    def cleaner_calendar(request: Request):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        today = ctx.now().date()
+        scope = cleaner_cal_scope(c)
+        starts = [today - timedelta(days=CHUNK), today, today + timedelta(days=CHUNK)]
+        chunks = []
+        for st_ in starts:
+            cols, rows = cleaner_chunk(c, st_, scope)
+            chunks.append({"start": st_, "cols": cols, "rows": rows, "by_id": {r.listing_id: r for r in rows}})
+        lo, hi = chunk_bounds(today)
+        agenda = agenda_items(c, today - timedelta(days=7), today + timedelta(days=90))
+        return render("calendar.html", c=c, chunks=chunks, rows=chunks[0]["rows"], today=today, tab="kalendorius",
+                      chunk_days=CHUNK, min_start=lo, max_start=hi, agenda=agenda, addr=S.addresses(),
+                      other_regions=", ".join(sorted(scope[2])))
+
+    @app.get("/kalendorius/dalis")
+    def cleaner_calendar_chunk(request: Request, nuo: str):
+        """Two weeks of the calendar as HTML fragments, one <template> per row."""
+        c = cleaner_or_redirect(request)
+        if not c:
+            raise HTTPException(401)
+        today = ctx.now().date()
+        try:
+            start = date.fromisoformat(nuo)
+        except ValueError:
+            raise HTTPException(400)
+        lo, hi = chunk_bounds(today)
+        if not lo <= start <= hi:
+            return Response(status_code=204)
+        cols, rows = cleaner_chunk(c, start, cleaner_cal_scope(c))
+        return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
+                      chunk_days=CHUNK, fragments=True)
+
+    def agenda_items(c, start: date, end: date) -> list[tuple[date, list[dict]]]:
+        """Her cleanings by date: real jobs inside the horizon, planned ones beyond it."""
+        today = ctx.now().date()
+        horizon = today + timedelta(days=JOB_HORIZON_DAYS)
+        lo, _ = day_bounds(start)
+        _, hi = day_bounds(min(end, horizon - timedelta(days=1)))
+        days: dict[date, list[dict]] = {}
+        for j in S.jobs_for_cleaner(c["id"], lo, hi):
+            days.setdefault(j.window_start.date(), []).append(
+                {"job": j, "next": S.get_stay(j.next_reservation_id), "time": j.window_start,
+                 "fast": bool(j.next_reservation_id and j.window_end.date() == j.window_start.date())})
+        for d_, items in planned_in_range(c["id"], max(start, horizon), end).items():
+            for p in items:
+                days.setdefault(d_, []).append({"job": None, "stay": p["stay"], "next": p["next"],
+                                                "time": p["stay"].check_out, "fast": p["same_day"]})
+        return [(d_, sorted(v, key=lambda x: x["time"])) for d_, v in sorted(days.items())]
 
     @app.get("/darbas/{rid}")
     def job_page(request: Request, rid: str, perimta: int = 0):

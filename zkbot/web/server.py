@@ -21,6 +21,7 @@ from .app import Ctx, create_app
 
 log = logging.getLogger("zkbot.web")
 SYNC_EVERY = 10 * 60
+WIDE_SYNC_EVERY = 60 * 60  # the calendar's full −60/+180-day range: once an hour is plenty
 TICK = 60
 HORIZON_DAYS = JOB_HORIZON_DAYS
 
@@ -63,6 +64,7 @@ class Scheduler(threading.Thread):
         self.store_path, self.fetch, self.pusher = store_path, fetch, pusher
         self.wake = threading.Event()
         self.next_sync = 0.0
+        self.next_wide = 0.0
 
     def request_sync(self) -> None:
         self.next_sync = 0.0
@@ -90,7 +92,11 @@ class Scheduler(threading.Thread):
         today = now.date()
         start = datetime.combine(today, dtime(0), tzinfo=TZ)
         try:
-            snap = self.fetch(today, today + timedelta(days=HORIZON_DAYS - 1))
+            wide = time.monotonic() >= self.next_wide
+            try:
+                snap = self.fetch(today, today + timedelta(days=HORIZON_DAYS - 1), wide=wide)
+            except TypeError:  # a fetcher without the wide option (tests, older code)
+                snap, wide = self.fetch(today, today + timedelta(days=HORIZON_DAYS - 1)), False
             turnovers = snap.turnovers if hasattr(snap, "turnovers") else snap
             r = sync(store, turnovers, start=start, end=start + timedelta(days=HORIZON_DAYS), now=now)
             if hasattr(snap, "stays"):
@@ -98,6 +104,8 @@ class Scheduler(threading.Thread):
                 sr = sync_stays(store, snap.stays, checkout_from=snap.checkout_from, checkout_to=snap.checkout_to,
                                 checkin_from=snap.checkin_from, checkin_to=snap.checkin_to)
                 log.info("Stays: %d new, %d changed, %d cancelled", len(sr.new), len(sr.changed), len(sr.cancelled))
+            if wide:
+                self.next_wide = time.monotonic() + WIDE_SYNC_EVERY
             store.set_meta("last_sync", now.strftime("%Y-%m-%d %H:%M"))
             store.set_meta("last_sync_error", "")
             log.info("Sync: %d new, %d changed, %d cancelled", len(r.new), len(r.changed), len(r.cancelled))

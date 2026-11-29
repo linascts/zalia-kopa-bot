@@ -56,10 +56,17 @@ class Bar:
 
 @dataclass
 class Marker:
-    job: Job
-    left: float
+    job: Job | None          # None for a planned cleaning worked out from reservations
+    left: float              # middle of the cleaning day, in day units
     url: str | None
-    label: str = ""  # who cleans it (shown on other people's properties)
+    label: str = ""          # who cleans it (shown on other people's properties)
+    time: str = ""           # check-out time, when the cleaning can start
+    status: str = "naujas"   # job status, or "planuojamas"
+    fast: bool = False       # next guests arrive the same day
+
+    @property
+    def day_index(self) -> int:
+        return int(self.left - 0.5)
 
 
 def short_name(name: str) -> str:
@@ -87,12 +94,15 @@ class Col:
     month: str  # shown on the first column and on the 1st of a month
     today: bool
     weekend: bool
+    count: int = 0  # cleanings on this day in the viewer's own rows
 
 
 def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start: date, *,
           today: date, region_of: Callable[[str], str], job_url: Callable[[Job], str | None],
           days: int = DAYS, mine_ids: set[str] | None = None,
-          marker_label: Callable[[Job], str] | None = None) -> tuple[list[Col], list[Row]]:
+          marker_label: Callable[[Job], str] | None = None,
+          planned_from: date | None = None, planned_url: Callable[[Stay], str | None] | None = None,
+          ) -> tuple[list[Col], list[Row]]:
     """`listings` rows need listing_id, listing_name, city. Jobs give the 🧹 markers.
 
     With `mine_ids`, rows for those listings come first (mine=True) and every other
@@ -120,7 +130,8 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             url = job_url(j)
             label = marker_label(j) if (marker_label and not row.mine) else ""
             if url or label:
-                row.markers.append(Marker(j, x, url, label))
+                fast = bool(j.next_reservation_id and j.window_end.date() == j.window_start.date())
+                row.markers.append(Marker(j, x, url, label, f"{j.window_start:%H:%M}", j.status, fast))
 
     for st in stays:
         row = rows.get(st.listing_id)
@@ -141,5 +152,25 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             job_url(job) if job and job.status != "atsaukta" else None,
             "🧹 Valymas po išvykimo" if row.mine else "🧹 Valymas po išvykimo · perimti",
         ))
+    # Beyond the job horizon there are no jobs yet: every check-out is a planned cleaning.
+    if planned_from is not None:
+        by_listing: dict[str, list[Stay]] = {}
+        for st in stays:
+            by_listing.setdefault(st.listing_id, []).append(st)
+        for st in stays:
+            row = rows.get(st.listing_id)
+            out_day = st.check_out.date()
+            x = (out_day - start).days + 0.5
+            if not row or out_day < planned_from or not 0 <= x <= days or st.id in jobs_by_res:
+                continue
+            fast = any(n.id != st.id and n.check_in.date() == out_day for n in by_listing[st.listing_id])
+            row.markers.append(Marker(None, x, planned_url(st) if planned_url else None, "",
+                                      f"{st.check_out:%H:%M}", "planuojamas", fast))
+
+    for row in rows.values():
+        if row.mine:
+            for m in row.markers:
+                if 0 <= m.day_index < days and m.status != "atsaukta":
+                    cols[m.day_index].count += 1
     ordered = sorted(rows.values(), key=lambda r: (not r.mine, r.region, r.city, r.name))
     return cols, ordered

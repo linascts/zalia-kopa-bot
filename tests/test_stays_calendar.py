@@ -205,10 +205,9 @@ def test_cleaner_calendar_shows_only_her_properties(env):
     c.post("/prisijungti", data={"pin": "4821"})
     page = c.get("/kalendorius").text
     assert "Dovydaitis 94-1B" in page and "(Aiste)" not in page and "Kontininku" not in page
-    assert 'id="r-B"' in page and "2+1 vaik.+1 kūd." in page
-    assert 'href="/darbas/A"' in page  # 🧹 marker links to her job
-    assert "ch-plain" in page and "ch-booking" not in page and "Booking.com" not in page
-    assert c.get("/kalendorius?nuo=2026-12-08").status_code == 200
+    assert 'id="r-B-2026-12-01"' in page and "2+1 vaik.+1 kūd." in page
+    assert 'href="/darbas/A"' in page  # the cleaning chip links to her job
+    assert "ch-booking" not in page and "Booking.com" not in page
 
 
 def test_admin_calendar_shows_all_grouped_and_filters_by_region(env):

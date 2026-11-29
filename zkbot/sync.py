@@ -13,8 +13,10 @@ from .turnovers import Stay, Turnover, guests_text
 # Cleaning jobs (with alerts and status) are kept this many days ahead. Further out,
 # the cleaner app shows "planned" cleanings worked out from the stored reservations.
 JOB_HORIZON_DAYS = 14
-# How far ahead cleaners can browse (reservations are fetched ~45 days ahead).
-BROWSE_DAYS = 42
+# How far cleaners can browse: the hourly wide sync keeps reservations from 60 days back
+# to 180 days ahead.
+BROWSE_DAYS = 180
+CALENDAR_PAST_DAYS = 60
 
 
 @dataclass

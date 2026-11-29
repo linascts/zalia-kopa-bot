@@ -72,7 +72,7 @@ def test_strip_scrolls_from_last_week_to_six_weeks_ahead_and_marks_the_day(env):
     as_cleaner(c, "4821")
     page = c.get("/").text
     days = strip_days(page)
-    assert days[0] == "2026-11-24" and days[-1] == "2027-01-12" and len(days) == 50
+    assert days[0] == "2026-11-24" and days[-1] == "2027-05-30" and len(days) == 188
     assert re.search(r'class="wday on today[^"]*"[^>]*data-date="2026-12-01"', page)
     assert 'href="/?d=2026-12-02" data-dir="next"' in page and 'data-dir="prev"' in page
     page = c.get("/?d=2026-12-10").text
@@ -94,9 +94,9 @@ def test_planned_cleanings_beyond_job_horizon_come_from_reservations(env):
 def test_browsing_is_limited_to_the_known_window(env):
     c, *_ = env
     as_cleaner(c, "4821")
-    page = c.get("/?d=2027-01-12").text  # day 42 = last browsable day
+    page = c.get("/?d=2027-05-30").text  # day 180 = last browsable day
     assert 'aria-label="Kita diena"' not in page
-    assert "Labas, Asta!" in c.get("/?d=2027-06-01").text  # too far: back to today
+    assert "Labas, Asta!" in c.get("/?d=2027-06-10").text  # too far: back to today
 
 
 # ---- team overview -------------------------------------------------------------------------
@@ -294,11 +294,12 @@ def test_own_job_link_goes_to_job_page(env):
 def test_calendar_shows_other_region_properties_separately(env):
     c, *_ = env
     as_cleaner(c, "4821")
-    page = c.get("/kalendorius").text
+    full = c.get("/kalendorius").text
+    page = full[full.index('id="view-cal"'):]
     mine_at, other_at = page.index("Mano objektai"), page.index("Kiti objektai")
     assert mine_at < page.index("Genio 9E-2") < other_at < page.index("Kontininku 5A Vila")
-    assert "Krokuvos 60" not in page  # Vilnius: not her region
-    assert 'href="/perimti/R1"' in page and ">Rasa</span>" in page
+    assert "Krokuvos 60" not in full  # Vilnius: not her region
+    assert 'href="/perimti/R1"' in page and '<span class="who">Rasa</span>' in page
     assert 'href="/darbas/A1"' in page
     assert "2222" not in page and "1111" not in page
 
@@ -333,3 +334,65 @@ def test_indexes_exist_and_address_is_shown(env):
     as_cleaner(c, "4821")
     assert "Genio g. 9E-2, Kunigiškės" in c.get("/?d=2026-12-03").text
     assert "Genio g. 9E-2, Kunigiškės" in c.get("/darbas/A1").text
+
+
+# ---- calendar range, chunks, agenda ---------------------------------------------------------
+
+def test_calendar_page_starts_two_weeks_back_with_three_chunks_and_counts(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/kalendorius").text
+    starts = re.findall(r'class="c2-chunk c2-hchunk" data-start="([\d-]+)"', page)
+    assert starts == ["2026-11-17", "2026-12-01", "2026-12-15"]
+    assert 'data-min="2026-10-02"' in page and 'data-max="2027-05-16"' in page
+    # her cleaning on 12-03 (A1, guests arrive the same day) is a fast chip with a count in the header
+    assert re.search(r'data-date="2026-12-03"[^>]*>\s*<span class="m"></span><b>3</b><span class="wd">\w+</span><i class="n">1</i>', page)
+    assert re.search(r'class="c2-mk st-naujas fast"\s+href="/darbas/A1"', page)
+
+
+def test_chunk_endpoint_returns_fragments_per_row_and_respects_bounds(env):
+    c, *_ = env
+    assert c.get("/kalendorius/dalis?nuo=2026-12-29").status_code == 401
+    as_cleaner(c, "4821")
+    r = c.get("/kalendorius/dalis?nuo=2026-12-15")
+    assert r.status_code == 200
+    rows = re.findall(r'<template data-row="([^"]+)">', r.text)
+    assert rows[0] == "hdr" and "L1" in rows and "L2" in rows and rows[-1] == "sheets" and "L3" not in rows
+    # beyond the 14-day job horizon: planned cleaning from reservations (F1 leaves 12-21, F2 arrives the same day)
+    assert re.search(r'class="c2-mk st-planuojamas fast"\s+href="/\?d=2026-12-21"', r.text)
+    assert c.get("/kalendorius/dalis?nuo=2027-08-01").status_code == 204  # past +180 days
+    assert c.get("/kalendorius/dalis?nuo=2026-08-01").status_code == 204  # before −60 days
+    assert c.get("/kalendorius/dalis?nuo=bad").status_code == 400
+
+
+def test_agenda_lists_her_cleanings_by_date_including_planned(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/kalendorius").text
+    agenda = page[page.index('id="view-list"'):page.index('id="view-cal"')]
+    assert re.search(r'data-date="2026-12-03"[\s\S]*?href="/darbas/A1"', agenda)
+    assert re.search(r'data-date="2026-12-21"[\s\S]*?Planuojamas', agenda)
+    assert "Kontininku 5A Vila" not in agenda  # only her own cleanings
+
+
+def test_hourly_wide_sync_asks_guesty_for_the_full_calendar_range():
+    from datetime import date as D
+    from zkbot.__main__ import make_fetcher
+
+    class G:
+        def __init__(self):
+            self.calls = []
+        def listings(self):
+            return []
+        def reservations_between(self, field, a, b):
+            self.calls.append((field, a, b))
+            return []
+
+    g = G()
+    fetch = make_fetcher(g)
+    fetch(D(2026, 12, 1), D(2026, 12, 14))
+    assert g.calls == [("checkOut", "2026-12-01", "2027-01-15"), ("checkIn", "2026-12-01", "2027-01-15")]
+    g.calls.clear()
+    snap = fetch(D(2026, 12, 1), D(2026, 12, 14), wide=True)
+    assert g.calls == [("checkOut", "2026-10-02", "2027-05-30"), ("checkIn", "2026-10-02", "2027-05-30")]
+    assert (snap.checkout_from, snap.checkout_to) == (D(2026, 10, 2), D(2027, 5, 30))
