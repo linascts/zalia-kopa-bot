@@ -83,3 +83,10 @@ def test_lithuanian_listing():
     text = jobs_by_day(jobs)
     assert "2026-12-05, šeštadienis" in text
     assert "Paupys Suite (Vilnius) 11:00–15:00, atvyksta 2 sv." in text
+
+
+def test_utc_times_from_guesty_are_shown_in_local_time():
+    # Guesty v3 checkOut is UTC and already includes the listing time: 09:00Z = 11:00 Vilnius in winter
+    [j] = build([{"_id": "A", "listingId": "L1", "status": "confirmed",
+                  "checkOutDateLocalized": "2026-12-02", "checkOut": "2026-12-02T09:00:00.000Z"}])
+    assert j.window_start.strftime("%H:%M") == "11:00"

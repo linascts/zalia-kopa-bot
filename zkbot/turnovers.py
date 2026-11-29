@@ -22,7 +22,7 @@ DEFAULT_CHECKOUT = "11:00"
 DEFAULT_CHECKIN = "15:00"
 
 # Reservations that really occupy the property.
-ACTIVE_STATUSES = {"confirmed", "reserved", "checked_in", "checked_out"}
+ACTIVE_STATUSES = {"confirmed", "reserved", "checked_in", "checked_out", "completed"}
 
 URGENT_WINDOW = timedelta(hours=4)
 
@@ -66,14 +66,17 @@ def _local_moment(res: dict[str, Any], which: str, listing: dict[str, Any]) -> d
         planned, default, fallback = res.get("plannedArrival"), listing.get("defaultCheckInTime"), DEFAULT_CHECKIN
         iso = res.get("checkIn")
 
+    # 1. An explicit planned time on the reservation wins.
+    if planned and day:
+        return datetime.combine(date.fromisoformat(day[:10]), _hhmm(planned, fallback), tzinfo=tz)
+    # 2. Guesty's checkIn/checkOut are UTC datetimes that already include the
+    #    listing's check-in/out time.
+    if iso and "T" in iso:
+        return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(tz)
+    # 3. Local date plus the listing default (or our default).
     if day:
-        d = date.fromisoformat(day[:10])
-    elif iso:
-        d = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(tz).date()
-    else:
-        return None
-    t = _hhmm(planned, default or fallback)
-    return datetime.combine(d, t, tzinfo=tz)
+        return datetime.combine(date.fromisoformat(day[:10]), _hhmm(default, fallback), tzinfo=tz)
+    return None
 
 
 def build_turnovers(

@@ -153,17 +153,51 @@ class GuestyClient:
     def reservations_between(self, field: str, start: str, end: str) -> list[dict[str, Any]]:
         """Reservations whose `field` ("checkIn" or "checkOut") falls in [start, end].
 
-        start/end are ISO dates (YYYY-MM-DD).
+        start/end are local ISO dates (YYYY-MM-DD). Uses the v3 search endpoint
+        (the legacy GET /reservations is deprecated and refused for new keys).
+        Results are normalised to one flat record per stay segment, see
+        `normalise_v3`.
         """
-        fields = (
-            "_id listingId status confirmationCode checkIn checkOut "
-            "checkInDateLocalized checkOutDateLocalized plannedArrival plannedDeparture "
-            "guestsCount source"
-        )
-        filters = [{"field": field, "operator": "$between", "from": start, "to": end}]
-        return list(
-            self._paged(
-                "/reservations",
-                {"fields": fields, "filters": json.dumps(filters), "sort": field},
-            )
-        )
+        params = {
+            f"filter[{field}][gte]": start,
+            f"filter[{field}][lte]": end,
+            "sort": field,
+        }
+        out: list[dict[str, Any]] = []
+        skip = 0
+        while True:
+            body = self.get("/reservations-v3/search", {**params, "limit": PAGE_SIZE, "skip": skip})
+            results = body.get("results", [])
+            for r in results:
+                out.extend(normalise_v3(r))
+            skip += len(results)
+            if not results or not (body.get("pagination") or {}).get("hasMore"):
+                return out
+
+
+def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
+    """Flatten a v3 reservation into one record per stay segment.
+
+    Most reservations have a single segment. A mid-stay move between units
+    becomes several segments, and each one needs its own cleaning, so each
+    gets its own record with ID "<reservationId>:<n>".
+    """
+    rid = r.get("reservationId") or r.get("_id")
+    stays = r.get("stay") or [r]
+    records = []
+    for i, seg in enumerate(stays):
+        records.append({
+            "_id": rid if len(stays) == 1 else f"{rid}:{i}",
+            "reservationId": rid,
+            "listingId": seg.get("listingId") or r.get("listingId"),
+            "status": r.get("status"),
+            "confirmationCode": r.get("confirmationCode"),
+            "source": r.get("source"),
+            "checkIn": seg.get("checkIn") or r.get("checkIn"),
+            "checkOut": seg.get("checkOut") or r.get("checkOut"),
+            "checkInDateLocalized": seg.get("checkInDateLocalized") or r.get("checkInDateLocalized"),
+            "checkOutDateLocalized": seg.get("checkOutDateLocalized") or r.get("checkOutDateLocalized"),
+            "guestsCount": seg.get("guestsCount"),
+            "pets": (seg.get("numberOfGuests") or {}).get("numberOfPets", 0),
+        })
+    return records
