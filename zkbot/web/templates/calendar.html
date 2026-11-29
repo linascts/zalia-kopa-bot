@@ -17,12 +17,19 @@
        data-chunk="{{ chunk_days }}" data-today="{{ today.isoformat() }}" tabindex="0" aria-label="Kalendorius">
     <div class="c2-inner">
       <div class="c2-row c2-head" data-row="hdr">
-        <div class="c2-name c2-corner"></div>
+        <div class="c2-name c2-corner">
+          {%- if can_see_team %}
+          <nav class="who-filter" aria-label="Kokius objektus rodyti">
+            <a href="/kalendorius/rodyti?v=mano" class="{% if not show_all %}on{% endif %}" {% if not show_all %}aria-current="true"{% endif %}>Mano</a>
+            <a href="/kalendorius/rodyti?v=visi" class="{% if show_all %}on{% endif %}" {% if show_all %}aria-current="true"{% endif %}>Visi</a>
+          </nav>
+          {%- endif %}
+        </div>
         <div class="c2-tracks">{% for ch in chunks %}{{ header_chunk(ch, today) }}{% endfor %}</div>
       </div>
       {% set ns = namespace(mine=None) %}
       {% for r in rows %}
-        {% if r.mine != ns.mine %}{% set ns.mine = r.mine %}
+        {% if r.mine != ns.mine and show_all %}{% set ns.mine = r.mine %}
         <div class="c2-group{% if not r.mine %} quiet{% endif %}"><span>{% if r.mine %}Mano objektai{% else %}Kiti objektai{% if other_regions %} · {{ other_regions }}{% endif %}{% endif %}</span></div>{% endif %}
         <div class="c2-row{% if not r.mine %} other{% endif %}" data-row="{{ r.listing_id }}">
           <div class="c2-name" title="{{ r.name }}"><b>{{ r.name }}</b><small>{{ r.city }}</small></div>

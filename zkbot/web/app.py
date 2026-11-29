@@ -40,6 +40,7 @@ MONTHS = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "
 MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis",
               "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"]
 COOKIE = "zk"
+CAL_COOKIE = "zk_cal"
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 
 
@@ -334,6 +335,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         """Why she can't take this cleaning over, or None if she can. Checked on the server."""
         if not job:
             return "Valymas nerastas."
+        if not c["see_team"]:
+            return "Perimti valymų negalite. Paklauskite Lino."
         if job.cleaner_id == c["id"]:
             return "Šis valymas jau jūsų."
         if job.status in ("baigta", "atsaukta"):
@@ -346,6 +349,8 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def team_cleanings(c, day: date, mine: list[Job]) -> list[tuple[str, list[tuple[Job, str, bool]]]]:
         """Other cleanings that day in her region(s), for a low-key team overview."""
+        if not c["see_team"]:
+            return []
         regions = cleaner_regions(c) | {region_of(j.city) for j in mine}
         if not regions:
             return []
@@ -411,14 +416,22 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     CHUNK = 14  # days per lazily loaded calendar chunk
 
-    def cleaner_cal_scope(c):
-        """Which properties her calendar shows: hers first, then the rest of her region(s)."""
+    def show_all(request: Request, c) -> bool:
+        """"Visi" on this device (cookie), and only if the admin lets her see the team."""
+        return bool(c["see_team"]) and request.cookies.get(CAL_COOKIE) == "visi"
+
+    def cleaner_cal_scope(c, all_: bool = False):
+        """Which properties her calendar shows: her assigned ones plus any where she has a
+        cleaning in the calendar's range ("Mano"); with "Visi", also the rest of her region."""
         today = ctx.now().date()
         lo, _ = day_bounds(today)
         mine = S.listing_ids_for_cleaner(c["id"]) | {
-            j.listing_id for j in S.jobs_for_cleaner(c["id"], lo, lo + timedelta(days=60))}
+            j.listing_id for j in S.jobs_for_cleaner(c["id"], lo - timedelta(days=CALENDAR_PAST_DAYS),
+                                                     lo + timedelta(days=BROWSE_DAYS))}
         regions = cleaner_regions(c)
-        others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
+        others = set()
+        if all_ and c["see_team"]:
+            others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
         return mine, others, regions
 
     def cleaner_chunk(c, start: date, scope) -> tuple:
@@ -453,7 +466,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         today = ctx.now().date()
-        scope = cleaner_cal_scope(c)
+        all_ = show_all(request, c)
+        scope = cleaner_cal_scope(c, all_)
         starts = [today - timedelta(days=CHUNK), today, today + timedelta(days=CHUNK)]
         chunks = []
         for st_ in starts:
@@ -461,7 +475,16 @@ def create_app(ctx: Ctx) -> FastAPI:
             chunks.append({"start": st_, "cols": cols, "rows": rows, "by_id": {r.listing_id: r for r in rows}})
         lo, hi = chunk_bounds(today)
         return render("calendar.html", c=c, chunks=chunks, rows=chunks[0]["rows"], today=today, tab="kalendorius",
-                      chunk_days=CHUNK, min_start=lo, max_start=hi, other_regions=", ".join(sorted(scope[2])))
+                      chunk_days=CHUNK, min_start=lo, max_start=hi, other_regions=", ".join(sorted(scope[2])),
+                      show_all=all_, can_see_team=bool(c["see_team"]))
+
+    @app.get("/kalendorius/rodyti")
+    def calendar_filter(request: Request, v: str = "mano"):
+        """Mano / Visi switch: remembered on this device in a cookie (so new chunks follow it)."""
+        r = RedirectResponse("/kalendorius", status_code=303)
+        r.set_cookie(CAL_COOKIE, "visi" if v == "visi" else "mano", max_age=365 * 24 * 3600,
+                     httponly=True, samesite="lax", secure=ctx.secure_cookies)
+        return r
 
     @app.get("/kalendorius/dalis")
     def cleaner_calendar_chunk(request: Request, nuo: str):
@@ -477,7 +500,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         lo, hi = chunk_bounds(today)
         if not lo <= start <= hi:
             return Response(status_code=204)
-        cols, rows = cleaner_chunk(c, start, cleaner_cal_scope(c))
+        cols, rows = cleaner_chunk(c, start, cleaner_cal_scope(c, show_all(request, c)))
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
                       chunk_days=CHUNK, fragments=True)
 
@@ -754,13 +777,14 @@ def create_app(ctx: Ctx) -> FastAPI:
         return edit_page(live_cleaner(cid), saved=issaugota)
 
     @app.post("/admin/valytojos/{cid}")
-    def admin_edit_cleaner(request: Request, cid: int, name: str = Form(...), region: str = Form("")):
+    def admin_edit_cleaner(request: Request, cid: int, name: str = Form(...), region: str = Form(""),
+                           see_team: str = Form("")):
         admin_guard(request)
         c = live_cleaner(cid)
         name = name.strip()[:60]
         if not name:
             return edit_page(c, error="Įrašykite vardą.")
-        S.update_cleaner(cid, name=name, region=region.strip()[:30])
+        S.update_cleaner(cid, name=name, region=region.strip()[:30], see_team=1 if see_team else 0)
         return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=duomenys", status_code=303)
 
     @app.post("/admin/valytojos/{cid}/pin")

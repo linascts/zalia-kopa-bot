@@ -294,6 +294,7 @@ def test_own_job_link_goes_to_job_page(env):
 def test_calendar_shows_other_region_properties_separately(env):
     c, *_ = env
     as_cleaner(c, "4821")
+    c.get("/kalendorius/rodyti?v=visi")
     full = c.get("/kalendorius").text
     page = full[full.index('id="c2"'):]
     mine_at, other_at = page.index("Mano objektai"), page.index("Kiti objektai")
@@ -350,7 +351,7 @@ def test_calendar_page_starts_two_weeks_back_with_three_chunks_and_counts(env):
     # month boundaries: a pill on the 1st (with the year in January) and a divider line in every row
     assert re.search(r'class="c2-day[^"]*mstart"[^>]*data-date="2026-12-01"[^>]*>\s*<span class="mpill">GRUODIS</span>', page)
     assert 'data-month="Gruodis 2026"' in page and '<span id="cal-month" aria-live="polite">Gruodis 2026</span>' in page
-    assert page.count('class="c2-mline"') >= 2
+    assert page.count('class="c2-mline"') >= 1
     assert re.search(r'class="c2-mk st-naujas fast"\s+href="/darbas/A1"', page)
 
 
@@ -358,6 +359,9 @@ def test_chunk_endpoint_returns_fragments_per_row_and_respects_bounds(env):
     c, *_ = env
     assert c.get("/kalendorius/dalis?nuo=2026-12-29").status_code == 401
     as_cleaner(c, "4821")
+    mano = re.findall(r'<template data-row="([^"]+)">', c.get("/kalendorius/dalis?nuo=2026-12-15").text)
+    assert "L1" in mano and "L2" not in mano  # default "Mano": only her own
+    c.get("/kalendorius/rodyti?v=visi")
     r = c.get("/kalendorius/dalis?nuo=2026-12-15")
     assert r.status_code == 200
     rows = re.findall(r'<template data-row="([^"]+)">', r.text)
@@ -408,3 +412,50 @@ def test_fly_default_host_redirects_to_the_public_address(tmp_path, monkeypatch)
     assert ok.status_code == 200
     internal = TestClient(app, base_url="http://172.19.0.2:8080").get("/manifest.webmanifest")
     assert internal.status_code == 200  # health checks hit the machine directly
+
+
+
+# ---- Mano / Visi and the admin's "can see the team" setting ---------------------------------
+
+def test_mano_is_default_and_visi_is_remembered(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/kalendorius").text
+    grid = page[page.index('id="c2"'):]
+    assert "Genio 9E-2" in grid and "Kontininku 5A Vila" not in grid and "Kiti objektai" not in grid
+    assert 'href="/kalendorius/rodyti?v=mano" class="on"' in page
+    r = c.get("/kalendorius/rodyti?v=visi", follow_redirects=False)
+    assert r.headers["location"] == "/kalendorius" and "zk_cal=visi" in r.headers["set-cookie"]
+    page = c.get("/kalendorius").text
+    assert "Kontininku 5A Vila" in page and 'href="/kalendorius/rodyti?v=visi" class="on"' in page
+    c.get("/kalendorius/rodyti?v=mano")
+    assert "Kontininku 5A Vila" not in c.get("/kalendorius").text[page.index('id="c2"'):]
+
+
+def test_taken_over_property_appears_under_mano(env):
+    c, store, _, ids = env
+    as_cleaner(c, "4821")
+    c.post("/perimti/R1", data={"confirm": "taip"})
+    page = c.get("/kalendorius").text
+    assert "Kontininku 5A Vila" in page[page.index('id="c2"'):]
+
+
+def test_admin_can_switch_off_team_visibility(env):
+    c, store, _, ids = env
+    admin = TestClient(c.app)
+    as_admin(admin)
+    assert "Gali matyti kitus miesto objektus" in admin.get(f"/admin/valytojos/{ids['asta']}").text
+    admin.post(f"/admin/valytojos/{ids['asta']}", data={"name": "Asta", "region": "Pajūris"})  # box unticked
+    assert store.cleaner(ids["asta"])["see_team"] == 0
+
+    as_cleaner(c, "4821")
+    c.get("/kalendorius/rodyti?v=visi")  # even with the cookie…
+    page = c.get("/kalendorius").text
+    assert "Kontininku 5A Vila" not in page[page.index('id="c2"'):] and "who-filter" not in page
+    assert '<details class="team">' not in c.get("/?d=2026-12-03").text  # no team list in Darbai
+    assert "Perimti valymų negalite" in c.get("/perimti/R1").text
+    c.post("/perimti/R1", data={"confirm": "taip"})
+    assert store.get("R1").cleaner_id == ids["rasa"]
+
+    admin.post(f"/admin/valytojos/{ids['asta']}", data={"name": "Asta", "region": "Pajūris", "see_team": "1"})
+    assert store.cleaner(ids["asta"])["see_team"] == 1

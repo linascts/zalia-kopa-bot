@@ -160,7 +160,8 @@ class Store:
         if "address" not in lcols:
             self.db.execute("ALTER TABLE listings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         ccols = {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}
-        for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0")]:
+        for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0"),
+                           ("see_team", "INTEGER NOT NULL DEFAULT 1")]:
             if name not in ccols:
                 self.db.execute(f"ALTER TABLE cleaners ADD COLUMN {name} {decl}")
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}
@@ -254,7 +255,7 @@ class Store:
         return cur.lastrowid
 
     def update_cleaner(self, cid: int, **fields) -> None:
-        allowed = {"name", "pin_hash", "region", "active", "pin_enc"}
+        allowed = {"name", "pin_hash", "region", "active", "pin_enc", "see_team"}
         sets = {k: v for k, v in fields.items() if k in allowed}
         if not sets:
             return
