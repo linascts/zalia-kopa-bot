@@ -6,6 +6,7 @@ Opening a job counts as "I saw it" and stops the reminders.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import os
@@ -24,6 +25,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from ..format_lt import WEEKDAYS
 from ..notify import TZ
 from ..store import Job, Store
+from ..sync import BROWSE_DAYS, JOB_HORIZON_DAYS
 from ..turnovers import guests_text
 from . import calendar as cal
 
@@ -83,7 +85,39 @@ class Ctx:
         self.failures: dict[str, list[float]] = defaultdict(list)
 
     def pin_hash(self, pin: str) -> str:
+        """Lookup key for login (a PIN can't be read back from it)."""
         return hmac.new(self.secret, pin.encode(), hashlib.sha256).hexdigest()
+
+    def _pin_key(self) -> bytes:
+        return hashlib.sha256(b"zk-pin-aesgcm-v1" + self.secret).digest()
+
+    def encrypt_pin(self, pin: str) -> str:
+        """PIN encrypted with AES-GCM (key derived from data/secret.key), so the admin can see it."""
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        nonce = os.urandom(12)
+        return base64.urlsafe_b64encode(nonce + AESGCM(self._pin_key()).encrypt(nonce, pin.encode(), b"pin")).decode()
+
+    def decrypt_pin(self, blob: str | None) -> str | None:
+        if not blob:
+            return None
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        try:
+            raw = base64.urlsafe_b64decode(blob.encode())
+            return AESGCM(self._pin_key()).decrypt(raw[:12], raw[12:], b"pin").decode()
+        except Exception:
+            return None
+
+
+def pin_problem(pin: str) -> str | None:
+    """Why a hand-picked PIN is not allowed, or None if it's fine."""
+    if not (len(pin) == 4 and pin.isdigit()):
+        return "PIN turi būti 4 skaitmenys."
+    if len(set(pin)) == 1:
+        return "Per paprastas PIN (visi skaitmenys vienodi)."
+    steps = {int(b) - int(a) for a, b in zip(pin, pin[1:])}
+    if steps in ({1}, {-1}):
+        return "Per paprastas PIN (skaičiai iš eilės, pvz. 1234)."
+    return None
 
 
 def create_app(ctx: Ctx) -> FastAPI:
@@ -194,17 +228,66 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         today = ctx.now().date()
-        day = today + timedelta(days=1) if diena == "rytoj" and not d else parse_day(d, today)
+        day = today + timedelta(days=1) if diena == "rytoj" and not d else parse_day(d, today, hi=BROWSE_DAYS)
+        horizon = today + timedelta(days=JOB_HORIZON_DAYS)
         jobs = S.jobs_for_cleaner(c["id"], *day_bounds(day))
         nxt = {j.reservation_id: S.get_stay(j.next_reservation_id) for j in jobs}
-        # Small "what's coming" strip: job counts for the next 7 days.
-        start, _ = day_bounds(today)
-        week = S.jobs_for_cleaner(c["id"], start, start + timedelta(days=7))
-        strip = [(today + timedelta(days=i),
-                  sum(1 for j in week if j.window_start.date() == today + timedelta(days=i))) for i in range(7)]
-        return render("list.html", c=c, jobs=jobs, day=day, today=today, nxt=nxt, strip=strip,
-                      prev=day - timedelta(days=1), next=day + timedelta(days=1), tab="darbai",
-                      left=sum(1 for j in jobs if j.status != "baigta"))
+        planned = planned_cleanings(c["id"], day) if day >= horizon else []
+
+        # Week strip: the 7-day block (counted from today) that contains the selected day.
+        ws = today + timedelta(days=7 * ((day - today).days // 7))
+        lo, _ = day_bounds(ws)
+        week_jobs = S.jobs_for_cleaner(c["id"], lo, lo + timedelta(days=7))
+        strip = []
+        for i in range(7):
+            d_ = ws + timedelta(days=i)
+            if d_ < horizon:
+                strip.append((d_, sum(1 for j in week_jobs if j.window_start.date() == d_), False))
+            else:
+                strip.append((d_, len(planned_cleanings(c["id"], d_)), True))
+        last = today + timedelta(days=BROWSE_DAYS)
+        return render("list.html", c=c, jobs=jobs, planned=planned, day=day, today=today, nxt=nxt, strip=strip,
+                      strip_prev=ws - timedelta(days=7) if ws > today - timedelta(days=60) else None,
+                      strip_next=ws + timedelta(days=7) if ws + timedelta(days=7) <= last else None,
+                      prev=day - timedelta(days=1), next=day + timedelta(days=1) if day < last else None,
+                      tab="darbai", left=sum(1 for j in jobs if j.status != "baigta"), last=last,
+                      team=team_cleanings(c, day, jobs))
+
+    def planned_cleanings(cid: int, day: date) -> list[dict]:
+        """Beyond the job horizon: check-outs at her properties, from stored reservations."""
+        mine = S.listing_ids_for_cleaner(cid)
+        if not mine:
+            return []
+        lo, hi = day_bounds(day)
+        stays = S.stays_overlapping(lo - timedelta(days=60), hi + timedelta(days=60), listing_ids=mine)
+        out = []
+        for st in stays:
+            if st.check_out.date() != day:
+                continue
+            following = [n for n in stays if n.listing_id == st.listing_id and n.id != st.id
+                         and n.check_in >= st.check_out]
+            nxt_stay = min(following, key=lambda n: n.check_in, default=None)
+            out.append({"stay": st, "next": nxt_stay,
+                        "same_day": bool(nxt_stay and nxt_stay.check_in.date() == day)})
+        return sorted(out, key=lambda p: (p["stay"].check_out, p["stay"].listing_name))
+
+    def team_cleanings(c, day: date, mine: list[Job]) -> list[tuple[str, list[tuple[Job, str]]]]:
+        """Other cleanings that day in her region(s), for a low-key team overview."""
+        regions = {c["region"]} if c["region"] else set()
+        regions |= {region_of(j.city) for j in mine}
+        cities = {r["city"] for r in S.db.execute(
+            "SELECT l.city FROM properties p JOIN listings l ON l.listing_id=p.listing_id WHERE p.cleaner_id=?",
+            (c["id"],))}
+        regions |= {region_of(x) for x in cities if x}
+        if not regions:
+            return []
+        names = {x["id"]: x["name"] for x in S.cleaners(include_inactive=True, include_deleted=True)}
+        groups: dict[str, list[tuple[Job, str]]] = {}
+        for j in S.jobs_between(*day_bounds(day)):
+            reg = region_of(j.city)
+            if j.cleaner_id != c["id"] and reg in regions:
+                groups.setdefault(reg, []).append((j, names.get(j.cleaner_id, "nepriskirta")))
+        return sorted(groups.items())
 
     def calendar_view(start: date, listing_ids: set[str] | None, job_url) -> tuple:
         today = ctx.now().date()
@@ -392,7 +475,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         regions = sorted({region_of(j.city) for j in jobs})
         if regionas:
             jobs = [j for j in jobs if region_of(j.city) == regionas]
-        cleaners = {c["id"]: c for c in S.cleaners(include_inactive=True)}
+        cleaners = {c["id"]: c for c in S.cleaners(include_inactive=True, include_deleted=True)}
         # Attention list: across the next 14 days
         start, _ = day_bounds(today)
         upcoming = S.jobs_between(start, start + timedelta(days=14))
@@ -430,7 +513,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         log = list(S.db.execute("SELECT * FROM log WHERE reservation_id=? ORDER BY at DESC", (rid,)))
         return render("admin_job.html", job=job, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
-                      cleaners={c["id"]: c for c in S.cleaners(include_inactive=True)},
+                      cleaners={c["id"]: c for c in S.cleaners(include_inactive=True, include_deleted=True)},
                       active_cleaners=S.cleaners())
 
     @app.post("/admin/darbas/{rid}/valytoja")
@@ -456,48 +539,104 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse(f"/admin/darbas/{rid}", status_code=303)
 
     @app.get("/admin/valytojos")
-    def admin_cleaners(request: Request, naujas_pin: str = "", kam: str = ""):
+    def admin_cleaners(request: Request, naujas_pin: str = "", kam: str = "", istrinta: str = ""):
         admin_guard(request)
         rows = []
         for c in S.cleaners(include_inactive=True):
             subs = S.subs_for(c["id"])
             ok = any(s["last_ok"] and not s["last_error"] for s in subs)
-            rows.append({"c": c, "subs": subs, "ok": ok,
+            rows.append({"c": c, "subs": subs, "ok": ok, "pin": ctx.decrypt_pin(c["pin_enc"]),
                          "count": len(S.db.execute("SELECT 1 FROM properties WHERE cleaner_id=?", (c["id"],)).fetchall())})
-        return render("admin_cleaners.html", rows=rows, new_pin=naujas_pin, new_pin_for=kam,
+        return render("admin_cleaners.html", rows=rows, new_pin=naujas_pin, new_pin_for=kam, deleted=istrinta,
                       admin_subs=S.subs_for(None))
 
-    def unique_pin() -> str:
-        for _ in range(200):
+    def unique_pin(except_id: int | None = None) -> str:
+        for _ in range(500):
             pin = f"{secrets.randbelow(10000):04d}"
-            if len(set(pin)) > 1 and not S.db.execute("SELECT 1 FROM cleaners WHERE pin_hash=?",
-                                                      (ctx.pin_hash(pin),)).fetchone():
+            if not pin_problem(pin) and not S.pin_taken(ctx.pin_hash(pin), except_id):
                 return pin
         raise RuntimeError("no free PIN")
+
+    def set_pin(cid: int, pin: str) -> None:
+        S.update_cleaner(cid, pin_hash=ctx.pin_hash(pin), pin_enc=ctx.encrypt_pin(pin))
+        S.delete_sessions_for(cid)  # old PIN logins end; she logs in again with the new one
+        S.log(None, None, f"valytojos {cid} PIN pakeistas")
+
+    def edit_page(c, error: str = "", saved: str = "") -> HTMLResponse:
+        return render("admin_cleaner.html", c=c, pin=ctx.decrypt_pin(c["pin_enc"]), error=error, saved=saved,
+                      props=list(S.db.execute(
+                          "SELECT l.name, l.city FROM properties p LEFT JOIN listings l ON l.listing_id=p.listing_id "
+                          "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],))))
+
+    def live_cleaner(cid: int):
+        c = S.cleaner(cid)
+        if not c or c["deleted"]:
+            raise HTTPException(404)
+        return c
 
     @app.post("/admin/valytojos")
     def admin_add_cleaner(request: Request, name: str = Form(...), region: str = Form("")):
         admin_guard(request)
         pin = unique_pin()
-        S.add_cleaner(name.strip()[:60], ctx.pin_hash(pin), region.strip()[:30])
-        return RedirectResponse(f"/admin/valytojos?naujas_pin={pin}&kam={name.strip()[:60]}", status_code=303)
+        cid = S.add_cleaner(name.strip()[:60], ctx.pin_hash(pin), region.strip()[:30], ctx.encrypt_pin(pin))
+        return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=naujas", status_code=303)
+
+    @app.get("/admin/valytojos/{cid}")
+    def admin_cleaner(request: Request, cid: int, issaugota: str = ""):
+        admin_guard(request)
+        return edit_page(live_cleaner(cid), saved=issaugota)
+
+    @app.post("/admin/valytojos/{cid}")
+    def admin_edit_cleaner(request: Request, cid: int, name: str = Form(...), region: str = Form("")):
+        admin_guard(request)
+        c = live_cleaner(cid)
+        name = name.strip()[:60]
+        if not name:
+            return edit_page(c, error="Įrašykite vardą.")
+        S.update_cleaner(cid, name=name, region=region.strip()[:30])
+        return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=duomenys", status_code=303)
 
     @app.post("/admin/valytojos/{cid}/pin")
-    def admin_new_pin(request: Request, cid: int):
+    def admin_new_pin(request: Request, cid: int, pin: str = Form("")):
+        """Empty field: generate a PIN. Otherwise use the admin's 4 digits if allowed."""
         admin_guard(request)
-        c = S.cleaner(cid)
-        if not c:
-            raise HTTPException(404)
-        pin = unique_pin()
-        S.update_cleaner(cid, pin_hash=ctx.pin_hash(pin))
-        S.delete_sessions_for(cid)
-        return RedirectResponse(f"/admin/valytojos?naujas_pin={pin}&kam={c['name']}", status_code=303)
+        c = live_cleaner(cid)
+        pin = pin.strip()
+        if not pin:
+            pin = unique_pin(cid)
+        else:
+            problem = pin_problem(pin)
+            if not problem and S.pin_taken(ctx.pin_hash(pin), cid):
+                problem = "Toks PIN jau priklauso kitai valytojai. Pasirinkite kitą."
+            if problem:
+                return edit_page(c, error=problem)
+        set_pin(cid, pin)
+        return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=pin", status_code=303)
+
+    @app.get("/admin/valytojos/{cid}/istrinti")
+    def admin_delete_confirm(request: Request, cid: int):
+        admin_guard(request)
+        c = live_cleaner(cid)
+        start, _ = day_bounds(ctx.now().date())
+        future = [j for j in S.jobs_between(start, start + timedelta(days=60))
+                  if j.cleaner_id == cid and j.status != "baigta"]
+        props = S.db.execute("SELECT COUNT(*) FROM properties WHERE cleaner_id=?", (cid,)).fetchone()[0]
+        return render("admin_cleaner_delete.html", c=c, future=len(future), props=props)
+
+    @app.post("/admin/valytojos/{cid}/istrinti")
+    def admin_delete(request: Request, cid: int, confirm: str = Form("")):
+        admin_guard(request)
+        c = live_cleaner(cid)
+        if confirm != "taip":
+            return RedirectResponse(f"/admin/valytojos/{cid}/istrinti", status_code=303)
+        S.delete_cleaner(cid, ctx.now())
+        return RedirectResponse(f"/admin/valytojos?istrinta={c['name']}", status_code=303)
 
     @app.post("/admin/valytojos/{cid}/aktyvi")
     def admin_toggle(request: Request, cid: int):
         admin_guard(request)
         c = S.cleaner(cid)
-        if c:
+        if c and not c["deleted"]:
             S.update_cleaner(cid, active=0 if c["active"] else 1)
             if c["active"]:
                 S.delete_sessions_for(cid)

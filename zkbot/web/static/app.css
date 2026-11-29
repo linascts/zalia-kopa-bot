@@ -73,3 +73,22 @@ main.wide{max-width:1100px}
 .row.tip b{color:var(--orange)}
 .hint{color:var(--soft);font-size:16px;margin:12px 4px}
 .tabs a span{margin-right:4px}
+/* Week strip with paging, planned cleanings, team overview */
+.navbtn.off,.wk.off{opacity:.3;pointer-events:none}
+.weekbar{display:flex;gap:6px;align-items:stretch;margin-bottom:14px}
+.weekbar .strip{flex:1;margin:0}
+.wk{display:flex;flex-direction:column;align-items:center;justify-content:center;width:48px;flex:none;border-radius:14px;background:var(--paper);border:2px solid var(--line);font-size:20px;font-weight:700;text-decoration:none;color:var(--ink);line-height:1}
+.wk small{font-size:11px;font-weight:400;color:var(--soft);margin-top:4px}
+.strip{gap:4px}
+.strip a.today span{color:var(--green2);font-weight:700}
+.strip a.plan i{background:transparent;border:2px solid var(--green2);color:var(--ink);padding:0 4px}
+.strip a.plan.zero i{border-color:transparent;color:var(--soft)}
+.job.plan{border-style:dashed;background:transparent}
+.team{margin-top:28px;color:var(--soft);font-size:15px}
+.team summary{cursor:pointer;padding:10px 4px;min-height:44px}
+.team ul{margin:4px 0 0;padding-left:18px}.team li{margin:4px 0}
+.team .t{font-variant-numeric:tabular-nums}
+.team-reg{font-weight:700;margin-top:8px}
+.daynav{gap:6px}.daynav .navbtn{min-width:52px}
+.navbtn.wide{flex:0 1 auto;padding:0 14px;font-size:18px}
+.pick{flex:1 1 150px}.pick input{font-size:16px;padding:0 6px;min-width:0}

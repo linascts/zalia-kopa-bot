@@ -11,17 +11,25 @@
     <a class="navbtn" href="/?d={{ prev.isoformat() }}" aria-label="Ankstesnė diena">◀</a>
     <a class="navbtn wide {% if day == today %}on{% endif %}" href="/">Šiandien</a>
     <form class="pick" action="/" method="get"><label><span class="sr">Pasirinkti dieną</span>
-      <input type="date" name="d" value="{{ day.isoformat() }}" onchange="this.form.submit()" aria-label="Pasirinkti dieną"></label>
+      <input type="date" name="d" value="{{ day.isoformat() }}" data-orig="{{ day.isoformat() }}" max="{{ last.isoformat() }}" aria-label="Pasirinkti dieną"></label>
       <noscript><button class="navbtn">Rodyti</button></noscript></form>
-    <a class="navbtn" href="/?d={{ next.isoformat() }}" aria-label="Kita diena">▶</a>
+    {% if next %}<a class="navbtn" href="/?d={{ next.isoformat() }}" aria-label="Kita diena">▶</a>
+    {% else %}<span class="navbtn off" aria-hidden="true">▶</span>{% endif %}
   </div>
-  <div class="strip" aria-label="Artimiausia savaitė">
-    {% for d, n in strip %}<a href="/?d={{ d.isoformat() }}" class="{% if d == day %}on{% endif %}{% if not n %} zero{% endif %}">
-      <span>{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][d.weekday()] }}</span><b>{{ d.day }}</b><i>{{ n or "–" }}</i></a>{% endfor %}
+  <div class="weekbar">
+    {% if strip_prev %}<a class="wk" href="/?d={{ strip_prev.isoformat() }}" aria-label="Ankstesnė savaitė">◀<small>7 d.</small></a>
+    {% else %}<span class="wk off" aria-hidden="true">◀<small>7 d.</small></span>{% endif %}
+    <div class="strip" id="strip" aria-label="Savaitė">
+      {% for d, n, plan in strip %}<a href="/?d={{ d.isoformat() }}" class="{% if d == day %}on{% endif %}{% if not n %} zero{% endif %}{% if plan %} plan{% endif %}{% if d == today %} today{% endif %}">
+        <span>{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][d.weekday()] }}</span><b>{{ d.day }}</b><i>{{ n or "–" }}</i></a>{% endfor %}
+    </div>
+    {% if strip_next %}<a class="wk" href="/?d={{ strip_next.isoformat() }}" aria-label="Kita savaitė">▶<small>7 d.</small></a>
+    {% else %}<span class="wk off" aria-hidden="true">▶<small>7 d.</small></span>{% endif %}
   </div>
   <div class="summary">
-    {% if jobs %}Valymų: <b>{{ jobs|length }}</b>{% if left < jobs|length %}, liko <b>{{ left }}</b>{% endif %}
-    {% else %}Šią dieną valymų nėra.{% endif %}
+    {% if planned and not jobs %}Planuojamų valymų: <b>{{ planned|length }}</b>
+    {% elif jobs %}Valymų: <b>{{ jobs|length }}</b>{% if left < jobs|length %}, liko <b>{{ left }}</b>{% endif %}
+    {% elif not planned %}Šią dieną valymų nėra.{% endif %}
   </div>
   {% for j in jobs %}
   {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
@@ -39,7 +47,49 @@
     {% if same and j.status != 'baigta' %}<span class="chip o">Svečiai atvyksta {{ j.window_end.strftime("%H:%M") }}</span>{% endif %}
   </a>
   {% endfor %}
+  {% for p in planned %}{% set st = p.stay %}{% set n = p.next %}
+  <div class="job plan">
+    <div class="time">{{ st.check_out.strftime("%H:%M") }}{% if p.same_day %} <small>iki {{ n.check_in.strftime("%H:%M") }}</small>{% endif %}</div>
+    <div class="name">{{ st.listing_name }}</div>
+    <div class="addr">{{ st.city }}</div>
+    {% if n %}<div class="guests">👥 Atvyksta {% if p.same_day %}{{ n.check_in.strftime("%H:%M") }}{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %}: <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b>, {{ nights_text(n.nights) }}</div>{% endif %}
+    <span class="chip">Planuojamas · detalės atsiras arčiau datos</span>
+  </div>
+  {% endfor %}
+
+  {% if team %}
+  <details class="team">
+    <summary>Kiti komandos valymai {% for reg, items in team %}{{ reg }}{% if not loop.last %}, {% endif %}{% endfor %} šią dieną ({{ team|sum(attribute=1, start=[])|length }})</summary>
+    {% for reg, items in team %}
+      {% if team|length > 1 %}<div class="team-reg">{{ reg }}</div>{% endif %}
+      <ul>{% for j, who in items %}<li><span class="t">{{ j.window_start.strftime("%H:%M") }}</span> {{ j.listing_name }} · <b>{{ who }}</b> · {{ {'naujas':'laukia','priimta':'priimta','vyksta':'valoma','baigta':'baigta ✓','problema':'problema','atsaukta':'atšaukta'}[j.status] }}</li>{% endfor %}</ul>
+    {% endfor %}
+  </details>
+  {% endif %}
   <p style="text-align:center;margin-top:30px"><a href="/atsijungti" style="color:var(--soft);font-size:16px">Atsijungti</a></p>
 </main>
 {% include "_tabs.html" %}
+<script>
+(function () {
+  // Date field: wait until the date is finished (picker closed or typing paused) before loading it.
+  var inp = document.querySelector('.pick input[type=date]');
+  if (inp) {
+    var t, go = function () { clearTimeout(t); if (inp.value && inp.value !== inp.dataset.orig) inp.form.submit(); };
+    inp.addEventListener('change', function () { clearTimeout(t); t = setTimeout(go, 1200); });
+    inp.addEventListener('blur', go);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  }
+  // Swipe the week strip left/right to change week.
+  var strip = document.getElementById('strip'), x0 = null;
+  if (strip) {
+    strip.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, {passive: true});
+    strip.addEventListener('touchend', function (e) {
+      if (x0 === null) return; var dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) < 60) return;
+      var a = document.querySelector(dx < 0 ? '.weekbar a.wk[aria-label="Kita savaitė"]' : '.weekbar a.wk[aria-label="Ankstesnė savaitė"]');
+      if (a) location.href = a.href;
+    });
+  }
+})();
+</script>
 {% endblock %}

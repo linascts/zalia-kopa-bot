@@ -104,10 +104,11 @@ def test_admin_board_assign_and_cleaners(env):
     assert j.cleaner_id == jurga and j.acked_at is None and j.notify_count == 0
 
     r = c.post("/admin/valytojos", data={"name": "Vijolė", "region": "Pajūris"}, follow_redirects=False)
-    assert "naujas_pin=" in r.headers["location"]
-    pin = r.headers["location"].split("naujas_pin=")[1].split("&")[0]
+    assert r.headers["location"].startswith("/admin/valytojos/")
     page = c.get(r.headers["location"]).text
-    assert pin in page and "Vijolė" in page
+    import re
+    pin = re.search(r'<div class="pin">(\d{4})</div>', page).group(1)
+    assert "Vijolė" in page
     c.get("/atsijungti")
     assert login(c, pin).headers["location"] == "/"
 

@@ -16,13 +16,13 @@ from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
 from ..store import LocalStore, Store
-from ..sync import sync, sync_stays
+from ..sync import JOB_HORIZON_DAYS, sync, sync_stays
 from .app import Ctx, create_app
 
 log = logging.getLogger("zkbot.web")
 SYNC_EVERY = 10 * 60
 TICK = 60
-HORIZON_DAYS = 14
+HORIZON_DAYS = JOB_HORIZON_DAYS
 
 
 class Pusher:

@@ -155,6 +155,10 @@ class Store:
         self._migrate()
 
     def _migrate(self) -> None:
+        ccols = {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}
+        for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0")]:
+            if name not in ccols:
+                self.db.execute(f"ALTER TABLE cleaners ADD COLUMN {name} {decl}")
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}
         for name, decl in [("cleaner_id", "INTEGER"), ("acked_at", "TEXT"),
                            ("notify_count", "INTEGER NOT NULL DEFAULT 0"),
@@ -230,14 +234,14 @@ class Store:
         self.db.commit()
 
     # ---- cleaners ------------------------------------------------------------
-    def add_cleaner(self, name: str, pin_hash: str, region: str = "") -> int:
-        cur = self.db.execute("INSERT INTO cleaners (name, pin_hash, region) VALUES (?,?,?)",
-                              (name, pin_hash, region))
+    def add_cleaner(self, name: str, pin_hash: str, region: str = "", pin_enc: str | None = None) -> int:
+        cur = self.db.execute("INSERT INTO cleaners (name, pin_hash, region, pin_enc) VALUES (?,?,?,?)",
+                              (name, pin_hash, region, pin_enc))
         self.db.commit()
         return cur.lastrowid
 
     def update_cleaner(self, cid: int, **fields) -> None:
-        allowed = {"name", "pin_hash", "region", "active"}
+        allowed = {"name", "pin_hash", "region", "active", "pin_enc"}
         sets = {k: v for k, v in fields.items() if k in allowed}
         if not sets:
             return
@@ -245,9 +249,36 @@ class Store:
                         (*sets.values(), cid))
         self.db.commit()
 
-    def cleaners(self, include_inactive: bool = False) -> list[sqlite3.Row]:
-        q = "SELECT * FROM cleaners" + ("" if include_inactive else " WHERE active=1") + " ORDER BY name"
+    def cleaners(self, include_inactive: bool = False, include_deleted: bool = False) -> list[sqlite3.Row]:
+        """Active cleaners; optionally also switched-off ones, and (for history) deleted ones."""
+        where = [] if include_inactive else ["active=1"]
+        if not include_deleted:
+            where.append("deleted=0")
+        q = "SELECT * FROM cleaners" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY name"
         return list(self.db.execute(q))
+
+    def pin_taken(self, pin_hash: str, except_id: int | None = None) -> bool:
+        r = self.db.execute("SELECT id FROM cleaners WHERE pin_hash=?", (pin_hash,)).fetchone()
+        return bool(r) and r[0] != except_id
+
+    def delete_cleaner(self, cid: int, now: datetime) -> None:
+        """Remove a cleaner but keep history: past jobs and the log still name her.
+
+        Her properties and unfinished future jobs become unassigned, her devices and
+        sessions are dropped, and her PIN is freed for someone else.
+        """
+        import secrets
+        self.db.execute("UPDATE properties SET cleaner_id=NULL WHERE cleaner_id=?", (cid,))
+        self.db.execute("""UPDATE jobs SET cleaner_id=NULL, acked_at=NULL, notify_count=0, last_notified_at=NULL
+                           WHERE cleaner_id=? AND window_start >= ? AND status NOT IN ('baigta','atsaukta')""",
+                        (cid, now.isoformat()))
+        self.db.execute("DELETE FROM sessions WHERE cleaner_id=?", (cid,))
+        self.db.execute("DELETE FROM push_subs WHERE cleaner_id=?", (cid,))
+        self.db.execute("DELETE FROM outbox WHERE cleaner_id=? AND sent_at IS NULL", (cid,))
+        self.db.execute("UPDATE cleaners SET active=0, deleted=1, pin_enc=NULL, pin_hash=? WHERE id=?",
+                        (f"deleted-{cid}-{secrets.token_hex(8)}", cid))
+        self.db.commit()
+        self.log(None, None, f"valytoja {cid} ištrinta")
 
     def cleaner(self, cid: int) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM cleaners WHERE id=?", (cid,)).fetchone()

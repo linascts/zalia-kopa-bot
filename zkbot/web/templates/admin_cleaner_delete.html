@@ -1,0 +1,16 @@
+{% extends "admin_base.html" %}{% set page='cleaners' %}{% block main %}
+<p><a class="btn" href="/admin/valytojos/{{ c.id }}">◀ Atgal</a></p>
+<h1>Ištrinti valytoją {{ c.name }}?</h1>
+<div class="panel" style="border:2px solid var(--red)">
+  <p>Kas nutiks:</p>
+  <ul>
+    <li>{{ c.name }} nebegalės prisijungti, jos PIN nustos veikti.</li>
+    <li><b>{{ props }}</b> objekt. ir <b>{{ future }}</b> būsimi valymai liks <b>nepriskirti</b> – reikės priskirti kitai valytojai.</li>
+    <li>Istorija išliks: atlikti valymai, nuotraukos ir žurnalas toliau rodys jos vardą.</li>
+  </ul>
+  <p>Jei norite tik laikinai sustabdyti, geriau rinkitės „Laikinai išjungti“.</p>
+  <form method="post" class="bar"><input type="hidden" name="confirm" value="taip">
+    <button class="btn danger-solid">Taip, ištrinti {{ c.name }}</button>
+    <a class="btn" href="/admin/valytojos/{{ c.id }}">Ne, palikti</a></form>
+</div>
+{% endblock %}

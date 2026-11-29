@@ -1,0 +1,207 @@
+"""Week strip paging, planned cleanings, team overview, and cleaner admin (edit / PIN / delete)."""
+
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi.testclient import TestClient
+
+from zkbot.store import Store
+from zkbot.sync import sync, sync_stays
+from zkbot.turnovers import Stay, Turnover
+from zkbot.web.app import Ctx, create_app, pin_problem
+
+TZ = ZoneInfo("Europe/Vilnius")
+NOW = datetime(2026, 12, 1, 9, 0, tzinfo=TZ)
+D0 = datetime.combine(NOW.date(), datetime.min.time(), tzinfo=TZ)
+
+
+def stay(sid, listing, ci, co, adults=2, children=0):
+    return Stay(sid, listing, {"L1": "Genio 9E-2", "L2": "Kontininku 5A Vila", "L3": "Krokuvos 60"}[listing],
+                {"L1": "Kunigiškės", "L2": "Palanga", "L3": "Vilnius"}[listing],
+                D0 + timedelta(days=ci, hours=15), D0 + timedelta(days=co, hours=11), "confirmed", "airbnb",
+                adults, children, 0, 0, adults + children)
+
+
+def job(rid, listing, day, nxt=None):
+    s = stay(rid, listing, 0, day)
+    return Turnover(rid, listing, s.listing_name, s.city, D0 + timedelta(days=day, hours=11),
+                    D0 + timedelta(days=day, hours=15), nxt, 2, "iprastas")
+
+
+@pytest.fixture
+def env(tmp_path):
+    store = Store(":memory:", check_same_thread=False)
+    ctx = Ctx(store, tmp_path, b"k" * 32, "slaptas-admin", "PUB", lambda cid, msg: 1, lambda: None,
+              now=lambda: NOW, secure_cookies=False)
+    asta = store.add_cleaner("Asta", ctx.pin_hash("4821"), "Pajūris", ctx.encrypt_pin("4821"))
+    rasa = store.add_cleaner("Rasa", ctx.pin_hash("5930"), "Pajūris")  # old-style: PIN not stored
+    jurga = store.add_cleaner("Jurga", ctx.pin_hash("1937"), "Vilnius", ctx.encrypt_pin("1937"))
+    store.save_listings([("L1", "Genio 9E-2", "Kunigiškės"), ("L2", "Kontininku 5A Vila", "Palanga"),
+                         ("L3", "Krokuvos 60", "Vilnius")])
+    store.set_property("L1", asta, "Kodas 1111#")
+    store.set_property("L2", rasa, "Kodas 2222#")
+    store.set_property("L3", jurga)
+    sync_stays(store, [stay("A1", "L1", -2, 2), stay("A2", "L1", 2, 5, children=1),
+                       stay("F1", "L1", 18, 20), stay("F2", "L1", 20, 23, adults=3, children=2),
+                       stay("R1", "L2", -1, 2), stay("V1", "L3", -1, 2)],
+               checkout_from=NOW.date(), checkout_to=NOW.date() + timedelta(days=45),
+               checkin_from=NOW.date(), checkin_to=NOW.date() + timedelta(days=45))
+    sync(store, [job("A1", "L1", 2, "A2"), job("A2", "L1", 5), job("R1", "L2", 2), job("V1", "L3", 2)],
+         start=D0, end=D0 + timedelta(days=14), now=NOW)
+    return TestClient(create_app(ctx)), store, ctx, {"asta": asta, "rasa": rasa, "jurga": jurga}
+
+
+def as_cleaner(c, pin):
+    c.post("/prisijungti", data={"pin": pin})
+
+
+def as_admin(c):
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+
+
+# ---- week strip -------------------------------------------------------------------------
+
+def strip_days(page):
+    return re.findall(r'<a href="/\?d=(\d{4}-\d\d-\d\d)" class="[^"]*">\s*<span>', page)
+
+
+def test_strip_contains_the_selected_day_and_pages_by_week(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/").text
+    assert strip_days(page)[0] == "2026-12-01" and len(strip_days(page)) == 7
+    assert 'aria-label="Kita savaitė"' in page and 'href="/?d=2026-12-08"' in page
+
+    page = c.get("/?d=2026-12-10").text  # 2nd week block
+    days = strip_days(page)
+    assert days[0] == "2026-12-08" and "2026-12-10" in days
+    assert 'href="/?d=2026-12-01" aria-label="Ankstesnė savaitė"' in page
+
+
+def test_planned_cleanings_beyond_job_horizon_come_from_reservations(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/?d=2026-12-21").text  # day 20: check-out of F1, F2 arrives same day
+    assert "Planuojamas" in page and "Genio 9E-2" in page
+    assert "3 suaugę, 2 vaikai" in page and "Planuojamų valymų: <b>1</b>" in page
+    assert "/darbas/F1" not in page  # no job page yet
+    # the strip shows the planned count on that day
+    assert re.search(r'href="/\?d=2026-12-21" class="[^"]*plan[^"]*">\s*<span>\w+</span><b>21</b><i>1</i>', page)
+
+
+def test_browsing_is_limited_to_the_known_window(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/?d=2027-01-12").text  # day 42 = last browsable day
+    assert 'aria-label="Kita diena"' not in page
+    assert "Labas, Asta!" in c.get("/?d=2027-06-01").text  # too far: back to today
+
+
+# ---- team overview -------------------------------------------------------------------------
+
+def test_team_section_lists_other_cleanings_in_her_region_only(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/?d=2026-12-03").text
+    team = page[page.index('<details class="team">'):]
+    assert "Kiti komandos valymai Pajūris" in team
+    assert "Kontininku 5A Vila" in team and "Rasa" in team and "laukia" in team
+    assert "Krokuvos 60" not in team  # Vilnius is another region
+    assert "Genio 9E-2" not in team  # her own job is not repeated
+    assert "/darbas/R1" not in page and "2222" not in page  # no links or access codes
+
+
+def test_cleaner_cannot_open_a_team_members_job(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    assert c.get("/darbas/R1").status_code == 404
+
+
+# ---- cleaner admin ------------------------------------------------------------------------------
+
+def test_pin_rules():
+    assert pin_problem("0000") and pin_problem("1234") and pin_problem("8765") and pin_problem("12a4")
+    assert pin_problem("123") and pin_problem("55555")
+    assert pin_problem("4821") is None and pin_problem("7071") is None
+
+
+def test_list_shows_pins_or_unknown(env):
+    c, *_ = env
+    as_admin(c)
+    page = c.get("/admin/valytojos").text
+    assert '<code class="pin-sm">4821</code>' in page and '<code class="pin-sm">1937</code>' in page
+    assert "nežinomas" in page  # Rasa's PIN was never stored
+
+
+def test_edit_name_and_region(env):
+    c, store, _, ids = env
+    as_admin(c)
+    r = c.post(f"/admin/valytojos/{ids['asta']}", data={"name": "Asta K.", "region": "Kaunas"}, follow_redirects=False)
+    assert r.status_code == 303
+    row = store.cleaner(ids["asta"])
+    assert row["name"] == "Asta K." and row["region"] == "Kaunas"
+    assert "Įrašykite vardą" in c.post(f"/admin/valytojos/{ids['asta']}", data={"name": "  "}).text
+
+
+def test_set_pin_manually_with_checks_and_old_sessions_end(env):
+    c, store, ctx, ids = env
+    phone = TestClient(c.app)
+    as_cleaner(phone, "4821")
+    assert phone.get("/", follow_redirects=False).status_code == 200
+
+    as_admin(c)
+    url = f"/admin/valytojos/{ids['asta']}/pin"
+    assert "Per paprastas" in c.post(url, data={"pin": "1234"}).text
+    assert "4 skaitmenys" in c.post(url, data={"pin": "12"}).text
+    assert "jau priklauso kitai" in c.post(url, data={"pin": "1937"}).text  # Jurga's
+    c.post(url, data={"pin": "6402"})
+    assert ctx.decrypt_pin(store.cleaner(ids["asta"])["pin_enc"]) == "6402"
+    assert '<div class="pin">6402</div>' in c.get(f"/admin/valytojos/{ids['asta']}").text
+
+    assert phone.get("/", follow_redirects=False).headers["location"] == "/prisijungti"  # logged out
+    assert TestClient(c.app).post("/prisijungti", data={"pin": "6402"}, follow_redirects=False).headers["location"] == "/"
+    assert "klaida" in TestClient(c.app).post("/prisijungti", data={"pin": "4821"}, follow_redirects=False).headers["location"]
+
+
+def test_generate_pin_for_old_cleaner_makes_it_visible(env):
+    c, store, ctx, ids = env
+    as_admin(c)
+    c.post(f"/admin/valytojos/{ids['rasa']}/pin", data={"pin": ""})
+    pin = ctx.decrypt_pin(store.cleaner(ids["rasa"])["pin_enc"])
+    assert pin and pin_problem(pin) is None
+
+
+def test_pin_is_encrypted_not_plain(env):
+    _, store, ctx, ids = env
+    blob = store.cleaner(ids["asta"])["pin_enc"]
+    assert "4821" not in blob and ctx.decrypt_pin(blob) == "4821"
+    assert ctx.decrypt_pin("garbage") is None
+
+
+def test_delete_needs_confirmation_then_unassigns_and_keeps_history(env):
+    c, store, _, ids = env
+    as_admin(c)
+    page = c.get(f"/admin/valytojos/{ids['asta']}/istrinti").text
+    assert "Ištrinti valytoją Asta?" in page and "nepriskirti" in page
+    c.post(f"/admin/valytojos/{ids['asta']}/istrinti", data={})  # no confirm -> nothing happens
+    assert not store.cleaner(ids["asta"])["deleted"]
+
+    store.set_status("A1", "baigta", ids["asta"])  # finished work stays hers
+    r = c.post(f"/admin/valytojos/{ids['asta']}/istrinti", data={"confirm": "taip"}, follow_redirects=False)
+    assert "istrinta=Asta" in r.headers["location"]
+    assert store.cleaner(ids["asta"])["deleted"] == 1
+    assert store.property_cleaner("L1") is None
+    assert store.get("A2").cleaner_id is None  # future job unassigned
+    assert store.get("A1").cleaner_id == ids["asta"]  # history kept
+    listing = c.get(r.headers["location"]).text
+    assert "<b>Asta</b> ištrinta" in listing  # confirmation banner
+    assert f'href="/admin/valytojos/{ids["asta"]}"' not in listing  # no longer in the list
+    assert c.get(f"/admin/valytojos/{ids['asta']}").status_code == 404
+    assert "klaida" in c.post("/prisijungti", data={"pin": "4821"}, follow_redirects=False).headers["location"]
+    # PIN is free again for someone else
+    c.post(f"/admin/valytojos/{ids['jurga']}/pin", data={"pin": "4821"})
+    assert TestClient(c.app).post("/prisijungti", data={"pin": "4821"}, follow_redirects=False).headers["location"] == "/"
+    # admin board still names her on past work
+    assert c.get("/admin?diena=2026-12-03").status_code == 200
