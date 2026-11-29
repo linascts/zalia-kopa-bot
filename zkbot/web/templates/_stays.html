@@ -1,0 +1,28 @@
+{# Departing and arriving stay for a job. Needs job, out_stay, in_stay. Used by cleaner and admin pages. #}
+{% set same = job.next_reservation_id and job.window_end.date() == job.window_start.date() %}
+<section><div class="lbl">Išvyksta</div>
+<div class="card stay">
+  <div class="row"><span>Išvykimas</span><b>{{ job.window_start.strftime("%H:%M") }}</b></div>
+  {% if out_stay %}
+  <div class="row"><span>Gyveno</span><b>{{ out_stay.check_in.strftime("%m-%d") }} → {{ out_stay.check_out.strftime("%m-%d") }}, {{ nights_text(out_stay.nights) }}</b></div>
+  <div class="row"><span>Svečiai</span><b>{{ guests_text(out_stay.adults, out_stay.children, out_stay.infants, out_stay.pets) }}</b></div>
+  {% endif %}
+  <div class="row"><span>Miestas</span><b>{{ job.city }}</b></div>
+</div></section>
+<section><div class="lbl">Atvyksta</div>
+<div class="card stay {% if same %}hot{% endif %}">
+  {% if not job.next_reservation_id %}
+  <div class="row"><span>Kiti svečiai</span><b>Dar neužsakė</b></div>
+  {% else %}
+  <div class="row"><span>Atvykimas</span><b>{% if same %}šiandien {{ job.window_end.strftime("%H:%M") }}{% else %}{{ when_text(job.window_end) }}{% endif %}</b></div>
+  {% if in_stay %}
+  <div class="row"><span>Svečiai</span><b class="big-guests">{{ guests_text(in_stay.adults, in_stay.children, in_stay.infants, in_stay.pets) }}</b></div>
+  <div class="row"><span>Gyvens</span><b>{{ nights_text(in_stay.nights) }}, iki {{ in_stay.check_out.strftime("%m-%d") }}</b></div>
+  <div class="row"><span>Užsakė per</span><b>{{ CHANNELS.get(in_stay.channel, "Kita") }}</b></div>
+  {% if in_stay.infants %}<div class="row tip"><span>👶</span><b>Paruoškite kūdikio lovytę</b></div>{% endif %}
+  {% if in_stay.pets %}<div class="row tip"><span>🐾</span><b>Atvyksta su gyvūnu</b></div>{% endif %}
+  {% elif job.next_guests %}
+  <div class="row"><span>Svečiai</span><b>{{ job.next_guests }}</b></div>
+  {% endif %}
+  {% endif %}
+</div></section>

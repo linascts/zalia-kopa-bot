@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Iterable
 
 from .store import Job, Store
-from .turnovers import Turnover
+from .turnovers import Stay, Turnover, guests_text
 
 
 @dataclass
@@ -53,4 +53,94 @@ def sync(store: Store, turnovers: Iterable[Turnover], *, start: datetime, end: d
             store.set_status(old.reservation_id, "atsaukta")
             old.status = "atsaukta"
             res.cancelled.append(old)
+            if old.cleaner_id and not res.initial:
+                store.queue(old.cleaner_id, "Valymas atšauktas",
+                            f"{_name(old.listing_name)}, {old.window_start:%m-%d %H:%M}. Šio valymo daryti nereikia.",
+                            f"/?d={old.window_start.date().isoformat()}")
     return res
+
+
+# ---- reservations -------------------------------------------------------------------
+
+@dataclass
+class StaysResult:
+    new: list[Stay] = field(default_factory=list)
+    changed: list[tuple[Stay, Stay]] = field(default_factory=list)  # (old, new)
+    cancelled: list[Stay] = field(default_factory=list)
+    initial: bool = False
+
+
+def _name(n: str) -> str:
+    return " ".join(n.split())
+
+
+def _dates(st: Stay) -> str:
+    return f"{st.check_in:%m-%d} → {st.check_out:%m-%d}"
+
+
+def _guests(st: Stay) -> str:
+    return guests_text(st.adults, st.children, st.infants, st.pets)
+
+
+def stay_url(st: Stay) -> str:
+    return f"/kalendorius?nuo={st.check_in.date().isoformat()}#r-{st.id}"
+
+
+def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, checkout_to: date,
+               checkin_from: date, checkin_to: date) -> StaysResult:
+    """Make the stays table match Guesty and queue notifications for cleaners.
+
+    Guesty was asked for stays checking out in [checkout_from, checkout_to] and for
+    stays checking in in [checkin_from, checkin_to]. A stored stay inside either
+    range that Guesty no longer returns was cancelled. The first import is silent.
+    """
+    res = StaysResult(initial=not store.has_stays())
+    fresh = {s.id: s for s in stays}
+    for sid, st in fresh.items():
+        old = store.get_stay(sid)
+        if old is None or old.status == "canceled":
+            store.upsert_stay(st)
+            res.new.append(st)
+        elif old.counts_key() != st.counts_key() or old.status != st.status or old.channel != st.channel:
+            store.upsert_stay(st)
+            if old.counts_key() != st.counts_key():
+                res.changed.append((old, st))
+
+    lo = min(checkout_from, checkin_from)
+    hi = max(checkout_to, checkin_to)
+    tz = next(iter(fresh.values())).check_in.tzinfo if fresh else None
+    for old in store.stays_overlapping(*_bounds(lo, hi, tz)):
+        expected = (checkout_from <= old.check_out.date() <= checkout_to
+                    or checkin_from <= old.check_in.date() <= checkin_to)
+        if expected and old.id not in fresh:
+            store.cancel_stay(old.id)
+            res.cancelled.append(old)
+
+    if res.initial:
+        return res
+    for st in res.new:
+        _queue_for_property(store, st, "Nauja rezervacija", f"{_name(st.listing_name)}: {_dates(st)}, {_guests(st)}")
+    for old, st in res.changed:
+        what = []
+        if (old.check_in, old.check_out) != (st.check_in, st.check_out):
+            what.append(f"buvo {_dates(old)}")
+        if (old.adults, old.children, old.infants, old.pets) != (st.adults, st.children, st.infants, st.pets):
+            what.append(f"buvo {_guests(old)}")
+        body = f"{_name(st.listing_name)}: {_dates(st)}, {_guests(st)}" + (f" ({'; '.join(what)})" if what else "")
+        _queue_for_property(store, st, "Pakeista rezervacija", body)
+    for st in res.cancelled:
+        _queue_for_property(store, st, "Atšaukta rezervacija", f"{_name(st.listing_name)}: {_dates(st)}")
+    return res
+
+
+def _bounds(lo: date, hi: date, tz) -> tuple[datetime, datetime]:
+    from datetime import time, timedelta
+    from zoneinfo import ZoneInfo
+    tz = tz or ZoneInfo("Europe/Vilnius")
+    return datetime.combine(lo, time(0), tzinfo=tz), datetime.combine(hi + timedelta(days=1), time(0), tzinfo=tz)
+
+
+def _queue_for_property(store: Store, st: Stay, title: str, body: str) -> None:
+    cid = store.property_cleaner(st.listing_id)
+    if cid:
+        store.queue(cid, title, body, stay_url(st))

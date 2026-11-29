@@ -1,0 +1,56 @@
+{# Multi-property calendar. Needs: cols, rows, grouped (bool), today_index (int or none). #}
+<div class="cal-legend" aria-hidden="true">
+  <span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-booking"></i>Booking.com</span>
+  <span><i class="ch-direct"></i>Tiesioginė</span><span><i class="ch-other"></i>Kita</span>
+  <span><b class="mk-sample">🧹</b>valymas</span>
+</div>
+<div class="cal" style="--n:{{ cols|length }}">
+  <div class="cal-row cal-head">
+    <div class="cal-name"><small>Objektas</small></div>
+    <div class="cal-track">
+      {% for c in cols %}<div class="cal-day{% if c.today %} today{% endif %}{% if c.weekend %} we{% endif %}" style="left:calc(var(--w) * {{ loop.index0 }})">
+        <span class="m">{{ c.month }}</span><b>{{ c.num }}</b><span>{{ c.wd }}</span></div>{% endfor %}
+    </div>
+  </div>
+  {% set ns = namespace(region=None) %}
+  {% for r in rows %}
+    {% if grouped and r.region != ns.region %}{% set ns.region = r.region %}
+    <div class="cal-row cal-group"><span>{{ r.region or "Kita" }}</span></div>{% endif %}
+    <div class="cal-row">
+      <div class="cal-name" title="{{ r.name }}"><b>{{ r.name }}</b><small>{{ r.city }}</small></div>
+      <div class="cal-track">
+        {% if today_index is not none %}<div class="cal-today" style="left:calc(var(--w) * {{ today_index }})"></div>{% endif %}
+        {% for b in r.bars %}<a class="rbar ch-{{ b.stay.channel }}{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)" aria-label="{{ b.channel_label }}, {{ b.guests_long }}">{{ b.label }}</a>{% endfor %}
+        {% for m in r.markers %}<a class="mk st-{{ m.job.status }}" href="{{ m.url }}" style="left:calc(var(--w) * {{ m.left }} - 14px)" aria-label="Valymas {{ m.job.window_start.strftime('%m-%d %H:%M') }}">🧹</a>{% endfor %}
+      </div>
+    </div>
+  {% else %}
+    <div class="cal-empty">Objektų dar nėra. {% if grouped %}Jie atsiras po pirmo atnaujinimo iš Guesty.{% else %}Paprašykite, kad jums priskirtų objektus.{% endif %}</div>
+  {% endfor %}
+</div>
+{% for r in rows %}{% for b in r.bars %}
+<div class="sheet" id="r-{{ b.stay.id }}" role="dialog" aria-label="Rezervacija"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
+  <span class="sheet-ch ch-{{ b.stay.channel }}">{{ b.channel_label }}</span>
+  <h3>{{ r.name }}</h3>
+  <div class="srow"><span>Atvyksta</span><b>{{ b.check_in_text }}</b></div>
+  <div class="srow"><span>Išvyksta</span><b>{{ b.check_out_text }}</b></div>
+  <div class="srow"><span>Trukmė</span><b>{{ b.nights }}</b></div>
+  <div class="srow"><span>Svečiai</span><b>{{ b.guests_long }}</b></div>
+  {% if b.job_url %}<a class="sbtn" href="{{ b.job_url }}">🧹 Valymas po išvykimo</a>{% endif %}
+</div></div>
+{% endfor %}{% endfor %}
+<script>
+(function () {
+  // Open the detail sheet without jumping the page (falls back to :target without JS).
+  function open(id) { var s = document.getElementById(id); if (s) s.classList.add('open'); }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-sheet]');
+    if (a) { e.preventDefault(); open(a.getAttribute('data-sheet')); return; }
+    var c = e.target.closest('[data-close]');
+    if (c) { e.preventDefault(); var s = c.closest('.sheet'); s.classList.remove('open');
+             if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+  });
+  if (location.hash.indexOf('#r-') === 0) open(decodeURIComponent(location.hash.slice(1)));
+})();
+</script>

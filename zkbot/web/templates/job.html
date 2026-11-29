@@ -2,20 +2,12 @@
 {% block body %}
 {% set same = job.next_reservation_id and job.window_end.date() == job.window_start.date() %}
 <div class="top">
-  <a class="back" href="/{% if job.window_start.date() != today %}?diena=rytoj{% endif %}">← Atgal</a>
+  <a class="back" href="/{% if job.window_start.date() != today %}?d={{ job.window_start.date().isoformat() }}{% endif %}">← Atgal</a>
   <div class="hi">{{ job.listing_name }}</div>
   <div class="date">{{ lt_date(job.window_start.date()) }}</div>
 </div>
 <main>
-  <div class="card">
-    <div class="row"><span>Miestas</span><b>{{ job.city }}</b></div>
-    <div class="row"><span>Išvykimas</span><b>{{ job.window_start.strftime("%H:%M") }}</b></div>
-    <div class="row"><span>Kiti svečiai</span><b>
-      {% if not job.next_reservation_id %}Niekas neatvyksta
-      {% elif same %}{{ job.next_guests or "" }}{% if job.next_guests %} sv. {% endif %}atvyksta {{ job.window_end.strftime("%H:%M") }}
-      {% else %}{{ WEEKDAYS[job.window_end.weekday()] }} {{ job.window_end.strftime("%H:%M") }}{% endif %}
-    </b></div>
-  </div>
+  {% include "_stays.html" %}
 
   {% if access %}
   <details class="card access"><summary class="big light" style="margin:0">🔑 Rodyti durų kodą ir patekimą</summary>

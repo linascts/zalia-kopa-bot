@@ -1,0 +1,19 @@
+{% extends "admin_base.html" %}{% set page='calendar' %}
+{% block head %}<link rel="stylesheet" href="/static/calendar.css">
+<style>@media(min-width:800px){.cal{--w:max(58px,calc((min(100vw,1240px) - 2 * max(3vw,14px) - var(--nm) - 4px) / var(--n)))}}</style>{% endblock %}
+{% block main %}
+<div class="bar">
+  <a class="btn" href="/admin/kalendorius?nuo={{ prev.isoformat() }}&regionas={{ region }}">◀ 7 d.</a>
+  <a class="btn {% if start == today %}on{% endif %}" href="/admin/kalendorius?regionas={{ region }}">Šiandien</a>
+  <a class="btn" href="/admin/kalendorius?nuo={{ next.isoformat() }}&regionas={{ region }}">7 d. ▶</a>
+  <form method="get" action="/admin/kalendorius" style="display:inline-flex;gap:6px">
+    <input type="hidden" name="regionas" value="{{ region }}">
+    <input type="date" name="nuo" value="{{ start.isoformat() }}" onchange="this.form.submit()" aria-label="Nuo dienos"></form>
+  <span style="width:14px"></span>
+  <a class="btn {% if not region %}on{% endif %}" href="/admin/kalendorius?nuo={{ start.isoformat() }}">Visi</a>
+  {% for r in regions %}<a class="btn {% if r == region %}on{% endif %}" href="/admin/kalendorius?nuo={{ start.isoformat() }}&regionas={{ r }}">{{ r }}</a>{% endfor %}
+</div>
+<h1>Kalendorius · {{ cols[0].day.strftime("%m-%d") }} – {{ cols[-1].day.strftime("%m-%d") }}</h1>
+{% include "_calendar.html" %}
+<p class="note">Juostos: rezervacijos iš Guesty (be svečių vardų). 🧹 – valymas, spalva rodo būseną. Paspauskite juostą, kad matytumėte detales.</p>
+{% endblock %}

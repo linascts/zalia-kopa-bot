@@ -1,21 +1,37 @@
 {% extends "base.html" %}
 {% block body %}
+{% set rel = rel_day(day, today) %}
 <div class="top">
-  <div class="hi">{% if tab == "siandien" %}Labas, {{ c.name }}!{% else %}Rytojaus valymai{% endif %}</div>
+  <div class="hi">{% if day == today %}Labas, {{ c.name }}!{% elif rel %}{{ rel }}{% else %}Valymai{% endif %}</div>
   <div class="date">{{ lt_date(day) }}</div>
 </div>
 <main>
   {% include "_push_banner.html" %}
+  <div class="daynav">
+    <a class="navbtn" href="/?d={{ prev.isoformat() }}" aria-label="Ankstesnė diena">◀</a>
+    <a class="navbtn wide {% if day == today %}on{% endif %}" href="/">Šiandien</a>
+    <form class="pick" action="/" method="get"><label><span class="sr">Pasirinkti dieną</span>
+      <input type="date" name="d" value="{{ day.isoformat() }}" onchange="this.form.submit()" aria-label="Pasirinkti dieną"></label>
+      <noscript><button class="navbtn">Rodyti</button></noscript></form>
+    <a class="navbtn" href="/?d={{ next.isoformat() }}" aria-label="Kita diena">▶</a>
+  </div>
+  <div class="strip" aria-label="Artimiausia savaitė">
+    {% for d, n in strip %}<a href="/?d={{ d.isoformat() }}" class="{% if d == day %}on{% endif %}{% if not n %} zero{% endif %}">
+      <span>{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][d.weekday()] }}</span><b>{{ d.day }}</b><i>{{ n or "–" }}</i></a>{% endfor %}
+  </div>
   <div class="summary">
     {% if jobs %}Valymų: <b>{{ jobs|length }}</b>{% if left < jobs|length %}, liko <b>{{ left }}</b>{% endif %}
-    {% else %}Valymų nėra. Gero poilsio!{% endif %}
+    {% else %}Šią dieną valymų nėra.{% endif %}
   </div>
   {% for j in jobs %}
   {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
+  {% set n = nxt.get(j.reservation_id) %}
   <a class="job {% if j.status == 'baigta' %}isdone{% elif not j.acked_at %}unseen{% elif same %}urgent{% endif %}" href="/darbas/{{ j.reservation_id }}">
     <div class="time">{{ j.window_start.strftime("%H:%M") }}{% if same %} <small>iki {{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</div>
     <div class="name">{{ j.listing_name }}</div>
     <div class="addr">{{ j.city }}</div>
+    {% if n %}<div class="guests">👥 Atvyksta {% if same %}{{ n.check_in.strftime("%H:%M") }}{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %}: <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b>, {{ nights_text(n.nights) }}</div>
+    {% elif not j.next_reservation_id %}<div class="guests">Kiti svečiai dar neužsakė</div>{% endif %}
     {% if not j.acked_at and j.status != 'baigta' %}<span class="chip o">{% if j.change_kind == 'pakeistas' %}Pakeista! Atidarykite{% else %}Naujas! Atidarykite{% endif %}</span>{% endif %}
     {% if j.status == 'baigta' %}<span class="chip g">Baigta ✓</span>
     {% elif j.status == 'vyksta' %}<span class="chip o">Valoma</span>
@@ -25,8 +41,5 @@
   {% endfor %}
   <p style="text-align:center;margin-top:30px"><a href="/atsijungti" style="color:var(--soft);font-size:16px">Atsijungti</a></p>
 </main>
-<nav class="tabs">
-  <a href="/" class="{% if tab == 'siandien' %}on{% endif %}">Šiandien</a>
-  <a href="/?diena=rytoj" class="{% if tab == 'rytoj' %}on{% endif %}">Rytoj</a>
-</nav>
+{% include "_tabs.html" %}
 {% endblock %}

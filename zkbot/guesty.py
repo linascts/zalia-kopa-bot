@@ -175,6 +175,13 @@ class GuestyClient:
                 return out
 
 
+def _count(seg: dict[str, Any], key: str) -> int:
+    try:
+        return int((seg.get("numberOfGuests") or {}).get(key) or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten a v3 reservation into one record per stay segment.
 
@@ -201,6 +208,11 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "plannedArrival": seg.get("plannedArrival") or r.get("plannedArrival"),
             "plannedDeparture": seg.get("plannedDeparture") or r.get("plannedDeparture"),
             "guestsCount": seg.get("guestsCount"),
-            "pets": (seg.get("numberOfGuests") or {}).get("numberOfPets", 0),
+            "channel": r.get("channel"),
+            # stay[].numberOfGuests = {numberOfAdults, numberOfChildren, numberOfInfants[, numberOfPets]}
+            "adults": _count(seg, "numberOfAdults"),
+            "children": _count(seg, "numberOfChildren"),
+            "infants": _count(seg, "numberOfInfants"),
+            "pets": _count(seg, "numberOfPets"),
         })
     return records

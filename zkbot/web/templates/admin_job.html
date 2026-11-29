@@ -3,7 +3,6 @@
 <h1>{{ job.listing_name }}</h1>
 <div class="panel"><table>
   <tr><th>Data</th><td>{{ lt_date(job.window_start.date()) }}, nuo {{ job.window_start.strftime('%H:%M') }}</td></tr>
-  <tr><th>Kiti svečiai</th><td>{% if job.next_reservation_id %}{{ job.window_end.strftime('%m-%d %H:%M') }}{% if job.next_guests %}, {{ job.next_guests }} sv.{% endif %}{% else %}nėra{% endif %}</td></tr>
   <tr><th>Valytoja</th><td><form method="post" action="/admin/darbas/{{ job.reservation_id }}/valytoja">
     <input type="hidden" name="back" value="/admin/darbas/{{ job.reservation_id }}">
     <select name="cleaner_id" onchange="this.form.submit()"><option value="">— nepriskirta —</option>
@@ -14,6 +13,7 @@
   <tr><th>Patikra</th><td>{{ checks|length }}/{{ CHECKLIST|length }}: {% for i in checks|sort %}{{ CHECKLIST[i] }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
   {% if job.note %}<tr><th>Pastaba</th><td>{{ job.note }}</td></tr>{% endif %}
 </table></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 16px">{% include "_stays.html" %}</div>
 {% if photos %}<div class="panel"><h2>Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div></div>{% endif %}
 <div class="panel"><h2>Istorija</h2><table>{% for l in log %}<tr><td class="t">{{ l.at[5:16].replace('T',' ') }}</td><td>{{ l.event }}</td></tr>{% else %}<tr><td>Įrašų nėra.</td></tr>{% endfor %}</table></div>
 {% endblock %}

@@ -1,0 +1,237 @@
+"""Reservations (stays), grouped notifications, any-day view and the calendars."""
+
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from fastapi.testclient import TestClient
+
+from zkbot.guesty import normalise_v3
+from zkbot.notify import collect
+from zkbot.store import Store
+from zkbot.sync import sync, sync_stays
+from zkbot.turnovers import Stay, build_stays, channel_of, guests_text
+from zkbot.web import calendar as cal
+from zkbot.web.app import Ctx, create_app
+
+TZ = ZoneInfo("Europe/Vilnius")
+NOW = datetime(2026, 12, 1, 9, 0, tzinfo=TZ)
+D0 = NOW.date()
+LISTINGS = [{"_id": "L1", "nickname": "Dovydaitis 94-1B (Aiste)", "address": {"city": "Kaunas"}},
+            {"_id": "L2", "nickname": "Kontininku 5A Vila", "address": {"city": "Kunigiškės"}}]
+
+
+def stay(sid, listing="L1", ci=0, co=2, adults=2, children=0, infants=0, pets=0, channel="booking"):
+    d = datetime.combine(D0, datetime.min.time(), tzinfo=TZ)
+    return Stay(sid, listing, "Dovydaitis 94-1B" if listing == "L1" else "Kontininku 5A Vila",
+                "Kaunas" if listing == "L1" else "Kunigiškės",
+                d + timedelta(days=ci, hours=15), d + timedelta(days=co, hours=11), "confirmed", channel,
+                adults, children, infants, pets, adults + children + infants)
+
+
+def window(store, stays):
+    return sync_stays(store, stays, checkout_from=D0, checkout_to=D0 + timedelta(days=45),
+                      checkin_from=D0, checkin_to=D0 + timedelta(days=45))
+
+
+# ---- Guesty parsing ---------------------------------------------------------------
+
+def test_v3_guest_breakdown_and_channel_are_kept():
+    raw = {"reservationId": "R1", "status": "confirmed", "source": "Booking.com", "channel": "bookingCom",
+           "stay": [{"listingId": "L1", "checkIn": "2026-12-03T15:00:00.000Z", "checkOut": "2026-12-05T11:00:00.000Z",
+                     "checkInDateLocalized": "2026-12-03", "checkOutDateLocalized": "2026-12-05", "guestsCount": 4,
+                     "numberOfGuests": {"numberOfAdults": 2, "numberOfChildren": 1, "numberOfInfants": 1}}]}
+    [rec] = normalise_v3(raw)
+    assert (rec["adults"], rec["children"], rec["infants"], rec["pets"]) == (2, 1, 1, 0)
+    [st] = build_stays([rec], LISTINGS)
+    assert st.channel == "booking" and st.nights == 2 and st.guests == 4
+    assert st.check_in.hour == 15 and st.check_out.hour == 11  # local wall-clock time
+    assert st.listing_name == "Dovydaitis 94-1B (Aiste)" and st.city == "Kaunas"
+
+
+def test_cancelled_and_unknown_listing_stays_are_skipped():
+    base = {"listingId": "L1", "checkIn": "2026-12-03T15:00:00Z", "checkOut": "2026-12-05T11:00:00Z",
+            "checkInDateLocalized": "2026-12-03", "checkOutDateLocalized": "2026-12-05"}
+    assert build_stays([{**base, "_id": "A", "status": "canceled"},
+                        {**base, "_id": "B", "status": "confirmed", "listingId": "NOPE"}], LISTINGS) == []
+
+
+def test_channels_and_lithuanian_counts():
+    assert channel_of({"channel": "airbnb2"}) == "airbnb"
+    assert channel_of({"source": "Booking.com"}) == "booking"
+    assert channel_of({"source": "manual"}) == "direct"
+    assert channel_of({"source": "Something"}) == "other"
+    assert guests_text(2, 1, 0) == "2 suaugę, 1 vaikas"
+    assert guests_text(1, 2, 1, 1) == "1 suaugęs, 2 vaikai, 1 kūdikis, 1 gyvūnas"
+    assert guests_text(11, 0, 0) == "11 suaugusių"
+    assert guests_text(2, 1, 1, short=True) == "2+1 vaik.+1 kūd."
+    assert cal.nights_text(1) == "1 naktis" and cal.nights_text(3) == "3 naktys" and cal.nights_text(12) == "12 naktų"
+
+
+# ---- stays sync and notifications -------------------------------------------------------
+
+def setup_store():
+    s = Store(":memory:")
+    cid = s.add_cleaner("Asta", "h", "Kaunas")
+    s.set_property("L1", cid)
+    return s, cid
+
+
+def test_first_stays_import_is_silent_then_new_changed_cancelled_are_queued():
+    s, cid = setup_store()
+    r = window(s, [stay("A"), stay("X", listing="L2")])
+    assert r.initial and s.pending() == []
+
+    r = window(s, [stay("A", children=1), stay("B", ci=3, co=6), stay("X", listing="L2")])
+    assert [x.id for x in r.new] == ["B"] and [n.id for _, n in r.changed] == ["A"]
+    msgs = [(m["cleaner_id"], m["title"], m["body"]) for m in s.pending()]
+    assert (cid, "Nauja rezervacija", "Dovydaitis 94-1B: 12-04 → 12-07, 2 suaugę") in msgs
+    changed = [m for m in msgs if m[1] == "Pakeista rezervacija"][0]
+    assert "2 suaugę, 1 vaikas" in changed[2] and "buvo 2 suaugę" in changed[2]
+
+    r = window(s, [stay("A", children=1), stay("X", listing="L2")])
+    assert [x.id for x in r.cancelled] == ["B"]
+    assert s.get_stay("B").status == "canceled"
+    assert any(m["title"] == "Atšaukta rezervacija" for m in s.pending())
+    # L2 has no cleaner: nothing queued for it
+    assert all(m["cleaner_id"] == cid for m in s.pending())
+
+
+def test_stay_outside_the_fetched_window_is_not_cancelled():
+    s, _ = setup_store()
+    window(s, [stay("LONG", ci=-20, co=60)])  # neither check-in nor check-out in range
+    r = window(s, [])
+    assert r.cancelled == [] and s.get_stay("LONG").status == "confirmed"
+
+
+def test_notifications_are_grouped_per_cleaner_and_held_in_quiet_hours():
+    s, cid = setup_store()
+    window(s, [stay("A")])
+    window(s, [stay("A"), stay("B", ci=3, co=6), stay("C", ci=8, co=9)])
+    assert len(s.pending()) == 2
+    assert collect(s, NOW.replace(hour=23)) == []  # quiet hours: wait
+
+    [(push, done)] = collect(s, NOW)
+    assert push.cleaner_id == cid and push.title == "Naujienos (2)"
+    assert push.body.count("• Nauja rezervacija") == 2
+    done()
+    assert s.pending() == [] and collect(s, NOW) == []
+
+
+def test_single_item_is_sent_as_is_and_job_cancellation_goes_through_the_queue():
+    s, cid = setup_store()
+    d = datetime.combine(D0, datetime.min.time(), tzinfo=TZ)
+    from zkbot.turnovers import Turnover
+    t = Turnover("A", "L1", "Dovydaitis 94-1B", "Kaunas", d.replace(hour=11), d.replace(hour=15), None, None, "iprastas")
+    sync(s, [t], start=d, end=d + timedelta(days=14), now=NOW)
+    sync(s, [], start=d, end=d + timedelta(days=14), now=NOW)
+    [(push, done)] = collect(s, NOW)
+    assert push.title == "Valymas atšauktas" and push.cleaner_id == cid
+    done()
+
+
+# ---- calendar layout ---------------------------------------------------------------------
+
+def rows_for(stays, jobs=(), start=D0):
+    listings = [{"listing_id": "L1", "listing_name": "Dovydaitis 94-1B (Aiste)", "city": "Kaunas"},
+                {"listing_id": "L2", "listing_name": "Kontininku 5A Vila", "city": "Kunigiškės"}]
+    return cal.build(listings, stays, jobs, start, today=D0, region_of=lambda c: "Pajūris" if c == "Kunigiškės" else c,
+                     job_url=lambda j: f"/darbas/{j.reservation_id}")
+
+
+def test_bars_go_from_mid_checkin_to_mid_checkout_and_are_clipped():
+    cols, rows = rows_for([stay("A", ci=1, co=3), stay("P", ci=-2, co=1), stay("F", ci=13, co=20)])
+    assert len(cols) == 14 and cols[0].today and cols[0].month
+    row = {r.listing_id: r for r in rows}["L1"]
+    bars = {b.stay.id: b for b in row.bars}
+    assert (bars["A"].left, bars["A"].width) == (1.5, 2.0)
+    assert bars["P"].left == 0 and bars["P"].cut_left and bars["P"].width == 1.5
+    assert bars["F"].cut_right and bars["F"].left + bars["F"].width == 14
+    assert bars["A"].label == "2" and bars["A"].channel_label == "Booking.com"
+    assert [r.region for r in rows] == ["Kaunas", "Pajūris"]
+
+
+def test_stays_outside_the_two_weeks_are_not_drawn():
+    _, rows = rows_for([stay("OLD", ci=-5, co=-1), stay("LATER", ci=20, co=22)])
+    assert all(not r.bars for r in rows)
+
+
+# ---- web pages -------------------------------------------------------------------------------
+
+@pytest.fixture
+def env(tmp_path):
+    store = Store(":memory:", check_same_thread=False)
+    ctx = Ctx(store, tmp_path, b"k" * 32, "slaptas-admin", "PUB", lambda cid, msg: 1, lambda: None,
+              now=lambda: NOW, secure_cookies=False)
+    asta = store.add_cleaner("Asta", ctx.pin_hash("4821"), "Kaunas")
+    store.set_property("L1", asta)
+    store.save_listings([("L1", "Dovydaitis 94-1B (Aiste)", "Kaunas"), ("L2", "Kontininku 5A Vila", "Kunigiškės")])
+    from zkbot.turnovers import Turnover
+    d = datetime.combine(D0, datetime.min.time(), tzinfo=TZ)
+    # Departing stay A (checks out 12-03 11:00), next stay B arrives 12-03 15:00 with a baby
+    window(store, [stay("A", ci=-1, co=2, adults=3), stay("B", ci=2, co=5, adults=2, children=1, infants=1),
+                   stay("Z", listing="L2", ci=0, co=4)])
+    t = Turnover("A", "L1", "Dovydaitis 94-1B", "Kaunas", d + timedelta(days=2, hours=11),
+                 d + timedelta(days=2, hours=15), "B", 4, "atvyksta_siandien")
+    sync(store, [t], start=d, end=d + timedelta(days=14), now=NOW)
+    return TestClient(create_app(ctx)), store
+
+
+def test_cleaner_can_open_any_day_with_arrows_and_date(env):
+    c, _ = env
+    c.post("/prisijungti", data={"pin": "4821"})
+    today = c.get("/").text
+    assert "Labas, Asta!" in today and "Šią dieną valymų nėra" in today
+    assert 'href="/?d=2026-12-02"' in today and 'type="date"' in today
+    day = c.get("/?d=2026-12-03").text
+    assert "Dovydaitis 94-1B" in day and "2 suaugę, 1 vaikas, 1 kūdikis" in day and "3 naktys" in day
+    assert "Kalendorius" in day
+    assert "Rytoj" in c.get("/?d=2026-12-02").text
+    assert "Labas, Asta!" in c.get("/?d=not-a-date").text  # bad input -> today
+
+
+def test_job_page_shows_departing_and_arriving_stays(env):
+    c, _ = env
+    c.post("/prisijungti", data={"pin": "4821"})
+    page = c.get("/darbas/A").text
+    assert "Išvyksta" in page and "Atvyksta" in page
+    assert "3 suaugę" in page and "11-30 → 12-03" in page
+    assert "2 suaugę, 1 vaikas, 1 kūdikis" in page and "Booking.com" in page
+    assert "kūdikio lovytę" in page
+
+
+def test_cleaner_calendar_shows_only_her_properties(env):
+    c, _ = env
+    c.post("/prisijungti", data={"pin": "4821"})
+    page = c.get("/kalendorius").text
+    assert "Dovydaitis 94-1B" in page and "(Aiste)" not in page and "Kontininku" not in page
+    assert 'id="r-B"' in page and "2+1 vaik.+1 kūd." in page
+    assert 'href="/darbas/A"' in page  # 🧹 marker links to her job
+    assert c.get("/kalendorius?nuo=2026-12-08").status_code == 200
+
+
+def test_admin_calendar_shows_all_grouped_and_filters_by_region(env):
+    c, _ = env
+    assert c.get("/admin/kalendorius", follow_redirects=False).headers["location"] == "/admin/prisijungti"
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    page = c.get("/admin/kalendorius").text
+    assert "Dovydaitis" in page and "Kontininku 5A Vila" in page and "Pajūris" in page
+    assert 'href="/admin/darbas/A"' in page
+    only = c.get("/admin/kalendorius?regionas=Pajūris").text
+    assert "Kontininku 5A Vila" in only and "Dovydaitis 94-1B" not in only
+    job = c.get("/admin/darbas/A").text
+    assert "2 suaugę, 1 vaikas, 1 kūdikis" in job
+
+
+def test_no_guest_names_or_contacts_reach_the_pages(env):
+    c, store = env
+    cols = {r[1] for r in store.db.execute("PRAGMA table_info(stays)")}
+    assert not cols & {"guest", "guest_name", "name", "email", "phone"}
+
+
+def test_owner_tag_is_kept_when_names_would_clash():
+    listings = [{"listing_id": "A", "listing_name": "Lazunai 4-8 (Aiste)", "city": "Kaunas"},
+                {"listing_id": "B", "listing_name": "Lazunai 4-8 (Aiste-2)", "city": "Kaunas"},
+                {"listing_id": "C", "listing_name": "Genio 9E-2 (Aiste)", "city": "Kunigiškės"}]
+    _, rows = cal.build(listings, [], [], D0, today=D0, region_of=lambda c: c, job_url=lambda j: None)
+    assert sorted(r.name for r in rows) == ["Genio 9E-2", "Lazunai 4-8 (Aiste)", "Lazunai 4-8 (Aiste-2)"]

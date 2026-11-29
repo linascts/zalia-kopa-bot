@@ -15,8 +15,10 @@ made late at night still reaches the cleaner hours before the job.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from .format_lt import WEEKDAYS
@@ -108,4 +110,35 @@ def digest_pushes(store: Store, now: datetime) -> list[Push]:
         body = (f"Rytoj valymų: {len(jobs)}. Pirmas {first.window_start:%H:%M} {short_name(first)}."
                 if len(jobs) > 1 else f"Rytoj {first.window_start:%H:%M} {short_name(first)}.")
         out.append(Push(c["id"], "Rytojaus valymai", body, "/?diena=rytoj", "digest"))
+    return out
+
+
+def collect(store: Store, now: datetime) -> list[tuple[Push, Callable[[], None]]]:
+    """Everything due now, grouped so each person gets at most one notification per tick.
+
+    Returns (push, on_sent) pairs; call on_sent() after sending. During quiet hours
+    nothing is due: queued messages wait for the morning.
+    """
+    if is_quiet(now):
+        return []
+    items: list[tuple[Push, Callable[[], None]]] = []
+    for job, p in due_pushes(store, now):
+        items.append((p, lambda job=job, p=p: mark_sent(store, job, p, now)))
+    for row in store.pending():
+        p = Push(row["cleaner_id"], row["title"], row["body"], row["url"], f"q-{row['id']}")
+        items.append((p, lambda i=row["id"]: store.mark_queued_sent([i])))
+
+    groups: "OrderedDict[int | None, list[tuple[Push, Callable[[], None]]]]" = OrderedDict()
+    for p, done in items:
+        groups.setdefault(p.cleaner_id, []).append((p, done))
+    out = []
+    for cid, group in groups.items():
+        if len(group) == 1:
+            out.append(group[0])
+            continue
+        body = "\n".join(f"• {p.title}: {p.body}" for p, _ in group)
+        callbacks = [d for _, d in group]
+        merged = Push(cid, f"Naujienos ({len(group)})", body, "/" if cid is not None else "/admin",
+                      f"news-{now:%Y%m%d%H%M}")
+        out.append((merged, lambda cbs=callbacks: [cb() for cb in cbs]))
     return out

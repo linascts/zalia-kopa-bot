@@ -1,0 +1,134 @@
+"""Multi-property calendar (Guesty "multi calendar" style), as plain data for templates.
+
+Rows are properties, columns are days. A stay is drawn as a bar from the middle
+of its check-in day to the middle of its check-out day, so back-to-back stays
+meet on the changeover day, where the cleaning marker sits.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Callable, Iterable
+
+from ..format_lt import WEEKDAYS
+from ..store import Job
+from ..turnovers import Stay, guests_text
+
+DAYS = 14
+WD_SHORT = ["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"]
+MONTHS_SHORT = ["saus.", "vas.", "kov.", "bal.", "geg.", "birž.", "liep.", "rugp.", "rugs.", "spal.", "lapkr.", "gruod."]
+MONTHS_GEN = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "liepos", "rugpjūčio",
+              "rugsėjo", "spalio", "lapkričio", "gruodžio"]
+CHANNELS = {"airbnb": "Airbnb", "booking": "Booking.com", "vrbo": "Vrbo", "expedia": "Expedia",
+            "direct": "Tiesioginė", "other": "Kita"}
+
+
+def nights_text(n: int) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} naktis"
+    if 2 <= n % 10 <= 9 and not 12 <= n % 100 <= 19:
+        return f"{n} naktys"
+    return f"{n} naktų"
+
+
+def when_text(dt) -> str:
+    return f"{MONTHS_GEN[dt.month - 1]} {dt.day} d. ({WEEKDAYS[dt.weekday()]}) {dt:%H:%M}"
+
+
+@dataclass
+class Bar:
+    stay: Stay
+    left: float
+    width: float
+    cut_left: bool
+    cut_right: bool
+    label: str
+    channel_label: str
+    guests_long: str
+    nights: str
+    check_in_text: str
+    check_out_text: str
+    job_url: str | None
+
+
+@dataclass
+class Marker:
+    job: Job
+    left: float
+    url: str
+
+
+def short_name(name: str) -> str:
+    """'Dovydaitis 94-0B (Rustenis)' -> 'Dovydaitis 94-0B': the owner tag means nothing to cleaners."""
+    s = " ".join(re.sub(r"\s*\([^)]*\)", "", name or "").split())
+    return s or " ".join((name or "").split())
+
+
+@dataclass
+class Row:
+    listing_id: str
+    name: str
+    city: str
+    region: str
+    bars: list[Bar] = field(default_factory=list)
+    markers: list[Marker] = field(default_factory=list)
+
+
+@dataclass
+class Col:
+    day: date
+    wd: str
+    num: int
+    month: str  # shown on the first column and on the 1st of a month
+    today: bool
+    weekend: bool
+
+
+def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start: date, *,
+          today: date, region_of: Callable[[str], str], job_url: Callable[[Job], str | None],
+          days: int = DAYS) -> tuple[list[Col], list[Row]]:
+    """`listings` rows need listing_id, listing_name, city. Jobs give the 🧹 markers."""
+    cols = [Col(d, WD_SHORT[d.weekday()], d.day,
+                MONTHS_SHORT[d.month - 1] if (i == 0 or d.day == 1) else "",
+                d == today, d.weekday() >= 5)
+            for i, d in enumerate(start + timedelta(days=k) for k in range(days))]
+    listings = list(listings)
+    shorts = [short_name(l["listing_name"]) for l in listings]
+    rows: dict[str, Row] = {}
+    for l, short in zip(listings, shorts):
+        # Drop the owner tag only where the short name still tells the properties apart.
+        name = short if shorts.count(short) == 1 else " ".join((l["listing_name"] or "").split())
+        rows[l["listing_id"]] = Row(l["listing_id"], name, l["city"] or "", region_of(l["city"] or ""))
+
+    jobs_by_res = {}
+    for j in jobs:
+        jobs_by_res[j.reservation_id] = j
+        row = rows.get(j.listing_id)
+        x = (j.window_start.date() - start).days + 0.5
+        if row and 0 <= x <= days and j.status != "atsaukta":
+            url = job_url(j)
+            if url:
+                row.markers.append(Marker(j, x, url))
+
+    for st in stays:
+        row = rows.get(st.listing_id)
+        if not row:
+            continue
+        a = (st.check_in.date() - start).days + 0.5
+        b = (st.check_out.date() - start).days + 0.5
+        lo, hi = max(a, 0.0), min(b, float(days))
+        if hi <= lo:
+            continue
+        job = jobs_by_res.get(st.id)
+        row.bars.append(Bar(
+            st, lo, hi - lo, a < 0, b > days,
+            guests_text(st.adults, st.children, st.infants, st.pets, short=True),
+            CHANNELS.get(st.channel, "Kita"),
+            guests_text(st.adults, st.children, st.infants, st.pets),
+            nights_text(st.nights), when_text(st.check_in), when_text(st.check_out),
+            job_url(job) if job and job.status != "atsaukta" else None,
+        ))
+    ordered = sorted(rows.values(), key=lambda r: (r.region, r.city, r.name))
+    return cols, ordered

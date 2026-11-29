@@ -143,3 +143,99 @@ def build_turnovers(
                 )
             )
     return sorted(jobs, key=lambda j: (j.window_start, j.listing_name))
+
+
+# ---- full stays (for the calendar and job details) ---------------------------------
+
+@dataclass(frozen=True)
+class Stay:
+    """One reservation (stay segment) at one property, in property-local time.
+
+    No guest names or contact details: cleaners only need counts and times.
+    """
+    id: str
+    listing_id: str
+    listing_name: str
+    city: str
+    check_in: datetime
+    check_out: datetime
+    status: str
+    channel: str
+    adults: int = 0
+    children: int = 0
+    infants: int = 0
+    pets: int = 0
+    guests: int = 0
+
+    @property
+    def nights(self) -> int:
+        return max((self.check_out.date() - self.check_in.date()).days, 0)
+
+    def counts_key(self) -> tuple:
+        return (self.listing_id, self.check_in, self.check_out, self.adults, self.children,
+                self.infants, self.pets, self.guests)
+
+
+def channel_of(res: dict[str, Any]) -> str:
+    """Short channel code: airbnb | booking | vrbo | expedia | direct | other."""
+    raw = f"{res.get('channel') or ''} {res.get('source') or ''}".lower()
+    for code, needles in (("airbnb", ("airbnb",)), ("booking", ("booking",)),
+                          ("vrbo", ("vrbo", "homeaway")), ("expedia", ("expedia",)),
+                          ("direct", ("direct", "manual", "website", "owner", "guesty"))):
+        if any(n in raw for n in needles):
+            return code
+    return "other"
+
+
+def build_stays(reservations: Iterable[dict[str, Any]], listings: Iterable[dict[str, Any]]) -> list[Stay]:
+    """Active reservations as Stays (deduplicated), skipping unknown listings."""
+    by_id = {l["_id"]: l for l in listings}
+    out: dict[str, Stay] = {}
+    for r in reservations:
+        if (r.get("status") or "").lower() not in ACTIVE_STATUSES:
+            continue
+        listing = by_id.get(r.get("listingId"))
+        if not listing:
+            continue
+        ci, co = _local_moment(r, "in", listing), _local_moment(r, "out", listing)
+        if ci is None or co is None:
+            continue
+        adults, children, infants = int(r.get("adults") or 0), int(r.get("children") or 0), int(r.get("infants") or 0)
+        guests = int(r.get("guestsCount") or 0) or (adults + children + infants)
+        if not adults and guests:
+            adults = max(guests - children - infants, 0)
+        out[r["_id"]] = Stay(
+            id=r["_id"], listing_id=listing["_id"],
+            listing_name=listing.get("nickname") or listing.get("title") or listing["_id"],
+            city=(listing.get("address") or {}).get("city") or "",
+            check_in=ci, check_out=co, status=(r.get("status") or "").lower(), channel=channel_of(r),
+            adults=adults, children=children, infants=infants, pets=int(r.get("pets") or 0), guests=guests,
+        )
+    return sorted(out.values(), key=lambda s: (s.check_in, s.listing_name))
+
+
+def guests_text(adults: int, children: int, infants: int, pets: int = 0, *, short: bool = False) -> str:
+    """'2 suaugę, 1 vaikas, 1 kūdikis' (or short: '2+1 vaik.+1 kūd.')."""
+    if short:
+        s = str(adults)
+        if children:
+            s += f"+{children} vaik."
+        if infants:
+            s += f"+{infants} kūd."
+        if pets:
+            s += " 🐾"
+        return s
+    def lt(n, one, few, many):
+        if n % 10 == 1 and n % 100 != 11:
+            return f"{n} {one}"
+        if 2 <= n % 10 <= 9 and not 12 <= n % 100 <= 19:
+            return f"{n} {few}"
+        return f"{n} {many}"
+    parts = [lt(adults, "suaugęs", "suaugę", "suaugusių")]
+    if children:
+        parts.append(lt(children, "vaikas", "vaikai", "vaikų"))
+    if infants:
+        parts.append(lt(infants, "kūdikis", "kūdikiai", "kūdikių"))
+    if pets:
+        parts.append(lt(pets, "gyvūnas", "gyvūnai", "gyvūnų"))
+    return ", ".join(parts)

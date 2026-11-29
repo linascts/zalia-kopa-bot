@@ -24,6 +24,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from ..format_lt import WEEKDAYS
 from ..notify import TZ
 from ..store import Job, Store
+from ..turnovers import guests_text
+from . import calendar as cal
 
 HERE = Path(__file__).parent
 CHECKLIST = ["Patalynė pakeista", "Rankšluosčiai", "Vonia ir tualetas", "Virtuvė ir indai",
@@ -52,6 +54,19 @@ def lt_date(d: date) -> str:
     return f"{WEEKDAYS[d.weekday()].capitalize()}, {MONTHS[d.month - 1]} {d.day} d."
 
 
+def rel_day(d: date, today: date) -> str:
+    return {0: "Šiandien", 1: "Rytoj", -1: "Vakar"}.get((d - today).days, "")
+
+
+def parse_day(value: str | None, today: date, *, lo: int = -60, hi: int = 120) -> date:
+    """?d=YYYY-MM-DD within a sane range around today; anything else means today."""
+    try:
+        d = date.fromisoformat(value) if value else today
+    except ValueError:
+        return today
+    return d if lo <= (d - today).days <= hi else today
+
+
 class Ctx:
     """Everything the routes need; injected so tests can use fakes."""
 
@@ -76,7 +91,8 @@ def create_app(ctx: Ctx) -> FastAPI:
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape())
     env.globals.update(CHECKLIST=CHECKLIST, PROBLEMS=PROBLEMS, region_of=region_of, lt_date=lt_date,
-                       WEEKDAYS=WEEKDAYS)
+                       WEEKDAYS=WEEKDAYS, guests_text=guests_text, nights_text=cal.nights_text,
+                       when_text=cal.when_text, CHANNELS=cal.CHANNELS, rel_day=rel_day)
     S = ctx.store
 
     def render(name: str, **kw) -> HTMLResponse:
@@ -171,17 +187,50 @@ def create_app(ctx: Ctx) -> FastAPI:
         return r
 
     @app.get("/")
-    def home(request: Request, diena: str = "siandien"):
+    def home(request: Request, d: str | None = None, diena: str = ""):
         if is_admin(request) and not cleaner_or_redirect(request):
             return RedirectResponse("/admin", status_code=303)
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         today = ctx.now().date()
-        d = today + timedelta(days=1) if diena == "rytoj" else today
-        jobs = S.jobs_for_cleaner(c["id"], *day_bounds(d))
-        return render("list.html", c=c, jobs=jobs, day=d, tab="rytoj" if d != today else "siandien",
+        day = today + timedelta(days=1) if diena == "rytoj" and not d else parse_day(d, today)
+        jobs = S.jobs_for_cleaner(c["id"], *day_bounds(day))
+        nxt = {j.reservation_id: S.get_stay(j.next_reservation_id) for j in jobs}
+        # Small "what's coming" strip: job counts for the next 7 days.
+        start, _ = day_bounds(today)
+        week = S.jobs_for_cleaner(c["id"], start, start + timedelta(days=7))
+        strip = [(today + timedelta(days=i),
+                  sum(1 for j in week if j.window_start.date() == today + timedelta(days=i))) for i in range(7)]
+        return render("list.html", c=c, jobs=jobs, day=day, today=today, nxt=nxt, strip=strip,
+                      prev=day - timedelta(days=1), next=day + timedelta(days=1), tab="darbai",
                       left=sum(1 for j in jobs if j.status != "baigta"))
+
+    def calendar_view(start: date, listing_ids: set[str] | None, job_url) -> tuple:
+        today = ctx.now().date()
+        lo = datetime.combine(start, dtime(0), tzinfo=TZ)
+        hi = lo + timedelta(days=cal.DAYS)
+        listings = [l for l in S.listings() if listing_ids is None or l["listing_id"] in listing_ids]
+        stays = S.stays_overlapping(lo, hi, listing_ids=listing_ids)
+        jobs = S.jobs_between(lo, hi)
+        cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url)
+        ti = (today - start).days
+        return cols, rows, (ti if 0 <= ti < cal.DAYS else None)
+
+    @app.get("/kalendorius")
+    def cleaner_calendar(request: Request, nuo: str | None = None):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        today = ctx.now().date()
+        start = parse_day(nuo, today)
+        start_dt, _ = day_bounds(today)
+        mine = S.listing_ids_for_cleaner(c["id"]) | {
+            j.listing_id for j in S.jobs_for_cleaner(c["id"], start_dt, start_dt + timedelta(days=60))}
+        cols, rows, ti = calendar_view(
+            start, mine, lambda j: f"/darbas/{j.reservation_id}" if j.cleaner_id == c["id"] else None)
+        return render("calendar.html", c=c, cols=cols, rows=rows, today_index=ti, grouped=False, start=start,
+                      today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7), tab="kalendorius")
 
     @app.get("/darbas/{rid}")
     def job_page(request: Request, rid: str):
@@ -195,7 +244,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
         return render("job.html", c=c, job=job, checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
-                      access=prop["access_info"] if prop else None)
+                      access=prop["access_info"] if prop else None,
+                      out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id))
 
     def status_change(request: Request, rid: str, status: str):
         c = cleaner_or_redirect(request)
@@ -357,6 +407,20 @@ def create_app(ctx: Ctx) -> FastAPI:
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
                       last_sync_error=S.meta("last_sync_error"))
 
+    @app.get("/admin/kalendorius")
+    def admin_calendar(request: Request, nuo: str | None = None, regionas: str = ""):
+        admin_guard(request)
+        today = ctx.now().date()
+        start = parse_day(nuo, today)
+        ids = None
+        regions = sorted({region_of(l["city"]) for l in S.listings()})
+        if regionas:
+            ids = {l["listing_id"] for l in S.listings() if region_of(l["city"]) == regionas}
+        cols, rows, ti = calendar_view(start, ids, lambda j: f"/admin/darbas/{j.reservation_id}")
+        return render("admin_calendar.html", page="calendar", cols=cols, rows=rows, today_index=ti, grouped=True,
+                      start=start, today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7),
+                      regions=regions, region=regionas)
+
     @app.get("/admin/darbas/{rid}")
     def admin_job(request: Request, rid: str):
         admin_guard(request)
@@ -365,6 +429,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(404)
         log = list(S.db.execute("SELECT * FROM log WHERE reservation_id=? ORDER BY at DESC", (rid,)))
         return render("admin_job.html", job=job, checks=S.checks(rid), photos=S.photos(rid), log=log,
+                      out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
                       cleaners={c["id"]: c for c in S.cleaners(include_inactive=True)},
                       active_cleaners=S.cleaners())
 
@@ -448,7 +513,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.get("/admin/objektai")
     def admin_properties(request: Request):
         admin_guard(request)
-        return render("admin_properties.html", listings=S.known_listings(), cleaners=S.cleaners())
+        return render("admin_properties.html", listings=S.listings(), cleaners=S.cleaners())
 
     @app.post("/admin/objektai/{listing_id}")
     def admin_set_property(request: Request, listing_id: str, cleaner_id: str = Form(""),

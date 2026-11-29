@@ -1,13 +1,13 @@
-"""SQLite storage for cleaning jobs and the Telegram cards that show them."""
+"""SQLite storage: cleaning jobs, reservations, cleaners, push subscriptions."""
 
 from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from .turnovers import Turnover
+from .turnovers import Stay, Turnover
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -23,12 +23,6 @@ CREATE TABLE IF NOT EXISTS jobs (
     status TEXT NOT NULL DEFAULT 'naujas',
     note TEXT,
     updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS cards (
-    chat_id INTEGER NOT NULL,
-    message_id INTEGER NOT NULL,
-    reservation_id TEXT NOT NULL,
-    PRIMARY KEY (chat_id, message_id)
 );
 CREATE TABLE IF NOT EXISTS cleaners (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,6 +62,37 @@ CREATE TABLE IF NOT EXISTS photos (
     filename TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'job',
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stays (
+    id TEXT PRIMARY KEY,           -- Guesty reservation (stay segment) ID
+    listing_id TEXT NOT NULL,
+    listing_name TEXT NOT NULL,
+    city TEXT NOT NULL,
+    check_in TEXT NOT NULL,        -- property-local, ISO with offset
+    check_out TEXT NOT NULL,
+    status TEXT NOT NULL,          -- Guesty status, or 'canceled' once gone
+    channel TEXT NOT NULL,
+    adults INTEGER NOT NULL DEFAULT 0,
+    children INTEGER NOT NULL DEFAULT 0,
+    infants INTEGER NOT NULL DEFAULT 0,
+    pets INTEGER NOT NULL DEFAULT 0,
+    guests INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stays_dates ON stays (check_out, check_in);
+CREATE TABLE IF NOT EXISTS listings (
+    listing_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    city TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS outbox (     -- notifications waiting to be sent (quiet hours, grouping)
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cleaner_id INTEGER,                 -- NULL = admin
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    url TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    sent_at TEXT
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS log (
@@ -204,15 +229,6 @@ class Store:
         self.db.execute("INSERT INTO log VALUES (?,?,?,?)", (self._now(), reservation_id, user_id, event))
         self.db.commit()
 
-    # Telegram cards: so we can edit every message that shows a job.
-    def add_card(self, chat_id: int, message_id: int, reservation_id: str) -> None:
-        self.db.execute("INSERT OR REPLACE INTO cards VALUES (?,?,?)", (chat_id, message_id, reservation_id))
-        self.db.commit()
-
-    def cards_for(self, reservation_id: str) -> list[tuple[int, int]]:
-        rows = self.db.execute("SELECT chat_id, message_id FROM cards WHERE reservation_id=?", (reservation_id,))
-        return [(r[0], r[1]) for r in rows]
-
     # ---- cleaners ------------------------------------------------------------
     def add_cleaner(self, name: str, pin_hash: str, region: str = "") -> int:
         cur = self.db.execute("INSERT INTO cleaners (name, pin_hash, region) VALUES (?,?,?)",
@@ -335,6 +351,81 @@ class Store:
 
     def delete_sessions_for(self, cleaner_id: int) -> None:
         self.db.execute("DELETE FROM sessions WHERE cleaner_id=?", (cleaner_id,))
+        self.db.commit()
+
+    # ---- stays (reservations) ----------------------------------------------------------
+    @staticmethod
+    def _row_to_stay(r: sqlite3.Row) -> Stay:
+        return Stay(r["id"], r["listing_id"], r["listing_name"], r["city"],
+                    datetime.fromisoformat(r["check_in"]), datetime.fromisoformat(r["check_out"]),
+                    r["status"], r["channel"], r["adults"], r["children"], r["infants"], r["pets"], r["guests"])
+
+    def has_stays(self) -> bool:
+        return self.db.execute("SELECT 1 FROM stays LIMIT 1").fetchone() is not None
+
+    def upsert_stay(self, st: Stay) -> None:
+        self.db.execute(
+            """INSERT INTO stays VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, listing_name=excluded.listing_name,
+                 city=excluded.city, check_in=excluded.check_in, check_out=excluded.check_out,
+                 status=excluded.status, channel=excluded.channel, adults=excluded.adults,
+                 children=excluded.children, infants=excluded.infants, pets=excluded.pets,
+                 guests=excluded.guests, updated_at=excluded.updated_at""",
+            (st.id, st.listing_id, st.listing_name, st.city, st.check_in.isoformat(), st.check_out.isoformat(),
+             st.status, st.channel, st.adults, st.children, st.infants, st.pets, st.guests, self._now()))
+        self.db.commit()
+
+    def get_stay(self, sid: str | None) -> Stay | None:
+        if not sid:
+            return None
+        r = self.db.execute("SELECT * FROM stays WHERE id=?", (sid,)).fetchone()
+        return self._row_to_stay(r) if r else None
+
+    def stays_overlapping(self, start: datetime, end: datetime, *, listing_ids: set[str] | None = None,
+                          include_cancelled: bool = False) -> list[Stay]:
+        """Stays with any part in [start, end). Dates compared as local ISO strings, so
+        pass start/end in the same (Vilnius) offset the stays use."""
+        q = "SELECT * FROM stays WHERE check_out > ? AND check_in < ?"
+        if not include_cancelled:
+            q += " AND status != 'canceled'"
+        pad = timedelta(days=1)  # SQL compares ISO text; widen, then filter exactly below
+        rows = [self._row_to_stay(r) for r in self.db.execute(
+            q + " ORDER BY check_in", ((start - pad).isoformat(), (end + pad).isoformat()))]
+        # ISO strings with different offsets don't sort correctly; re-check as datetimes.
+        rows = [s for s in rows if s.check_out > start and s.check_in < end]
+        return [s for s in rows if listing_ids is None or s.listing_id in listing_ids]
+
+    def cancel_stay(self, sid: str) -> None:
+        self.db.execute("UPDATE stays SET status='canceled', updated_at=? WHERE id=?", (self._now(), sid))
+        self.db.commit()
+
+    # ---- listings ------------------------------------------------------------------------
+    def save_listings(self, rows: list[tuple[str, str, str]]) -> None:
+        self.db.executemany("INSERT OR REPLACE INTO listings VALUES (?,?,?)", rows)
+        self.db.commit()
+
+    def listings(self) -> list[sqlite3.Row]:
+        """All properties we know (from Guesty, or failing that from jobs), with settings."""
+        rows = list(self.db.execute(
+            """SELECT l.listing_id, l.name AS listing_name, l.city, p.cleaner_id, p.access_info
+               FROM listings l LEFT JOIN properties p ON p.listing_id = l.listing_id
+               ORDER BY l.city, l.name"""))
+        return rows or self.known_listings()
+
+    def listing_ids_for_cleaner(self, cid: int) -> set[str]:
+        return {r[0] for r in self.db.execute("SELECT listing_id FROM properties WHERE cleaner_id=?", (cid,))}
+
+    # ---- outbox ----------------------------------------------------------------------------
+    def queue(self, cleaner_id: int | None, title: str, body: str, url: str) -> None:
+        self.db.execute("INSERT INTO outbox (cleaner_id, title, body, url, created_at) VALUES (?,?,?,?,?)",
+                        (cleaner_id, title, body, url, self._now()))
+        self.db.commit()
+
+    def pending(self) -> list[sqlite3.Row]:
+        return list(self.db.execute("SELECT * FROM outbox WHERE sent_at IS NULL ORDER BY id"))
+
+    def mark_queued_sent(self, ids: list[int]) -> None:
+        self.db.executemany("UPDATE outbox SET sent_at=? WHERE id=?", [(self._now(), i) for i in ids])
         self.db.commit()
 
     # ---- meta ------------------------------------------------------------------------------

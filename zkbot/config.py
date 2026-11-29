@@ -26,8 +26,6 @@ class Settings:
     guesty_client_id: str
     guesty_client_secret: str
     data_dir: Path
-    telegram_token: str = ""
-    telegram_admin_ids: frozenset[int] = frozenset()
 
     @property
     def token_cache_path(self) -> Path:
@@ -47,8 +45,4 @@ def load_settings() -> Settings:
         guesty_client_id=os.environ["GUESTY_CLIENT_ID"],
         guesty_client_secret=os.environ["GUESTY_CLIENT_SECRET"],
         data_dir=Path(os.environ.get("ZKBOT_DATA_DIR", "data")),
-        telegram_token=os.environ.get("TELEGRAM_BOT_TOKEN", ""),
-        telegram_admin_ids=frozenset(
-            int(x) for x in os.environ.get("TELEGRAM_ADMIN_IDS", "").replace(" ", "").split(",") if x
-        ),
     )

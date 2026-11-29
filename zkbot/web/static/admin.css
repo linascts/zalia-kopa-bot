@@ -29,3 +29,9 @@ select,input[type=text],input[type=password],textarea{font:inherit;padding:7px 9
 .thumbs img{width:120px;height:120px;object-fit:cover;border-radius:10px;margin:0 8px 8px 0}
 .scroll{overflow-x:auto}
 @media(max-width:700px){.hide-sm{display:none}}
+/* Shared pieces used by the stay details on the admin job page */
+.lbl{font-size:13px;color:var(--soft);margin:14px 2px 6px;font-weight:700;text-transform:uppercase}
+.card{background:var(--paper);border-radius:14px;padding:8px 16px;margin-bottom:10px}
+.card.hot{border:2px solid var(--orange)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}.row span{color:var(--soft)}.row b{text-align:right}.row.tip b{color:var(--orange)}
