@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="top"><div class="hi">Žalia Kopa</div><div class="date">Valymai</div></div>
+<main>
+  <form method="post" action="/prisijungti">
+    <div style="text-align:center;font-size:22px;font-weight:700;margin-top:18px">Įveskite savo PIN kodą</div>
+    <div class="dots"><i></i><i></i><i></i><i></i></div>
+    <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"
+           aria-label="PIN kodas" style="position:absolute;opacity:0;width:1px;height:1px">
+    <noscript><input name="pin" type="password" inputmode="numeric" maxlength="4"><button class="big">Prisijungti</button></noscript>
+    {% if error %}<div class="err">{% if locked %}Per daug bandymų. Palaukite 10 min.{% else %}Neteisingas PIN. Bandykite dar kartą.{% endif %}</div>{% endif %}
+    <div class="keys">
+      {% for k in ["1","2","3","4","5","6","7","8","9"] %}<button type="button" data-k="{{ k }}">{{ k }}</button>{% endfor %}
+      <span></span><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Ištrinti">⌫</button>
+    </div>
+  </form>
+</main>
+{% endblock %}

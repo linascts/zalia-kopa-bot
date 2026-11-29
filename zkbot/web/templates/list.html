@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="top">
+  <div class="hi">{% if tab == "siandien" %}Labas, {{ c.name }}!{% else %}Rytojaus valymai{% endif %}</div>
+  <div class="date">{{ lt_date(day) }}</div>
+</div>
+<main>
+  {% include "_push_banner.html" %}
+  <div class="summary">
+    {% if jobs %}Valymų: <b>{{ jobs|length }}</b>{% if left < jobs|length %}, liko <b>{{ left }}</b>{% endif %}
+    {% else %}Valymų nėra. Gero poilsio!{% endif %}
+  </div>
+  {% for j in jobs %}
+  {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
+  <a class="job {% if j.status == 'baigta' %}isdone{% elif not j.acked_at %}unseen{% elif same %}urgent{% endif %}" href="/darbas/{{ j.reservation_id }}">
+    <div class="time">{{ j.window_start.strftime("%H:%M") }}{% if same %} <small>iki {{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</div>
+    <div class="name">{{ j.listing_name }}</div>
+    <div class="addr">{{ j.city }}</div>
+    {% if not j.acked_at and j.status != 'baigta' %}<span class="chip o">{% if j.change_kind == 'pakeistas' %}Pakeista! Atidarykite{% else %}Naujas! Atidarykite{% endif %}</span>{% endif %}
+    {% if j.status == 'baigta' %}<span class="chip g">Baigta ✓</span>
+    {% elif j.status == 'vyksta' %}<span class="chip o">Valoma</span>
+    {% elif j.status == 'problema' %}<span class="chip r">Problema</span>{% endif %}
+    {% if same and j.status != 'baigta' %}<span class="chip o">Svečiai atvyksta {{ j.window_end.strftime("%H:%M") }}</span>{% endif %}
+  </a>
+  {% endfor %}
+  <p style="text-align:center;margin-top:30px"><a href="/atsijungti" style="color:var(--soft);font-size:16px">Atsijungti</a></p>
+</main>
+<nav class="tabs">
+  <a href="/" class="{% if tab == 'siandien' %}on{% endif %}">Šiandien</a>
+  <a href="/?diena=rytoj" class="{% if tab == 'rytoj' %}on{% endif %}">Rytoj</a>
+</nav>
+{% endblock %}

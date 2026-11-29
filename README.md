@@ -22,6 +22,16 @@ python -m zkbot preview --days 7
 
 Secrets live only in `.env` (ignored by git) or the server's environment.
 
+## Web app for cleaners (step 3)
+
+`python -m zkbot web` serves:
+- `/` the cleaner app (phone, PIN login, big buttons, checklist, photos, problems). Installable to the home screen.
+- `/admin` the dashboard (board by day and region, assignment, cleaners with notification health and test push, properties with default cleaner and access info).
+
+Notifications are browser push (Web Push with VAPID, implemented in `zkbot/webpush.py`). A new or changed job is pushed at once, re-sent after 30 min if the cleaner hasn't opened it, and after another 30 min the admin is alerted. Nothing is sent 22:00–07:00. At 19:00 each cleaner gets tomorrow's summary.
+
+Phones need HTTPS for push, so real use needs the app deployed (e.g. Fly.io) at a public address. On a computer, `http://localhost:8000` works for a first look.
+
 ## Running the Telegram bot
 
 1. Put `TELEGRAM_BOT_TOKEN` in `.env`.

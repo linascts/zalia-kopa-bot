@@ -1,0 +1,13 @@
+{% extends "admin_base.html" %}{% set page='props' %}{% block main %}
+<h1>Objektai</h1>
+<p class="note">Kam priklauso kiekvienas objektas. Pakeitus valytoją, visi būsimi šio objekto valymai pereina jai. Patekimo informaciją valytoja mato tik atsidariusi valymą.</p>
+<div class="panel scroll"><table class="stack">
+  <thead><tr><th>Objektas</th><th>Miestas</th><th>Valytoja</th><th>Patekimas (durų kodas, raktai)</th><th></th></tr></thead>
+  <tbody>{% for l in listings %}<tr id="{{ l.listing_id }}"><form method="post" action="/admin/objektai/{{ l.listing_id }}">
+    <td><b>{{ l.listing_name }}</b></td><td>{{ l.city }}</td>
+    <td><select name="cleaner_id"><option value="">— nepriskirta —</option>
+      {% for c in cleaners %}<option value="{{ c.id }}" {% if c.id == l.cleaner_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+    <td><textarea name="access_info" rows="2" cols="34" placeholder="Pvz.: kodas 4821, raktai dėžutėje">{{ l.access_info or '' }}</textarea></td>
+    <td><button class="btn primary">Išsaugoti</button></td></form></tr>
+  {% else %}<tr><td colspan="5">Objektai atsiras po pirmo atnaujinimo iš Guesty.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/admin.css"><title>Valymai · valdymas</title></head>
+<body data-vapid="{{ vapid_public }}">
+<header><b>Žalia Kopa · Valymai</b>
+  <a href="/admin" class="{% if page=='board' %}on{% endif %}">Lenta</a>
+  <a href="/admin/valytojos" class="{% if page=='cleaners' %}on{% endif %}">Valytojos</a>
+  <a href="/admin/objektai" class="{% if page=='props' %}on{% endif %}">Objektai</a>
+  <span style="flex:1"></span><a href="/atsijungti">Atsijungti</a></header>
+<main>{% block main %}{% endblock %}</main>
+<script src="/static/app.js" defer></script>
+</body></html>

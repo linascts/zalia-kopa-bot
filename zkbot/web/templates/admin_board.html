@@ -1,0 +1,56 @@
+{% extends "admin_base.html" %}{% set page='board' %}{% block main %}
+<div class="bar">
+  <a class="btn" href="/admin?diena={{ prev.isoformat() }}&regionas={{ region }}">◀ {{ prev.strftime('%m-%d') }}</a>
+  <a class="btn {% if day == today %}on{% endif %}" href="/admin?regionas={{ region }}">Šiandien</a>
+  <a class="btn" href="/admin?diena={{ next.isoformat() }}&regionas={{ region }}">{{ next.strftime('%m-%d') }} ▶</a>
+  <span style="width:14px"></span>
+  <a class="btn {% if not region %}on{% endif %}" href="/admin?diena={{ day.isoformat() }}">Visi</a>
+  {% for r in regions %}<a class="btn {% if r == region %}on{% endif %}" href="/admin?diena={{ day.isoformat() }}&regionas={{ r }}">{{ r }}</a>{% endfor %}
+  <span style="flex:1"></span>
+  <form method="post" action="/admin/sinchronizuoti"><button class="btn">🔄 Atnaujinti iš Guesty</button></form>
+</div>
+<h1>{{ lt_date(day) }}</h1>
+<div class="stats">
+  <div class="stat"><b>{{ jobs|rejectattr('status','equalto','atsaukta')|list|length }}</b><span>valymų</span></div>
+  <div class="stat"><b>{{ counts.baigta }}</b><span>baigta</span></div>
+  <div class="stat"><b>{{ counts.vyksta }}</b><span>valoma</span></div>
+  <div class="stat"><b>{{ counts.naujas + counts.priimta }}</b><span>laukia</span></div>
+  <div class="stat"><b style="color:var(--red)">{{ counts.problema }}</b><span>problemos</span></div>
+</div>
+
+{% if attention %}
+<div class="panel" style="border:2px solid var(--orange)">
+  <h2>Reikia dėmesio (14 d.)</h2>
+  <table>{% for j in attention %}<tr>
+    <td class="t">{{ j.window_start.strftime('%m-%d %H:%M') }}</td>
+    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a></td>
+    <td>{% if j.status == 'problema' %}<span class="st problema">Problema</span> {{ j.note or '' }}
+        {% elif not j.cleaner_id %}Nepriskirta valytoja
+        {% else %}{{ cleaners[j.cleaner_id].name }} dar neatidarė{% endif %}</td></tr>{% endfor %}</table>
+</div>{% endif %}
+
+<div class="panel scroll">
+<table class="stack">
+  <thead><tr><th>Laikas</th><th>Objektas</th><th class="hide-sm">Miestas</th><th>Atvyksta</th><th>Valytoja</th><th>Būsena</th></tr></thead>
+  <tbody>
+  {% for j in jobs %}
+  <tr>
+    <td class="t">{{ j.window_start.strftime('%H:%M') }}</td>
+    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a></td>
+    <td class="hide-sm">{{ j.city }}</td>
+    <td class="pr-{{ j.priority }}">{% if j.next_reservation_id %}{% if j.window_end.date() == j.window_start.date() %}{{ j.window_end.strftime('%H:%M') }}{% else %}{{ j.window_end.strftime('%m-%d') }}{% endif %}{% if j.next_guests %} · {{ j.next_guests }} sv.{% endif %}{% else %}–{% endif %}</td>
+    <td>
+      <form method="post" action="/admin/darbas/{{ j.reservation_id }}/valytoja">
+        <input type="hidden" name="back" value="/admin?diena={{ day.isoformat() }}&regionas={{ region }}">
+        <select name="cleaner_id" onchange="this.form.submit()" {% if j.status == 'atsaukta' %}disabled{% endif %}>
+          <option value="">— nepriskirta —</option>
+          {% for c in active_cleaners %}<option value="{{ c.id }}" {% if c.id == j.cleaner_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select></form>
+      {% if j.cleaner_id and j.status != 'atsaukta' %}<div class="{% if j.acked_at %}seen{% else %}unseen{% endif %}">{% if j.acked_at %}matė {{ j.acked_at.strftime('%m-%d %H:%M') }}{% else %}dar nematė{% endif %}</div>{% endif %}
+    </td>
+    <td><span class="st {{ j.status }}">{{ {'naujas':'Laukia','priimta':'Priimta','vyksta':'Valoma','baigta':'Baigta','problema':'Problema','atsaukta':'Atšaukta'}[j.status] }}</span></td>
+  </tr>
+  {% else %}<tr><td colspan="6">Šią dieną valymų nėra.</td></tr>{% endfor %}
+  </tbody></table></div>
+<p class="note">Paskutinis atnaujinimas iš Guesty: {{ last_sync or 'dar nebuvo' }}{% if last_sync_error %} · <span style="color:var(--red)">klaida: {{ last_sync_error }}</span>{% endif %}</p>
+{% endblock %}

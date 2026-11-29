@@ -1,0 +1,7 @@
+{% extends "admin_base.html" %}{% block main %}
+<form method="post" class="panel" style="max-width:380px;margin:40px auto">
+  <h1>Prisijungimas</h1>
+  <p><input type="password" name="password" placeholder="Slaptažodis" style="width:100%" autofocus></p>
+  {% if error %}<p style="color:var(--red)">Neteisingas slaptažodis.</p>{% endif %}
+  <button class="btn primary">Prisijungti</button>
+</form>{% endblock %}

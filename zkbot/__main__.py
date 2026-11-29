@@ -55,6 +55,26 @@ def run_bot(sync_minutes: int) -> None:
     bot.run(sync_every_minutes=sync_minutes)
 
 
+def run_web(host: str, port: int) -> None:
+    import os
+
+    import uvicorn
+
+    from .web.server import build
+
+    s = load_settings()
+    admin_password = os.environ.get("ADMIN_PASSWORD", "")
+    if len(admin_password) < 10:
+        raise SystemExit("Nustatykite ADMIN_PASSWORD (bent 10 simbolių) .env faile")
+    g = GuestyClient(s.guesty_client_id, s.guesty_client_secret, s.token_cache_path)
+    public_url = os.environ.get("PUBLIC_URL", f"http://localhost:{port}")
+    app = build(s, make_fetcher(g), admin_password=admin_password,
+                vapid_subject=os.environ.get("VAPID_SUBJECT", "https://zaliakopa.lt"),
+                secure_cookies=public_url.startswith("https://"))
+    print(f"Valytojų programėlė: {public_url}   Valdymas: {public_url}/admin")
+    uvicorn.run(app, host=host, port=port, log_level="info", proxy_headers=True, forwarded_allow_ips="*")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # never log URLs containing the bot token
@@ -64,11 +84,16 @@ def main() -> None:
     pv.add_argument("--days", type=int, default=7)
     bt = sub.add_parser("bot", help="Paleisti Telegram botą")
     bt.add_argument("--sync-minutes", type=int, default=15)
+    wb = sub.add_parser("web", help="Paleisti svetainę (valytojoms ir valdymui)")
+    wb.add_argument("--host", default="127.0.0.1")
+    wb.add_argument("--port", type=int, default=8000)
     args = p.parse_args()
     if args.cmd == "preview":
         preview(args.days)
     elif args.cmd == "bot":
         run_bot(args.sync_minutes)
+    elif args.cmd == "web":
+        run_web(args.host, args.port)
 
 
 if __name__ == "__main__":

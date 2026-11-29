@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block body %}
+{% set same = job.next_reservation_id and job.window_end.date() == job.window_start.date() %}
+<div class="top">
+  <a class="back" href="/{% if job.window_start.date() != today %}?diena=rytoj{% endif %}">← Atgal</a>
+  <div class="hi">{{ job.listing_name }}</div>
+  <div class="date">{{ lt_date(job.window_start.date()) }}</div>
+</div>
+<main>
+  <div class="card">
+    <div class="row"><span>Miestas</span><b>{{ job.city }}</b></div>
+    <div class="row"><span>Išvykimas</span><b>{{ job.window_start.strftime("%H:%M") }}</b></div>
+    <div class="row"><span>Kiti svečiai</span><b>
+      {% if not job.next_reservation_id %}Niekas neatvyksta
+      {% elif same %}{{ job.next_guests or "" }}{% if job.next_guests %} sv. {% endif %}atvyksta {{ job.window_end.strftime("%H:%M") }}
+      {% else %}{{ WEEKDAYS[job.window_end.weekday()] }} {{ job.window_end.strftime("%H:%M") }}{% endif %}
+    </b></div>
+  </div>
+
+  {% if access %}
+  <details class="card access"><summary class="big light" style="margin:0">🔑 Rodyti durų kodą ir patekimą</summary>
+    <div class="code">{{ access }}</div></details>
+  {% endif %}
+
+  {% if job.status == 'naujas' or job.status == 'priimta' %}
+    <form method="post" action="/darbas/{{ job.reservation_id }}/pradedu"><button class="big">▶ Pradedu valymą</button></form>
+  {% elif job.status == 'vyksta' or job.status == 'problema' %}
+    <form method="post" action="/darbas/{{ job.reservation_id }}/baigiau"><button class="big">✓ Baigiau valymą</button></form>
+  {% elif job.status == 'baigta' %}
+    <div class="ok-line" style="font-size:22px">Baigta ✓</div>
+  {% endif %}
+
+  {% if job.status in ('vyksta', 'problema', 'baigta') %}
+  <div class="lbl" id="patikra">Kas padaryta (<span id="chk-count">{{ checks|length }}</span>/{{ CHECKLIST|length }})</div>
+  <div class="card" style="padding:4px 18px">
+    {% for item in CHECKLIST %}
+    <form class="chk" method="post" action="/darbas/{{ job.reservation_id }}/patikra">
+      <input type="hidden" name="item" value="{{ loop.index0 }}">
+      <label class="check"><input type="checkbox" name="on" value="1" {% if loop.index0 in checks %}checked{% endif %}
+        onchange="if(!window.fetch)this.form.submit()">{{ item }}</label>
+    </form>
+    {% endfor %}
+  </div>
+  <form method="post" action="/darbas/{{ job.reservation_id }}/nuotrauka" enctype="multipart/form-data" id="nuotraukos">
+    <label class="photo">📷 Pridėti nuotrauką <input type="file" name="photo" accept="image/*" multiple data-autosubmit></label>
+  </form>
+  {% endif %}
+  {% if photos %}<div class="thumbs">{% for p in photos %}<img src="/nuotrauka/{{ p.id }}" alt="Nuotrauka" loading="lazy">{% endfor %}</div>{% endif %}
+
+  {% if job.note %}<div class="card" style="margin-top:14px"><b>Pastaba:</b> {{ job.note }}</div>{% endif %}
+  {% if job.status != 'baigta' %}<a class="big sec" href="/darbas/{{ job.reservation_id }}/problema">⚠ Yra problema</a>{% endif %}
+</main>
+{% endblock %}

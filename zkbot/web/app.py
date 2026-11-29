@@ -1,0 +1,479 @@
+"""Web app: cleaner screens (phone) and admin dashboard (computer).
+
+Cleaners log in once with a 4-digit PIN and stay logged in for a year.
+Opening a job counts as "I saw it" and stops the reminders.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+import time
+from collections import defaultdict
+from datetime import date, datetime, time as dtime, timedelta
+from pathlib import Path
+from typing import Callable
+
+from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+from ..format_lt import WEEKDAYS
+from ..notify import TZ
+from ..store import Job, Store
+
+HERE = Path(__file__).parent
+CHECKLIST = ["Patalynė pakeista", "Rankšluosčiai", "Vonia ir tualetas", "Virtuvė ir indai",
+             "Grindys ir dulkės", "Šiukšlės išneštos"]
+PROBLEMS = ["Svečiai dar neišvykę", "Kažkas sugedo", "Trūksta patalynės ar priemonių",
+            "Labai purvina, reikės daugiau laiko", "Kita"]
+COAST = {"palanga", "kunigiškės", "šventoji", "nida", "klaipėda", "juodkrantė", "monciškės", "karklė", "giruliai"}
+MONTHS = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "liepos", "rugpjūčio",
+          "rugsėjo", "spalio", "lapkričio", "gruodžio"]
+COOKIE = "zk"
+MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+
+def region_of(city: str) -> str:
+    c = (city or "").strip().lower()
+    if c == "vilnius":
+        return "Vilnius"
+    if c == "kaunas":
+        return "Kaunas"
+    if c in COAST:
+        return "Pajūris"
+    return city or "Kita"
+
+
+def lt_date(d: date) -> str:
+    return f"{WEEKDAYS[d.weekday()].capitalize()}, {MONTHS[d.month - 1]} {d.day} d."
+
+
+class Ctx:
+    """Everything the routes need; injected so tests can use fakes."""
+
+    def __init__(self, store: Store, data_dir: Path, secret: bytes, admin_password: str,
+                 vapid_public: str, send_push: Callable[[int | None, dict], int],
+                 sync_now: Callable[[], object], now: Callable[[], datetime] = lambda: datetime.now(TZ),
+                 secure_cookies: bool = True):
+        self.store, self.data_dir, self.secret = store, data_dir, secret
+        self.admin_password, self.vapid_public = admin_password, vapid_public
+        self.send_push, self.sync_now, self.now = send_push, sync_now, now
+        self.secure_cookies = secure_cookies
+        self.photo_dir = data_dir / "photos"
+        self.photo_dir.mkdir(parents=True, exist_ok=True)
+        self.failures: dict[str, list[float]] = defaultdict(list)
+
+    def pin_hash(self, pin: str) -> str:
+        return hmac.new(self.secret, pin.encode(), hashlib.sha256).hexdigest()
+
+
+def create_app(ctx: Ctx) -> FastAPI:
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    env = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=select_autoescape())
+    env.globals.update(CHECKLIST=CHECKLIST, PROBLEMS=PROBLEMS, region_of=region_of, lt_date=lt_date,
+                       WEEKDAYS=WEEKDAYS)
+    S = ctx.store
+
+    def render(name: str, **kw) -> HTMLResponse:
+        return HTMLResponse(env.get_template(name).render(vapid_public=ctx.vapid_public, **kw))
+
+    # ---- auth helpers ---------------------------------------------------------------
+    def session(request: Request):
+        tok = request.cookies.get(COOKIE)
+        return S.session(tok) if tok else None
+
+    def cleaner_or_redirect(request: Request):
+        s = session(request)
+        if not s or s["cleaner_id"] is None:
+            return None
+        c = S.cleaner(s["cleaner_id"])
+        if not c or not c["active"]:
+            return None
+        S.touch_cleaner(c["id"])
+        return c
+
+    def is_admin(request: Request) -> bool:
+        s = session(request)
+        return bool(s) and s["cleaner_id"] is None
+
+    def throttled(request: Request) -> bool:
+        ip = request.client.host if request.client else "?"
+        recent = [t for t in ctx.failures[ip] if time.time() - t < 600]
+        ctx.failures[ip] = recent
+        return len(recent) >= 8
+
+    def fail(request: Request) -> None:
+        ctx.failures[request.client.host if request.client else "?"].append(time.time())
+
+    def login_response(cleaner_id: int | None, to: str) -> RedirectResponse:
+        tok = secrets.token_urlsafe(32)
+        S.create_session(tok, cleaner_id)
+        r = RedirectResponse(to, status_code=303)
+        r.set_cookie(COOKIE, tok, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
+                     secure=ctx.secure_cookies)
+        return r
+
+    def own_job(c, rid: str) -> Job:
+        job = S.get(rid)
+        if not job or job.cleaner_id != c["id"]:
+            raise HTTPException(404)
+        return job
+
+    def day_bounds(d: date) -> tuple[datetime, datetime]:
+        start = datetime.combine(d, dtime(0), tzinfo=TZ)
+        return start, start + timedelta(days=1)
+
+    # ---- PWA plumbing -----------------------------------------------------------------
+    @app.get("/sw.js")
+    def sw():
+        return FileResponse(HERE / "static" / "sw.js", media_type="text/javascript",
+                            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        return JSONResponse({
+            "name": "Žalia Kopa Valymai", "short_name": "Valymai", "lang": "lt",
+            "start_url": "/", "scope": "/", "display": "standalone",
+            "background_color": "#f6f0e2", "theme_color": "#1f5e3b",
+            "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png",
+                       "purpose": "any maskable"}],
+        }, media_type="application/manifest+json")
+
+    # ---- cleaner ----------------------------------------------------------------------------
+    @app.get("/prisijungti")
+    def login_page(request: Request, klaida: int = 0):
+        return render("login.html", error=bool(klaida))
+
+    @app.post("/prisijungti")
+    def login(request: Request, pin: str = Form(...)):
+        if throttled(request):
+            return render("login.html", error=True, locked=True)
+        row = S.db.execute("SELECT * FROM cleaners WHERE pin_hash=? AND active=1",
+                           (ctx.pin_hash(pin.strip()),)).fetchone()
+        if not row:
+            fail(request)
+            return RedirectResponse("/prisijungti?klaida=1", status_code=303)
+        return login_response(row["id"], "/")
+
+    @app.get("/atsijungti")
+    def logout(request: Request):
+        tok = request.cookies.get(COOKIE)
+        if tok:
+            S.delete_session(tok)
+        r = RedirectResponse("/prisijungti", status_code=303)
+        r.delete_cookie(COOKIE)
+        return r
+
+    @app.get("/")
+    def home(request: Request, diena: str = "siandien"):
+        if is_admin(request) and not cleaner_or_redirect(request):
+            return RedirectResponse("/admin", status_code=303)
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        today = ctx.now().date()
+        d = today + timedelta(days=1) if diena == "rytoj" else today
+        jobs = S.jobs_for_cleaner(c["id"], *day_bounds(d))
+        return render("list.html", c=c, jobs=jobs, day=d, tab="rytoj" if d != today else "siandien",
+                      left=sum(1 for j in jobs if j.status != "baigta"))
+
+    @app.get("/darbas/{rid}")
+    def job_page(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        job = own_job(c, rid)
+        if job.acked_at is None:
+            job.acked_at = ctx.now()
+            S.upsert(job)
+            S.log(rid, c["id"], "matė")
+        prop = S.property(job.listing_id)
+        return render("job.html", c=c, job=job, checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
+                      access=prop["access_info"] if prop else None)
+
+    def status_change(request: Request, rid: str, status: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        own_job(c, rid)
+        S.set_status(rid, status, c["id"])
+        return c
+
+    @app.post("/darbas/{rid}/pradedu")
+    def start(request: Request, rid: str):
+        c = status_change(request, rid, "vyksta")
+        return c if isinstance(c, Response) else RedirectResponse(f"/darbas/{rid}", status_code=303)
+
+    @app.post("/darbas/{rid}/baigiau")
+    def finish(request: Request, rid: str):
+        c = status_change(request, rid, "baigta")
+        if isinstance(c, Response):
+            return c
+        job = S.get(rid)
+        ctx.send_push(None, {"title": "Valymas baigtas", "body": f"{c['name']}: {job.listing_name}",
+                             "url": "/admin", "tag": f"done-{rid}"})
+        return render("done.html", title="Valymas baigtas", text="Ačiū! Butas pažymėtas kaip paruoštas.")
+
+    @app.post("/darbas/{rid}/patikra")
+    def check(request: Request, rid: str, item: int = Form(...), on: int = Form(0)):
+        c = cleaner_or_redirect(request)
+        if not c:
+            raise HTTPException(401)
+        own_job(c, rid)
+        if 0 <= item < len(CHECKLIST):
+            S.set_check(rid, item, bool(on))
+        if request.headers.get("x-fetch"):
+            return JSONResponse({"ok": True})
+        return RedirectResponse(f"/darbas/{rid}#patikra", status_code=303)
+
+    async def save_photos(rid: str, files: list[UploadFile], kind: str) -> None:
+        for f in files or []:
+            if not f or not f.filename:
+                continue
+            data = await f.read()
+            if not data or len(data) > MAX_PHOTO_BYTES:
+                continue
+            ext = Path(f.filename).suffix.lower()
+            ext = ext if ext in {".jpg", ".jpeg", ".png", ".heic", ".webp"} else ".jpg"
+            name = f"{rid.replace(':', '_')}-{secrets.token_hex(6)}{ext}"
+            (ctx.photo_dir / name).write_bytes(data)
+            S.add_photo(rid, name, kind)
+
+    @app.post("/darbas/{rid}/nuotrauka")
+    async def photo(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        own_job(c, rid)
+        form = await request.form()
+        await save_photos(rid, form.getlist("photo"), "job")
+        return RedirectResponse(f"/darbas/{rid}#nuotraukos", status_code=303)
+
+    @app.get("/darbas/{rid}/problema")
+    def problem_page(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        return render("problem.html", c=c, job=own_job(c, rid))
+
+    @app.post("/darbas/{rid}/problema")
+    async def problem(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        job = own_job(c, rid)
+        form = await request.form()
+        kind = str(form.get("kind") or "Kita")[:80]
+        text = str(form.get("note") or "").strip()[:1000]
+        note = kind + (f": {text}" if text else "")
+        S.set_status(rid, "problema", c["id"], note=note)
+        await save_photos(rid, form.getlist("photo"), "problem")
+        ctx.send_push(None, {"title": f"Problema: {job.listing_name}", "body": f"{c['name']}: {note}",
+                             "url": f"/admin/darbas/{rid}", "tag": f"problem-{rid}"})
+        return render("done.html", title="Pranešta", text="Linas gavo jūsų žinutę ir susisieks.",
+                      back=f"/darbas/{rid}")
+
+    @app.get("/nuotrauka/{pid}")
+    def photo_file(request: Request, pid: int):
+        row = S.db.execute("SELECT * FROM photos WHERE id=?", (pid,)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        if not is_admin(request):
+            c = cleaner_or_redirect(request)
+            job = S.get(row["reservation_id"])
+            if not c or not job or job.cleaner_id != c["id"]:
+                raise HTTPException(404)
+        return FileResponse(ctx.photo_dir / row["filename"])
+
+    # ---- push subscription -------------------------------------------------------------------
+    @app.post("/api/push")
+    async def push_subscribe(request: Request):
+        s = session(request)
+        if not s:
+            raise HTTPException(401)
+        body = await request.json()
+        try:
+            S.save_sub(body["endpoint"], body["keys"]["p256dh"], body["keys"]["auth"], s["cleaner_id"])
+        except (KeyError, TypeError):
+            raise HTTPException(400)
+        return {"ok": True}
+
+    @app.post("/api/push/test")
+    def push_test(request: Request):
+        s = session(request)
+        if not s:
+            raise HTTPException(401)
+        n = ctx.send_push(s["cleaner_id"], {"title": "Bandomasis pranešimas",
+                                            "body": "Pranešimai veikia ✓", "url": "/", "tag": "test"})
+        return {"sent": n}
+
+    # ---- admin -----------------------------------------------------------------------------------
+    @app.get("/admin/prisijungti")
+    def admin_login_page(klaida: int = 0):
+        return render("admin_login.html", error=bool(klaida))
+
+    @app.post("/admin/prisijungti")
+    def admin_login(request: Request, password: str = Form(...)):
+        if throttled(request) or not ctx.admin_password or not hmac.compare_digest(
+                password.encode(), ctx.admin_password.encode()):
+            fail(request)
+            return RedirectResponse("/admin/prisijungti?klaida=1", status_code=303)
+        return login_response(None, "/admin")
+
+    def admin_guard(request: Request):
+        if not is_admin(request):
+            raise HTTPException(303, headers={"Location": "/admin/prisijungti"})
+
+    @app.get("/admin")
+    def admin_board(request: Request, diena: str | None = None, regionas: str = ""):
+        admin_guard(request)
+        today = ctx.now().date()
+        try:
+            d = date.fromisoformat(diena) if diena else today
+        except ValueError:
+            d = today
+        jobs = S.jobs_between(*day_bounds(d), include_cancelled=True)
+        regions = sorted({region_of(j.city) for j in jobs})
+        if regionas:
+            jobs = [j for j in jobs if region_of(j.city) == regionas]
+        cleaners = {c["id"]: c for c in S.cleaners(include_inactive=True)}
+        # Attention list: across the next 14 days
+        start, _ = day_bounds(today)
+        upcoming = S.jobs_between(start, start + timedelta(days=14))
+        now = ctx.now()
+        attention = [j for j in upcoming if j.status == "problema"
+                     or (j.cleaner_id is None)
+                     or (j.acked_at is None and j.last_notified_at and now - j.last_notified_at > timedelta(minutes=30))]
+        counts = {s: sum(1 for j in jobs if j.status == s) for s in
+                  ("naujas", "priimta", "vyksta", "baigta", "problema", "atsaukta")}
+        return render("admin_board.html", jobs=jobs, day=d, today=today, regions=regions, region=regionas,
+                      cleaners=cleaners, active_cleaners=S.cleaners(), attention=attention, counts=counts,
+                      prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
+                      last_sync_error=S.meta("last_sync_error"))
+
+    @app.get("/admin/darbas/{rid}")
+    def admin_job(request: Request, rid: str):
+        admin_guard(request)
+        job = S.get(rid)
+        if not job:
+            raise HTTPException(404)
+        log = list(S.db.execute("SELECT * FROM log WHERE reservation_id=? ORDER BY at DESC", (rid,)))
+        return render("admin_job.html", job=job, checks=S.checks(rid), photos=S.photos(rid), log=log,
+                      cleaners={c["id"]: c for c in S.cleaners(include_inactive=True)},
+                      active_cleaners=S.cleaners())
+
+    @app.post("/admin/darbas/{rid}/valytoja")
+    def admin_assign(request: Request, rid: str, cleaner_id: str = Form(""), back: str = Form("/admin")):
+        admin_guard(request)
+        job = S.get(rid)
+        if not job:
+            raise HTTPException(404)
+        new = int(cleaner_id) if cleaner_id else None
+        if new != job.cleaner_id:
+            job.cleaner_id = new
+            job.acked_at, job.notify_count, job.last_notified_at, job.admin_alerted = None, 0, None, False
+            job.change_kind = "naujas"
+            S.upsert(job)
+            S.log(rid, None, f"priskirta valytojai {new}")
+        return RedirectResponse(back if back.startswith("/admin") else "/admin", status_code=303)
+
+    @app.post("/admin/darbas/{rid}/busena")
+    def admin_status(request: Request, rid: str, status: str = Form(...)):
+        admin_guard(request)
+        if status in ("naujas", "priimta", "vyksta", "baigta", "problema"):
+            S.set_status(rid, status)
+        return RedirectResponse(f"/admin/darbas/{rid}", status_code=303)
+
+    @app.get("/admin/valytojos")
+    def admin_cleaners(request: Request, naujas_pin: str = "", kam: str = ""):
+        admin_guard(request)
+        rows = []
+        for c in S.cleaners(include_inactive=True):
+            subs = S.subs_for(c["id"])
+            ok = any(s["last_ok"] and not s["last_error"] for s in subs)
+            rows.append({"c": c, "subs": subs, "ok": ok,
+                         "count": len(S.db.execute("SELECT 1 FROM properties WHERE cleaner_id=?", (c["id"],)).fetchall())})
+        return render("admin_cleaners.html", rows=rows, new_pin=naujas_pin, new_pin_for=kam,
+                      admin_subs=S.subs_for(None))
+
+    def unique_pin() -> str:
+        for _ in range(200):
+            pin = f"{secrets.randbelow(10000):04d}"
+            if len(set(pin)) > 1 and not S.db.execute("SELECT 1 FROM cleaners WHERE pin_hash=?",
+                                                      (ctx.pin_hash(pin),)).fetchone():
+                return pin
+        raise RuntimeError("no free PIN")
+
+    @app.post("/admin/valytojos")
+    def admin_add_cleaner(request: Request, name: str = Form(...), region: str = Form("")):
+        admin_guard(request)
+        pin = unique_pin()
+        S.add_cleaner(name.strip()[:60], ctx.pin_hash(pin), region.strip()[:30])
+        return RedirectResponse(f"/admin/valytojos?naujas_pin={pin}&kam={name.strip()[:60]}", status_code=303)
+
+    @app.post("/admin/valytojos/{cid}/pin")
+    def admin_new_pin(request: Request, cid: int):
+        admin_guard(request)
+        c = S.cleaner(cid)
+        if not c:
+            raise HTTPException(404)
+        pin = unique_pin()
+        S.update_cleaner(cid, pin_hash=ctx.pin_hash(pin))
+        S.delete_sessions_for(cid)
+        return RedirectResponse(f"/admin/valytojos?naujas_pin={pin}&kam={c['name']}", status_code=303)
+
+    @app.post("/admin/valytojos/{cid}/aktyvi")
+    def admin_toggle(request: Request, cid: int):
+        admin_guard(request)
+        c = S.cleaner(cid)
+        if c:
+            S.update_cleaner(cid, active=0 if c["active"] else 1)
+            if c["active"]:
+                S.delete_sessions_for(cid)
+        return RedirectResponse("/admin/valytojos", status_code=303)
+
+    @app.post("/admin/valytojos/{cid}/bandymas")
+    def admin_test_push(request: Request, cid: int):
+        admin_guard(request)
+        ctx.send_push(cid, {"title": "Bandomasis pranešimas", "body": "Jei matote šį pranešimą, viskas veikia ✓",
+                            "url": "/", "tag": "test"})
+        return RedirectResponse("/admin/valytojos", status_code=303)
+
+    @app.get("/admin/objektai")
+    def admin_properties(request: Request):
+        admin_guard(request)
+        return render("admin_properties.html", listings=S.known_listings(), cleaners=S.cleaners())
+
+    @app.post("/admin/objektai/{listing_id}")
+    def admin_set_property(request: Request, listing_id: str, cleaner_id: str = Form(""),
+                           access_info: str = Form("")):
+        admin_guard(request)
+        new = int(cleaner_id) if cleaner_id else None
+        S.set_property(listing_id, new, access_info.strip()[:500] or None)
+        # Hand over future, unfinished jobs silently: the cleaner sees them in her list.
+        start = datetime.combine(ctx.now().date(), dtime(0), tzinfo=TZ)
+        for j in S.jobs_between(start, start + timedelta(days=60)):
+            if j.listing_id == listing_id and j.status != "baigta" and j.cleaner_id != new:
+                j.cleaner_id, j.acked_at = new, ctx.now()
+                S.upsert(j)
+        return RedirectResponse("/admin/objektai#" + listing_id, status_code=303)
+
+    @app.post("/admin/sinchronizuoti")
+    def admin_sync(request: Request):
+        admin_guard(request)
+        ctx.sync_now()
+        return RedirectResponse("/admin", status_code=303)
+
+    @app.exception_handler(HTTPException)
+    async def http_exc(request: Request, exc: HTTPException):
+        if exc.status_code == 303:
+            return RedirectResponse(exc.headers["Location"], status_code=303)
+        return HTMLResponse(f"<h1>{exc.status_code}</h1>", status_code=exc.status_code)
+
+    return app

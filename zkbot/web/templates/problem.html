@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="top"><a class="back" href="/darbas/{{ job.reservation_id }}">← Atgal</a>
+  <div class="hi">Kas nutiko?</div><div class="date">{{ job.listing_name }}</div></div>
+<main>
+  <form method="post" enctype="multipart/form-data">
+    {% for p in PROBLEMS %}
+    <label class="choice"><input type="radio" name="kind" value="{{ p }}" required>{{ p }}</label>
+    {% endfor %}
+    <div class="lbl">Galite parašyti daugiau (nebūtina)</div>
+    <textarea name="note" placeholder="Pvz.: neveikia virdulys"></textarea>
+    <label class="photo">📷 Pridėti nuotrauką <input type="file" name="photo" accept="image/*" multiple
+      onchange="this.parentNode.firstChild.textContent='📷 Nuotrauka pridėta ✓ '"></label>
+    <button class="big">Siųsti Linui</button>
+  </form>
+</main>
+{% endblock %}

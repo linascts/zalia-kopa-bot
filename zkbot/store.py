@@ -30,6 +30,46 @@ CREATE TABLE IF NOT EXISTS cards (
     reservation_id TEXT NOT NULL,
     PRIMARY KEY (chat_id, message_id)
 );
+CREATE TABLE IF NOT EXISTS cleaners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    pin_hash TEXT NOT NULL UNIQUE,
+    region TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    last_seen TEXT
+);
+CREATE TABLE IF NOT EXISTS properties (
+    listing_id TEXT PRIMARY KEY,
+    cleaner_id INTEGER,
+    access_info TEXT
+);
+CREATE TABLE IF NOT EXISTS push_subs (
+    endpoint TEXT PRIMARY KEY,
+    cleaner_id INTEGER,          -- NULL = admin
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_ok TEXT,
+    last_error TEXT
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    cleaner_id INTEGER,          -- NULL = admin
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS checks (
+    reservation_id TEXT NOT NULL,
+    item INTEGER NOT NULL,
+    PRIMARY KEY (reservation_id, item)
+);
+CREATE TABLE IF NOT EXISTS photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reservation_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'job',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS log (
     at TEXT NOT NULL,
     reservation_id TEXT,
@@ -37,6 +77,14 @@ CREATE TABLE IF NOT EXISTS log (
     event TEXT NOT NULL
 );
 """
+
+def _dt(v: str | None) -> datetime | None:
+    return datetime.fromisoformat(v) if v else None
+
+
+def _iso(v: datetime | None) -> str | None:
+    return v.isoformat() if v else None
+
 
 STATUSES = ("naujas", "priimta", "vyksta", "baigta", "problema", "atsaukta")
 
@@ -54,6 +102,12 @@ class Job:
     priority: str
     status: str = "naujas"
     note: str | None = None
+    cleaner_id: int | None = None
+    acked_at: datetime | None = None
+    notify_count: int = 0
+    last_notified_at: datetime | None = None
+    admin_alerted: bool = False
+    change_kind: str = "naujas"  # what the next notification says: naujas | pakeistas
 
     @classmethod
     def from_turnover(cls, t: Turnover) -> "Job":
@@ -66,12 +120,24 @@ class Job:
 
 
 class Store:
-    def __init__(self, path: Path | str) -> None:
+    def __init__(self, path: Path | str, *, check_same_thread: bool = True) -> None:
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(path))
+        self.db = sqlite3.connect(str(path), timeout=10, check_same_thread=check_same_thread)
+        self.db.execute("PRAGMA journal_mode=WAL")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}
+        for name, decl in [("cleaner_id", "INTEGER"), ("acked_at", "TEXT"),
+                           ("notify_count", "INTEGER NOT NULL DEFAULT 0"),
+                           ("last_notified_at", "TEXT"), ("admin_alerted", "INTEGER NOT NULL DEFAULT 0"),
+                           ("change_kind", "TEXT NOT NULL DEFAULT 'naujas'")]:
+            if name not in cols:
+                self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
+        self.db.commit()
 
     def _now(self) -> str:
         return datetime.now().isoformat(timespec="seconds")
@@ -82,6 +148,8 @@ class Store:
             r["reservation_id"], r["listing_id"], r["listing_name"], r["city"],
             datetime.fromisoformat(r["window_start"]), datetime.fromisoformat(r["window_end"]),
             r["next_reservation_id"], r["next_guests"], r["priority"], r["status"], r["note"],
+            r["cleaner_id"], _dt(r["acked_at"]), r["notify_count"] or 0, _dt(r["last_notified_at"]),
+            bool(r["admin_alerted"]), r["change_kind"] or "naujas",
         )
 
     def get(self, reservation_id: str) -> Job | None:
@@ -101,17 +169,22 @@ class Store:
     def upsert(self, job: Job) -> None:
         self.db.execute(
             """INSERT INTO jobs (reservation_id, listing_id, listing_name, city, window_start, window_end,
-                   next_reservation_id, next_guests, priority, status, note, updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                   next_reservation_id, next_guests, priority, status, note, updated_at,
+                   cleaner_id, acked_at, notify_count, last_notified_at, admin_alerted, change_kind)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(reservation_id) DO UPDATE SET
                    listing_id=excluded.listing_id, listing_name=excluded.listing_name, city=excluded.city,
                    window_start=excluded.window_start, window_end=excluded.window_end,
                    next_reservation_id=excluded.next_reservation_id, next_guests=excluded.next_guests,
                    priority=excluded.priority, status=excluded.status, note=excluded.note,
-                   updated_at=excluded.updated_at""",
+                   updated_at=excluded.updated_at, cleaner_id=excluded.cleaner_id,
+                   acked_at=excluded.acked_at, notify_count=excluded.notify_count,
+                   last_notified_at=excluded.last_notified_at, admin_alerted=excluded.admin_alerted,
+                   change_kind=excluded.change_kind""",
             (job.reservation_id, job.listing_id, job.listing_name, job.city, job.window_start.isoformat(),
              job.window_end.isoformat(), job.next_reservation_id, job.next_guests, job.priority,
-             job.status, job.note, self._now()),
+             job.status, job.note, self._now(), job.cleaner_id, _iso(job.acked_at), job.notify_count,
+             _iso(job.last_notified_at), int(job.admin_alerted), job.change_kind),
         )
         self.db.commit()
 
@@ -139,3 +212,149 @@ class Store:
     def cards_for(self, reservation_id: str) -> list[tuple[int, int]]:
         rows = self.db.execute("SELECT chat_id, message_id FROM cards WHERE reservation_id=?", (reservation_id,))
         return [(r[0], r[1]) for r in rows]
+
+    # ---- cleaners ------------------------------------------------------------
+    def add_cleaner(self, name: str, pin_hash: str, region: str = "") -> int:
+        cur = self.db.execute("INSERT INTO cleaners (name, pin_hash, region) VALUES (?,?,?)",
+                              (name, pin_hash, region))
+        self.db.commit()
+        return cur.lastrowid
+
+    def update_cleaner(self, cid: int, **fields) -> None:
+        allowed = {"name", "pin_hash", "region", "active"}
+        sets = {k: v for k, v in fields.items() if k in allowed}
+        if not sets:
+            return
+        self.db.execute(f"UPDATE cleaners SET {', '.join(f'{k}=?' for k in sets)} WHERE id=?",
+                        (*sets.values(), cid))
+        self.db.commit()
+
+    def cleaners(self, include_inactive: bool = False) -> list[sqlite3.Row]:
+        q = "SELECT * FROM cleaners" + ("" if include_inactive else " WHERE active=1") + " ORDER BY name"
+        return list(self.db.execute(q))
+
+    def cleaner(self, cid: int) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM cleaners WHERE id=?", (cid,)).fetchone()
+
+    def touch_cleaner(self, cid: int) -> None:
+        self.db.execute("UPDATE cleaners SET last_seen=? WHERE id=?", (self._now(), cid))
+        self.db.commit()
+
+    # ---- properties ------------------------------------------------------------
+    def property_cleaner(self, listing_id: str) -> int | None:
+        r = self.db.execute("SELECT cleaner_id FROM properties WHERE listing_id=?", (listing_id,)).fetchone()
+        return r[0] if r else None
+
+    def set_property(self, listing_id: str, cleaner_id: int | None = None, access_info: str | None = None) -> None:
+        self.db.execute("INSERT OR IGNORE INTO properties (listing_id) VALUES (?)", (listing_id,))
+        self.db.execute("UPDATE properties SET cleaner_id=?, access_info=? WHERE listing_id=?",
+                        (cleaner_id, access_info, listing_id))
+        self.db.commit()
+
+    def property(self, listing_id: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM properties WHERE listing_id=?", (listing_id,)).fetchone()
+
+    def known_listings(self) -> list[sqlite3.Row]:
+        """Every property seen in a job, with its settings."""
+        return list(self.db.execute(
+            """SELECT j.listing_id, MAX(j.listing_name) AS listing_name, MAX(j.city) AS city,
+                      p.cleaner_id, p.access_info
+               FROM jobs j LEFT JOIN properties p ON p.listing_id = j.listing_id
+               GROUP BY j.listing_id ORDER BY city, listing_name"""))
+
+    # ---- jobs per cleaner -----------------------------------------------------------
+    def jobs_for_cleaner(self, cid: int, start: datetime, end: datetime) -> list[Job]:
+        rows = self.db.execute(
+            """SELECT * FROM jobs WHERE cleaner_id=? AND window_start >= ? AND window_start < ?
+               AND status != 'atsaukta' ORDER BY window_start, listing_name""",
+            (cid, start.isoformat(), end.isoformat()))
+        return [self._row_to_job(r) for r in rows]
+
+    def unacked_jobs(self) -> list[Job]:
+        rows = self.db.execute(
+            """SELECT * FROM jobs WHERE cleaner_id IS NOT NULL AND acked_at IS NULL
+               AND status NOT IN ('atsaukta', 'baigta')""")
+        return [self._row_to_job(r) for r in rows]
+
+    # ---- checklist & photos -----------------------------------------------------------
+    def checks(self, rid: str) -> set[int]:
+        return {r[0] for r in self.db.execute("SELECT item FROM checks WHERE reservation_id=?", (rid,))}
+
+    def set_check(self, rid: str, item: int, on: bool) -> None:
+        if on:
+            self.db.execute("INSERT OR IGNORE INTO checks VALUES (?,?)", (rid, item))
+        else:
+            self.db.execute("DELETE FROM checks WHERE reservation_id=? AND item=?", (rid, item))
+        self.db.commit()
+
+    def add_photo(self, rid: str, filename: str, kind: str = "job") -> None:
+        self.db.execute("INSERT INTO photos (reservation_id, filename, kind, created_at) VALUES (?,?,?,?)",
+                        (rid, filename, kind, self._now()))
+        self.db.commit()
+
+    def photos(self, rid: str) -> list[sqlite3.Row]:
+        return list(self.db.execute("SELECT * FROM photos WHERE reservation_id=? ORDER BY id", (rid,)))
+
+    # ---- push subscriptions --------------------------------------------------------------
+    def save_sub(self, endpoint: str, p256dh: str, auth: str, cleaner_id: int | None) -> None:
+        self.db.execute(
+            """INSERT INTO push_subs (endpoint, cleaner_id, p256dh, auth, created_at) VALUES (?,?,?,?,?)
+               ON CONFLICT(endpoint) DO UPDATE SET cleaner_id=excluded.cleaner_id,
+               p256dh=excluded.p256dh, auth=excluded.auth, last_error=NULL""",
+            (endpoint, cleaner_id, p256dh, auth, self._now()))
+        self.db.commit()
+
+    def subs_for(self, cleaner_id: int | None) -> list[sqlite3.Row]:
+        if cleaner_id is None:
+            return list(self.db.execute("SELECT * FROM push_subs WHERE cleaner_id IS NULL"))
+        return list(self.db.execute("SELECT * FROM push_subs WHERE cleaner_id=?", (cleaner_id,)))
+
+    def mark_sub(self, endpoint: str, ok: bool, error: str | None = None) -> None:
+        if ok:
+            self.db.execute("UPDATE push_subs SET last_ok=?, last_error=NULL WHERE endpoint=?",
+                            (self._now(), endpoint))
+        else:
+            self.db.execute("UPDATE push_subs SET last_error=? WHERE endpoint=?", (error, endpoint))
+        self.db.commit()
+
+    def delete_sub(self, endpoint: str) -> None:
+        self.db.execute("DELETE FROM push_subs WHERE endpoint=?", (endpoint,))
+        self.db.commit()
+
+    # ---- sessions -------------------------------------------------------------------------
+    def create_session(self, token: str, cleaner_id: int | None) -> None:
+        self.db.execute("INSERT INTO sessions VALUES (?,?,?)", (token, cleaner_id, self._now()))
+        self.db.commit()
+
+    def session(self, token: str) -> sqlite3.Row | None:
+        return self.db.execute("SELECT * FROM sessions WHERE token=?", (token,)).fetchone()
+
+    def delete_session(self, token: str) -> None:
+        self.db.execute("DELETE FROM sessions WHERE token=?", (token,))
+        self.db.commit()
+
+    def delete_sessions_for(self, cleaner_id: int) -> None:
+        self.db.execute("DELETE FROM sessions WHERE cleaner_id=?", (cleaner_id,))
+        self.db.commit()
+
+    # ---- meta ------------------------------------------------------------------------------
+    def meta(self, key: str) -> str | None:
+        r = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+        return r[0] if r else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        self.db.execute("INSERT OR REPLACE INTO meta VALUES (?,?)", (key, value))
+        self.db.commit()
+
+
+class LocalStore:
+    """One SQLite connection per thread, used like a Store (web server threads)."""
+
+    def __init__(self, path: Path | str) -> None:
+        import threading
+        self._path, self._local = path, threading.local()
+
+    def __getattr__(self, name):
+        if not hasattr(self._local, "s"):
+            self._local.s = Store(self._path)
+        return getattr(self._local.s, name)
