@@ -1,7 +1,8 @@
 {# Multi-property calendar. Needs: cols, rows, grouped (bool), today_index (int or none). #}
 <div class="cal-legend" aria-hidden="true">
-  <span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-booking"></i>Booking.com</span>
+  {% if show_channel %}<span><i class="ch-airbnb"></i>Airbnb</span><span><i class="ch-booking"></i>Booking.com</span>
   <span><i class="ch-direct"></i>Tiesioginė</span><span><i class="ch-other"></i>Kita</span>
+  {% else %}<span><i class="ch-plain"></i>svečiai gyvena</span>{% endif %}
   <span><b class="mk-sample">🧹</b>valymas</span>
 </div>
 <div class="cal" style="--n:{{ cols|length }}">
@@ -22,7 +23,7 @@
       <div class="cal-name" title="{{ r.name }}"><b>{{ r.name }}</b><small>{{ r.city }}</small></div>
       <div class="cal-track">
         {% if today_index is not none %}<div class="cal-today" style="left:calc(var(--w) * {{ today_index }})"></div>{% endif %}
-        {% for b in r.bars %}<a class="rbar ch-{{ b.stay.channel }}{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)" aria-label="{{ b.channel_label }}, {{ b.guests_long }}">{{ b.label }}</a>{% endfor %}
+        {% for b in r.bars %}<a class="rbar {% if show_channel %}ch-{{ b.stay.channel }}{% else %}ch-plain{% endif %}{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)" aria-label="{% if show_channel %}{{ b.channel_label }}, {% endif %}{{ b.guests_long }}">{{ b.label }}</a>{% endfor %}
         {% for m in r.markers %}{% if m.url %}<a class="mk st-{{ m.job.status }}{% if m.label == 'nepriskirta' %} free{% endif %}" href="{{ m.url }}"{% else %}<span class="mk st-{{ m.job.status }}"{% endif %} style="left:calc(var(--w) * {{ m.left }} - 14px)" aria-label="Valymas {{ m.job.window_start.strftime('%m-%d %H:%M') }}{% if m.label %}, {{ m.label }}{% endif %}">🧹{% if m.url %}</a>{% else %}</span>{% endif %}{% if m.label %}<span class="mk-who{% if m.label == 'nepriskirta' %} free{% endif %}" style="left:calc(var(--w) * {{ m.left }} + 16px)">{{ m.label }}</span>{% endif %}{% endfor %}
       </div>
     </div>
@@ -33,7 +34,7 @@
 {% for r in rows %}{% for b in r.bars %}
 <div class="sheet" id="r-{{ b.stay.id }}" role="dialog" aria-label="Rezervacija"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
-  <span class="sheet-ch ch-{{ b.stay.channel }}">{{ b.channel_label }}</span>
+  {% if show_channel %}<span class="sheet-ch ch-{{ b.stay.channel }}">{{ b.channel_label }}</span>{% endif %}
   <h3>{{ r.name }}</h3>
   <div class="srow"><span>Atvyksta</span><b>{{ b.check_in_text }}</b></div>
   <div class="srow"><span>Išvyksta</span><b>{{ b.check_out_text }}</b></div>

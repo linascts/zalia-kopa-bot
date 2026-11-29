@@ -196,8 +196,8 @@ def test_job_page_shows_departing_and_arriving_stays(env):
     page = c.get("/darbas/A").text
     assert "Išvyksta" in page and "Atvyksta" in page
     assert "3 suaugę" in page and "11-30 → 12-03" in page
-    assert "2 suaugę, 1 vaikas, 1 kūdikis" in page and "Booking.com" in page
-    assert "kūdikio lovytę" in page
+    assert "2 suaugę, 1 vaikas, 1 kūdikis" in page and "kūdikio lovytę" in page
+    assert "Booking.com" not in page and "Užsakė per" not in page  # channel is not cleaners' business
 
 
 def test_cleaner_calendar_shows_only_her_properties(env):
@@ -207,6 +207,7 @@ def test_cleaner_calendar_shows_only_her_properties(env):
     assert "Dovydaitis 94-1B" in page and "(Aiste)" not in page and "Kontininku" not in page
     assert 'id="r-B"' in page and "2+1 vaik.+1 kūd." in page
     assert 'href="/darbas/A"' in page  # 🧹 marker links to her job
+    assert "ch-plain" in page and "ch-booking" not in page and "Booking.com" not in page
     assert c.get("/kalendorius?nuo=2026-12-08").status_code == 200
 
 
@@ -219,8 +220,9 @@ def test_admin_calendar_shows_all_grouped_and_filters_by_region(env):
     assert 'href="/admin/darbas/A"' in page
     only = c.get("/admin/kalendorius?regionas=Pajūris").text
     assert "Kontininku 5A Vila" in only and "Dovydaitis 94-1B" not in only
+    assert "ch-booking" in page  # the admin still sees channels
     job = c.get("/admin/darbas/A").text
-    assert "2 suaugę, 1 vaikas, 1 kūdikis" in job
+    assert "2 suaugę, 1 vaikas, 1 kūdikis" in job and "Booking.com" in job
 
 
 def test_no_guest_names_or_contacts_reach_the_pages(env):

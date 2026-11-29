@@ -22,7 +22,7 @@
 .rbar.cl{border-top-left-radius:0;border-bottom-left-radius:0}.rbar.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .rbar:focus-visible{outline:3px solid var(--orange);outline-offset:1px}
 .ch-airbnb{background:#d9474d}.ch-booking{background:#1f4f9c}.ch-vrbo{background:#4a5fb8}.ch-expedia{background:#b98b0f}
-.ch-direct{background:#2f7a4c}.ch-other{background:#6b7a70}
+.ch-direct{background:#2f7a4c}.ch-plain{background:var(--green2)}.ch-other{background:#6b7a70}
 .mk{position:absolute;top:38px;width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:12px;border-radius:99px;background:var(--paper);border:2px solid var(--orange);text-decoration:none;z-index:2}
 .mk.st-baigta{border-color:var(--green2);background:#e3f1e6}.mk.st-problema{border-color:var(--red);background:#fbebe9}
 .mk.st-vyksta,.mk.st-priimta{border-color:#d9a21a}

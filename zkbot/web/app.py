@@ -572,7 +572,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if regionas:
             ids = {l["listing_id"] for l in S.listings() if region_of(l["city"]) == regionas}
         cols, rows, ti = calendar_view(start, ids, lambda j: f"/admin/darbas/{j.reservation_id}")
-        return render("admin_calendar.html", page="calendar", cols=cols, rows=rows, today_index=ti, grouped=True,
+        return render("admin_calendar.html", page="calendar", show_channel=True, cols=cols, rows=rows, today_index=ti, grouped=True,
                       start=start, today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7),
                       regions=regions, region=regionas)
 
@@ -583,7 +583,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not job:
             raise HTTPException(404)
         log = list(S.db.execute("SELECT * FROM log WHERE reservation_id=? ORDER BY at DESC", (rid,)))
-        return render("admin_job.html", job=job, checks=S.checks(rid), photos=S.photos(rid), log=log,
+        return render("admin_job.html", job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
                       cleaners={c["id"]: c for c in S.cleaners(include_inactive=True, include_deleted=True)},
                       active_cleaners=S.cleaners())

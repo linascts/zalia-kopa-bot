@@ -18,7 +18,7 @@
   {% if in_stay %}
   <div class="row"><span>Svečiai</span><b class="big-guests">{{ guests_text(in_stay.adults, in_stay.children, in_stay.infants, in_stay.pets) }}</b></div>
   <div class="row"><span>Gyvens</span><b>{{ nights_text(in_stay.nights) }}, iki {{ in_stay.check_out.strftime("%m-%d") }}</b></div>
-  <div class="row"><span>Užsakė per</span><b>{{ CHANNELS.get(in_stay.channel, "Kita") }}</b></div>
+  {% if show_channel %}<div class="row"><span>Užsakė per</span><b>{{ CHANNELS.get(in_stay.channel, "Kita") }}</b></div>{% endif %}
   {% if in_stay.infants %}<div class="row tip"><span>👶</span><b>Paruoškite kūdikio lovytę</b></div>{% endif %}
   {% if in_stay.pets %}<div class="row tip"><span>🐾</span><b>Atvyksta su gyvūnu</b></div>{% endif %}
   {% elif job.next_guests %}
