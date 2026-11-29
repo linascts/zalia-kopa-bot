@@ -51,13 +51,15 @@ class Bar:
     check_in_text: str
     check_out_text: str
     job_url: str | None
+    job_label: str = "🧹 Valymas po išvykimo"
 
 
 @dataclass
 class Marker:
     job: Job
     left: float
-    url: str
+    url: str | None
+    label: str = ""  # who cleans it (shown on other people's properties)
 
 
 def short_name(name: str) -> str:
@@ -72,6 +74,7 @@ class Row:
     name: str
     city: str
     region: str
+    mine: bool = True
     bars: list[Bar] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)
 
@@ -88,8 +91,13 @@ class Col:
 
 def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start: date, *,
           today: date, region_of: Callable[[str], str], job_url: Callable[[Job], str | None],
-          days: int = DAYS) -> tuple[list[Col], list[Row]]:
-    """`listings` rows need listing_id, listing_name, city. Jobs give the 🧹 markers."""
+          days: int = DAYS, mine_ids: set[str] | None = None,
+          marker_label: Callable[[Job], str] | None = None) -> tuple[list[Col], list[Row]]:
+    """`listings` rows need listing_id, listing_name, city. Jobs give the 🧹 markers.
+
+    With `mine_ids`, rows for those listings come first (mine=True) and every other
+    row is marked mine=False, so the page can show them as a quieter second section.
+    """
     cols = [Col(d, WD_SHORT[d.weekday()], d.day,
                 MONTHS_SHORT[d.month - 1] if (i == 0 or d.day == 1) else "",
                 d == today, d.weekday() >= 5)
@@ -100,7 +108,8 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
     for l, short in zip(listings, shorts):
         # Drop the owner tag only where the short name still tells the properties apart.
         name = short if shorts.count(short) == 1 else " ".join((l["listing_name"] or "").split())
-        rows[l["listing_id"]] = Row(l["listing_id"], name, l["city"] or "", region_of(l["city"] or ""))
+        rows[l["listing_id"]] = Row(l["listing_id"], name, l["city"] or "", region_of(l["city"] or ""),
+                                    mine_ids is None or l["listing_id"] in mine_ids)
 
     jobs_by_res = {}
     for j in jobs:
@@ -109,8 +118,9 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
         x = (j.window_start.date() - start).days + 0.5
         if row and 0 <= x <= days and j.status != "atsaukta":
             url = job_url(j)
-            if url:
-                row.markers.append(Marker(j, x, url))
+            label = marker_label(j) if (marker_label and not row.mine) else ""
+            if url or label:
+                row.markers.append(Marker(j, x, url, label))
 
     for st in stays:
         row = rows.get(st.listing_id)
@@ -129,6 +139,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             guests_text(st.adults, st.children, st.infants, st.pets),
             nights_text(st.nights), when_text(st.check_in), when_text(st.check_out),
             job_url(job) if job and job.status != "atsaukta" else None,
+            "🧹 Valymas po išvykimo" if row.mine else "🧹 Valymas po išvykimo · perimti",
         ))
-    ordered = sorted(rows.values(), key=lambda r: (r.region, r.city, r.name))
+    ordered = sorted(rows.values(), key=lambda r: (not r.mine, r.region, r.city, r.name))
     return cols, ordered

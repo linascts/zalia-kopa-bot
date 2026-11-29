@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Perimti valymą{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/{% if job %}?d={{ job.window_start.date().isoformat() }}{% endif %}">← Atgal</a>
+  <div class="hi">Perimti valymą?</div>
+</div>
+<main>
+  {% if job %}
+  <div class="card take-card">
+    <div class="name">{{ job.listing_name }}</div>
+    <div class="addr">{{ job.city }}</div>
+    <div class="time" style="margin-top:12px">{{ lt_date(job.window_start.date()) }}</div>
+    <div class="time">{{ job.window_start.strftime("%H:%M") }}{% if job.next_reservation_id and job.window_end.date() == job.window_start.date() %} <small>iki {{ job.window_end.strftime("%H:%M") }}</small>{% endif %}</div>
+    <div class="row" style="margin-top:14px"><span>Dabar valo</span><b>{{ who or "niekas" }}</b></div>
+    {% if in_stay %}<div class="row"><span>Atvyksta</span><b>{{ guests_text(in_stay.adults, in_stay.children, in_stay.infants, in_stay.pets) }}</b></div>{% endif %}
+  </div>
+  {% endif %}
+  {% if problem %}
+    <div class="err" role="alert">{{ problem }}</div>
+    <a class="big light" href="/">Grįžti</a>
+  {% else %}
+    <form method="post"><input type="hidden" name="confirm" value="taip">
+      <button class="big">✓ Taip, perimu</button></form>
+    <a class="big light" href="/?d={{ job.window_start.date().isoformat() }}">Atšaukti</a>
+    <p class="hint">{% if who %}{{ who }} gaus pranešimą, kad valymą perėmėte.{% else %}Šis valymas dar niekam nepriskirtas.{% endif %} Durų kodą pamatysite perėmę.</p>
+  {% endif %}
+</main>
+{% endblock %}

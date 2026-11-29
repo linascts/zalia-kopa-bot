@@ -43,3 +43,10 @@
 .srow{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
 .srow:last-of-type{border-bottom:0}.srow span{color:var(--soft)}.srow b{text-align:right}
 .sbtn{display:flex;align-items:center;justify-content:center;min-height:62px;border-radius:16px;background:var(--green);color:#fff;font-weight:700;font-size:20px;text-decoration:none;margin-top:16px}
+/* Other people's properties: a quieter second section */
+.cal-group.quiet span{color:var(--soft);font-weight:700}
+.cal-row.other .cal-name b{color:var(--soft)}
+.cal-row.other .rbar{opacity:.55}
+.mk-who{position:absolute;top:40px;font-size:10px;line-height:16px;color:var(--soft);white-space:nowrap;max-width:calc(var(--w) * 1.2);overflow:hidden;text-overflow:ellipsis;z-index:2;pointer-events:none}
+.mk-who.free{color:var(--orange);font-weight:700}
+.mk.free{border-style:dashed;background:transparent}

@@ -205,3 +205,99 @@ def test_delete_needs_confirmation_then_unassigns_and_keeps_history(env):
     assert TestClient(c.app).post("/prisijungti", data={"pin": "4821"}, follow_redirects=False).headers["location"] == "/"
     # admin board still names her on past work
     assert c.get("/admin?diena=2026-12-03").status_code == 200
+
+
+# ---- take over ("Perimu") ------------------------------------------------------------------
+
+def test_take_over_flow_moves_access_and_notifies(env):
+    c, store, _, ids = env
+    rasa_phone = TestClient(c.app)
+    as_cleaner(rasa_phone, "5930")
+    assert rasa_phone.get("/darbas/R1").status_code == 200
+
+    as_cleaner(c, "4821")  # Asta, same region (Pajūris)
+    team = c.get("/?d=2026-12-03").text
+    assert 'href="/perimti/R1"' in team and "Perimu" in team
+    page = c.get("/perimti/R1").text
+    assert "Perimti valymą?" in page and "Kontininku 5A Vila" in page and "Rasa" in page
+    assert "2222" not in page  # no access code before taking it
+    assert c.get("/darbas/R1").status_code == 404
+
+    c.post("/perimti/R1", data={})  # no confirmation -> nothing changes
+    assert store.get("R1").cleaner_id == ids["rasa"]
+
+    store.set_status("R1", "priimta", ids["rasa"])
+    r = c.post("/perimti/R1", data={"confirm": "taip"}, follow_redirects=False)
+    assert r.headers["location"] == "/darbas/R1?perimta=1"
+    j = store.get("R1")
+    assert j.cleaner_id == ids["asta"] and j.acked_at is not None and j.status == "priimta"  # progress kept
+    job_page = c.get(r.headers["location"]).text
+    assert "Valymas perimtas" in job_page and "Kodas 2222#" in job_page
+    assert rasa_phone.get("/darbas/R1").status_code == 404  # previous cleaner lost access
+
+    msgs = [(m["cleaner_id"], m["title"], m["body"]) for m in store.pending()]
+    assert (ids["rasa"], "Valymą perėmė kolegė", "Asta perėmė jūsų valymą: Kontininku 5A Vila, 12-03 11:00.") in msgs
+    assert any(cid is None and "Asta perėmė" in body and "buvo: Rasa" in body for cid, _, body in msgs)
+    log = [r["event"] for r in store.db.execute("SELECT event FROM log WHERE reservation_id='R1'")]
+    assert "perėmė Asta (buvo: Rasa)" in log
+
+
+def test_unassigned_job_in_region_can_be_taken(env):
+    c, store, _, ids = env
+    j = store.get("R1")
+    j.cleaner_id = None
+    store.upsert(j)
+    as_cleaner(c, "4821")
+    assert "niekas" in c.get("/perimti/R1").text
+    c.post("/perimti/R1", data={"confirm": "taip"})
+    assert store.get("R1").cleaner_id == ids["asta"]
+    assert all(m["cleaner_id"] is None for m in store.pending())  # only the admin is told
+
+
+def test_take_over_refused_for_other_region_done_cancelled_and_past(env):
+    c, store, _, ids = env
+    as_cleaner(c, "4821")
+    # Vilnius job: not even the summary
+    assert c.get("/perimti/V1").status_code == 404
+    c.post("/perimti/V1", data={"confirm": "taip"})
+    assert store.get("V1").cleaner_id == ids["jurga"]
+
+    store.set_status("R1", "baigta", ids["rasa"])
+    assert "jau baigtas" in c.get("/perimti/R1").text
+    c.post("/perimti/R1", data={"confirm": "taip"})
+    assert store.get("R1").cleaner_id == ids["rasa"]
+
+    store.set_status("R1", "atsaukta")
+    c.post("/perimti/R1", data={"confirm": "taip"})
+    assert store.get("R1").cleaner_id == ids["rasa"]
+
+    j = store.get("R1")
+    j.status, j.window_start = "naujas", D0 - timedelta(days=1, hours=-11)
+    store.upsert(j)
+    assert "jau praėjo" in c.get("/perimti/R1").text
+
+
+def test_inactive_or_deleted_cleaner_cannot_take(env):
+    c, store, ctx, ids = env
+    as_cleaner(c, "4821")
+    store.update_cleaner(ids["asta"], active=0)
+    assert c.post("/perimti/R1", data={"confirm": "taip"}, follow_redirects=False).headers["location"] == "/prisijungti"
+    assert store.get("R1").cleaner_id == ids["rasa"]
+
+
+def test_own_job_link_goes_to_job_page(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    assert c.get("/perimti/A1", follow_redirects=False).headers["location"] == "/darbas/A1"
+
+
+def test_calendar_shows_other_region_properties_separately(env):
+    c, *_ = env
+    as_cleaner(c, "4821")
+    page = c.get("/kalendorius").text
+    mine_at, other_at = page.index("Mano objektai"), page.index("Kiti objektai")
+    assert mine_at < page.index("Genio 9E-2") < other_at < page.index("Kontininku 5A Vila")
+    assert "Krokuvos 60" not in page  # Vilnius: not her region
+    assert 'href="/perimti/R1"' in page and ">Rasa</span>" in page
+    assert 'href="/darbas/A1"' in page
+    assert "2222" not in page and "1111" not in page

@@ -271,32 +271,93 @@ def create_app(ctx: Ctx) -> FastAPI:
                         "same_day": bool(nxt_stay and nxt_stay.check_in.date() == day)})
         return sorted(out, key=lambda p: (p["stay"].check_out, p["stay"].listing_name))
 
-    def team_cleanings(c, day: date, mine: list[Job]) -> list[tuple[str, list[tuple[Job, str]]]]:
-        """Other cleanings that day in her region(s), for a low-key team overview."""
+    def cleaner_regions(c) -> set[str]:
+        """Her region(s): her own setting plus the regions of the properties assigned to her."""
         regions = {c["region"]} if c["region"] else set()
-        regions |= {region_of(j.city) for j in mine}
         cities = {r["city"] for r in S.db.execute(
             "SELECT l.city FROM properties p JOIN listings l ON l.listing_id=p.listing_id WHERE p.cleaner_id=?",
             (c["id"],))}
-        regions |= {region_of(x) for x in cities if x}
+        return regions | {region_of(x) for x in cities if x}
+
+    def cleaner_names() -> dict[int, str]:
+        return {x["id"]: x["name"] for x in S.cleaners(include_inactive=True, include_deleted=True)}
+
+    def take_problem(c, job: Job | None) -> str | None:
+        """Why she can't take this cleaning over, or None if she can. Checked on the server."""
+        if not job:
+            return "Valymas nerastas."
+        if job.cleaner_id == c["id"]:
+            return "Šis valymas jau jūsų."
+        if job.status in ("baigta", "atsaukta"):
+            return "Šis valymas jau baigtas arba atšauktas."
+        if job.window_start.date() < ctx.now().date():
+            return "Šis valymas jau praėjo."
+        if region_of(job.city) not in cleaner_regions(c):
+            return "Galite perimti tik savo regiono valymus."
+        return None
+
+    def team_cleanings(c, day: date, mine: list[Job]) -> list[tuple[str, list[tuple[Job, str, bool]]]]:
+        """Other cleanings that day in her region(s), for a low-key team overview."""
+        regions = cleaner_regions(c) | {region_of(j.city) for j in mine}
         if not regions:
             return []
-        names = {x["id"]: x["name"] for x in S.cleaners(include_inactive=True, include_deleted=True)}
-        groups: dict[str, list[tuple[Job, str]]] = {}
+        names = cleaner_names()
+        groups: dict[str, list[tuple[Job, str, bool]]] = {}
         for j in S.jobs_between(*day_bounds(day)):
             reg = region_of(j.city)
             if j.cleaner_id != c["id"] and reg in regions:
-                groups.setdefault(reg, []).append((j, names.get(j.cleaner_id, "nepriskirta")))
+                groups.setdefault(reg, []).append(
+                    (j, names.get(j.cleaner_id, "nepriskirta"), take_problem(c, j) is None))
         return sorted(groups.items())
 
-    def calendar_view(start: date, listing_ids: set[str] | None, job_url) -> tuple:
+    @app.get("/perimti/{rid}")
+    def take_page(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        job = S.get(rid)
+        if job and job.cleaner_id == c["id"]:
+            return RedirectResponse(f"/darbas/{rid}", status_code=303)
+        problem = take_problem(c, job)
+        if job and problem and region_of(job.city) not in cleaner_regions(c):
+            raise HTTPException(404)  # other regions: don't even show the summary
+        return render("take.html", c=c, job=job, problem=problem, today=ctx.now().date(),
+                      who=cleaner_names().get(job.cleaner_id) if job and job.cleaner_id else None,
+                      in_stay=S.get_stay(job.next_reservation_id) if job else None)
+
+    @app.post("/perimti/{rid}")
+    def take(request: Request, rid: str, confirm: str = Form("")):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        job = S.get(rid)
+        problem = take_problem(c, job)
+        if problem or confirm != "taip":
+            return RedirectResponse(f"/perimti/{rid}", status_code=303)
+        prev = job.cleaner_id
+        prev_name = cleaner_names().get(prev, "niekas") if prev else "niekas"
+        job.cleaner_id = c["id"]
+        job.acked_at = ctx.now()  # she chose it, so she has seen it
+        job.notify_count, job.last_notified_at, job.admin_alerted = 0, None, False
+        S.upsert(job)  # status, checklist and notes are kept
+        S.log(rid, c["id"], f"perėmė {c['name']} (buvo: {prev_name})")
+        when_ = f"{job.window_start:%m-%d %H:%M}"
+        name = " ".join(job.listing_name.split())
+        if prev:
+            S.queue(prev, "Valymą perėmė kolegė", f"{c['name']} perėmė jūsų valymą: {name}, {when_}.",
+                    f"/?d={job.window_start.date().isoformat()}")
+        S.queue(None, "Valymas perimtas", f"{c['name']} perėmė: {name}, {when_} (buvo: {prev_name}).",
+                f"/admin/darbas/{rid}")
+        return RedirectResponse(f"/darbas/{rid}?perimta=1", status_code=303)
+
+    def calendar_view(start: date, listing_ids: set[str] | None, job_url, **kw) -> tuple:
         today = ctx.now().date()
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
         hi = lo + timedelta(days=cal.DAYS)
         listings = [l for l in S.listings() if listing_ids is None or l["listing_id"] in listing_ids]
         stays = S.stays_overlapping(lo, hi, listing_ids=listing_ids)
         jobs = S.jobs_between(lo, hi)
-        cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url)
+        cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url, **kw)
         ti = (today - start).days
         return cols, rows, (ti if 0 <= ti < cal.DAYS else None)
 
@@ -310,13 +371,23 @@ def create_app(ctx: Ctx) -> FastAPI:
         start_dt, _ = day_bounds(today)
         mine = S.listing_ids_for_cleaner(c["id"]) | {
             j.listing_id for j in S.jobs_for_cleaner(c["id"], start_dt, start_dt + timedelta(days=60))}
-        cols, rows, ti = calendar_view(
-            start, mine, lambda j: f"/darbas/{j.reservation_id}" if j.cleaner_id == c["id"] else None)
+        regions = cleaner_regions(c)
+        others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
+        names = cleaner_names()
+
+        def job_url(j: Job) -> str | None:
+            if j.cleaner_id == c["id"]:
+                return f"/darbas/{j.reservation_id}"
+            return f"/perimti/{j.reservation_id}" if region_of(j.city) in regions else None
+
+        cols, rows, ti = calendar_view(start, mine | others, job_url, mine_ids=mine,
+                                       marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta"))
         return render("calendar.html", c=c, cols=cols, rows=rows, today_index=ti, grouped=False, start=start,
-                      today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7), tab="kalendorius")
+                      today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7), tab="kalendorius",
+                      other_regions=", ".join(sorted(regions)))
 
     @app.get("/darbas/{rid}")
-    def job_page(request: Request, rid: str):
+    def job_page(request: Request, rid: str, perimta: int = 0):
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
@@ -327,6 +398,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
         return render("job.html", c=c, job=job, checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
+                      taken=bool(perimta),
                       access=prop["access_info"] if prop else None,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id))
 

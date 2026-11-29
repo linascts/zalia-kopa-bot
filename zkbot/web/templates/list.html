@@ -62,7 +62,8 @@
     <summary>Kiti komandos valymai {% for reg, items in team %}{{ reg }}{% if not loop.last %}, {% endif %}{% endfor %} šią dieną ({{ team|sum(attribute=1, start=[])|length }})</summary>
     {% for reg, items in team %}
       {% if team|length > 1 %}<div class="team-reg">{{ reg }}</div>{% endif %}
-      <ul>{% for j, who in items %}<li><span class="t">{{ j.window_start.strftime("%H:%M") }}</span> {{ j.listing_name }} · <b>{{ who }}</b> · {{ {'naujas':'laukia','priimta':'priimta','vyksta':'valoma','baigta':'baigta ✓','problema':'problema','atsaukta':'atšaukta'}[j.status] }}</li>{% endfor %}</ul>
+      <ul>{% for j, who, can in items %}<li><span class="t">{{ j.window_start.strftime("%H:%M") }}</span> {{ j.listing_name }} · <b>{{ who }}</b> · {{ {'naujas':'laukia','priimta':'priimta','vyksta':'valoma','baigta':'baigta ✓','problema':'problema','atsaukta':'atšaukta'}[j.status] }}
+        {% if can %}<a class="take" href="/perimti/{{ j.reservation_id }}">Perimu</a>{% endif %}</li>{% endfor %}</ul>
     {% endfor %}
   </details>
   {% endif %}
