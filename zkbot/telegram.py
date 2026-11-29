@@ -30,6 +30,13 @@ class Telegram:
         return self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
                          reply_markup=markup, disable_web_page_preview=True)
 
+    def send_menu(self, chat_id: int, text: str, keyboard: list[list[str]]) -> dict:
+        """Message with a persistent reply keyboard under the input field."""
+        markup = {"keyboard": [[{"text": b} for b in row] for row in keyboard],
+                  "resize_keyboard": True, "is_persistent": True}
+        return self.call("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
+                         reply_markup=markup, disable_web_page_preview=True)
+
     def edit(self, chat_id: int, message_id: int, text: str, buttons: list[list[dict]] | None = None) -> None:
         markup = {"inline_keyboard": buttons or []}
         self.call("editMessageText", chat_id=chat_id, message_id=message_id, text=text,

@@ -12,12 +12,18 @@ NOW = datetime(2026, 12, 1, 8, 0, tzinfo=TZ)
 
 class FakeTG:
     def __init__(self):
-        self.sent, self.edits, self.answers = [], [], []
+        self.sent, self.edits, self.answers, self.menus = [], [], [], []
         self._id = 0
 
     def send(self, chat_id, text, buttons=None):
         self._id += 1
         self.sent.append((chat_id, text, buttons))
+        return {"message_id": self._id}
+
+    def send_menu(self, chat_id, text, keyboard):
+        self._id += 1
+        self.sent.append((chat_id, text, None))
+        self.menus.append(keyboard)
         return {"message_id": self._id}
 
     def edit(self, chat_id, message_id, text, buttons=None):
@@ -73,9 +79,10 @@ def test_no_changes_means_no_messages():
 
 
 def test_buttons_walk_through_statuses_and_edit_card():
-    bot, tg, _ = make([t("A")])
-    bot.sync()
-    bot.handle_update(msg("/siandien"))
+    bot, tg, data = make([t("B", day=5)])
+    bot.sync()  # silent first import
+    data["t"] = [t("B", day=5), t("A")]
+    bot.sync()  # alert card for the new booking
     card = tg.sent[-1]
     assert "Laukia patvirtinimo" in card[1]
     assert [b["text"] for b in card[2][0]] == ["👍 Priimu", "⚠️ Problema"]
@@ -98,9 +105,10 @@ def test_stale_button_is_ignored():
 
 
 def test_problem_asks_for_note_and_saves_it():
-    bot, tg, _ = make([t("A")])
+    bot, tg, data = make([t("B", day=5)])
+    bot.sync()  # silent first import
+    data["t"] = [t("B", day=5), t("A")]
     bot.sync()
-    bot.handle_update(msg("/siandien"))
     bot.handle_update(press("problema|A"))
     assert "kas nutiko" in tg.sent[-1][1]
     bot.handle_update(msg("Svečiai dar neišvyko"))

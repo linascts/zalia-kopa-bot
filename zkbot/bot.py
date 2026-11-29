@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from typing import Callable, Iterable
 from zoneinfo import ZoneInfo
 
+from . import dashboard as dash
 from .format_lt import PRIORITY, WEEKDAYS
 from .store import Job, Store
 from .telegram import Telegram
@@ -44,11 +45,17 @@ NEXT_BUTTONS = {
 }
 
 COMMANDS = [
+    ("meniu", "Valymų pultas"),
     ("siandien", "Šiandienos valymai"),
     ("rytoj", "Rytojaus valymai"),
     ("savaite", "Valymai per 7 dienas"),
     ("sinchronizuoti", "Atnaujinti iš Guesty dabar"),
 ]
+
+
+# Persistent keyboard under the input field; each button sends its text.
+MENU = [["📋 Šiandien", "📅 Rytoj", "🗓 Savaitė"]]
+MENU_COMMANDS = {"📋 Šiandien": "/siandien", "📅 Rytoj": "/rytoj", "🗓 Savaitė": "/savaite"}
 
 
 # ---- text --------------------------------------------------------------
@@ -148,6 +155,7 @@ class Bot:
         self.horizon_days = horizon_days
         self.now = now
         self.awaiting_note: dict[int, str] = {}  # user_id -> reservation_id
+        self.last_sync: datetime | None = None
 
     # -- sending
     def _send_card(self, chat_id: int, job: Job, header: str | None = None) -> None:
@@ -172,6 +180,7 @@ class Bot:
         start = datetime.combine(today, datetime.min.time(), tzinfo=TZ)
         end = start + timedelta(days=self.horizon_days)
         result = sync_jobs(self.store, self.fetch_turnovers(today, last), start=start, end=end)
+        self.last_sync = self.now()
 
         if result.initial:
             self.broadcast(f"🤖 Įkelta valymų per {self.horizon_days} d.: {len(result.new)}. "
@@ -217,67 +226,107 @@ class Bot:
                 self.tg.send(chat_id, "Ačiū, užfiksuota.")
             return
 
+        text = MENU_COMMANDS.get(text, text)
         cmd = text.split()[0].split("@")[0].lower() if text else ""
         today = self.now().date()
         if cmd == "/start":
-            self.tg.send(chat_id, "Labas! Aš Žalia Kopa Bot. Pranešiu apie valymus.\n"
-                                  "/siandien, /rytoj, /savaite")
-        elif cmd == "/siandien":
-            self._list_day(chat_id, today, "Šiandien")
+            self.tg.send_menu(chat_id, "Labas! Aš Žalia Kopa Bot. Pranešiu apie valymus.\n"
+                                       "Apačioje rasite meniu, o žemiau – valymų pultą.", MENU)
+            self._send_dashboard(chat_id, today)
+        elif cmd in ("/siandien", "/meniu"):
+            self._send_dashboard(chat_id, today)
         elif cmd == "/rytoj":
-            self._list_day(chat_id, today + timedelta(days=1), "Rytoj")
+            self._send_dashboard(chat_id, today + timedelta(days=1))
         elif cmd == "/savaite":
-            self._list_week(chat_id, today)
+            text, buttons = self._week(today, "a")
+            self.tg.send(chat_id, text, buttons)
         elif cmd == "/sinchronizuoti":
             r = self.sync()
             self.tg.send(chat_id, f"Atnaujinta. Nauji: {len(r.new)}, pakeisti: {len(r.changed)}, "
                                   f"atšaukti: {len(r.cancelled)}.")
         else:
-            self.tg.send(chat_id, "Komandos: /siandien, /rytoj, /savaite")
+            self.tg.send_menu(chat_id, "Komandos: /meniu, /siandien, /rytoj, /savaite", MENU)
 
-    def _list_day(self, chat_id: int, day: date, title: str) -> None:
+    # -- dashboard
+    def _day_jobs(self, day: date) -> list[Job]:
         start = datetime.combine(day, datetime.min.time(), tzinfo=TZ)
-        jobs = self.store.jobs_between(start, start + timedelta(days=1))
-        self.tg.send(chat_id, f"<b>{title}, {day:%m-%d} ({WEEKDAYS[day.weekday()]})</b>: "
-                              f"{len(jobs) or 'valymų nėra'}" + (" valym." if jobs else ""))
-        for job in jobs:
-            self._send_card(chat_id, job)
+        return self.store.jobs_between(start, start + timedelta(days=1))
 
-    def _list_week(self, chat_id: int, today: date) -> None:
+    def _dashboard(self, day: date, region: str = "a", page: int = 0) -> tuple[str, list[list[dict]]]:
+        return dash.day_view(self._day_jobs(day), day, self.now().date(), region, page, self.last_sync)
+
+    def _week(self, today: date, region: str) -> tuple[str, list[list[dict]]]:
         start = datetime.combine(today, datetime.min.time(), tzinfo=TZ)
-        jobs = self.store.jobs_between(start, start + timedelta(days=7))
-        if not jobs:
-            self.tg.send(chat_id, "Per 7 dienas valymų nėra.")
-            return
-        lines, current = [], None
-        for j in jobs:
-            d = j.window_start.date()
-            if d != current:
-                lines.append(f"\n<b>{d:%m-%d}, {WEEKDAYS[d.weekday()]}</b>")
-                current = d
-            name = html.escape(" ".join(j.listing_name.split()))
-            lines.append(f"{PRIORITY.get(j.priority, '')} {name} {j.window_start:%H:%M} · {STATUS_LABEL[j.status]}")
-        self.tg.send(chat_id, "\n".join(lines).strip())
+        return dash.week_view(self.store.jobs_between(start, start + timedelta(days=7)), today, region)
+
+    def _send_dashboard(self, chat_id: int, day: date) -> None:
+        text, buttons = self._dashboard(day)
+        self.tg.send(chat_id, text, buttons)
+
+    def _job_view(self, job: Job, day: date, region: str) -> tuple[str, list[list[dict]]]:
+        return card_text(job), dash.job_buttons(job, NEXT_BUTTONS[job.status], BUTTON_TEXT, day, region)
+
+    def _on_dashboard(self, cq: dict, uid: int, parts: list[str]) -> None:
+        chat_id, mid = cq["message"]["chat"]["id"], cq["message"]["message_id"]
+        kind = parts[0]
+        if kind == "d":  # d|YYMMDD|R|P
+            day, region, page = dash.parse_ymd(parts[1]), parts[2], int(parts[3])
+            self.tg.edit(chat_id, mid, *self._dashboard(day, region, page))
+            self.tg.answer_callback(cq["id"])
+        elif kind == "w":  # w|R
+            self.tg.edit(chat_id, mid, *self._week(self.now().date(), parts[1]))
+            self.tg.answer_callback(cq["id"])
+        elif kind == "o":  # o|RID|YYMMDD|R
+            rid, day, region = parts[1], dash.parse_ymd(parts[2]), parts[3]
+            job = self.store.get(rid)
+            if not job:
+                self.tg.answer_callback(cq["id"], "Valymas nerastas")
+                self.tg.edit(chat_id, mid, *self._dashboard(day, region))
+                return
+            self.tg.edit(chat_id, mid, *self._job_view(job, day, region))
+            self.tg.answer_callback(cq["id"])
+        elif kind == "j":  # j|ACTION|RID|YYMMDD|R
+            action, rid, day, region = parts[1], parts[2], dash.parse_ymd(parts[3]), parts[4]
+            job = self._apply_action(cq, uid, action, rid)
+            if job:
+                self.tg.edit(chat_id, mid, *self._job_view(job, day, region))
+        else:
+            raise ValueError(kind)
 
     def _on_button(self, cq: dict) -> None:
         uid = cq.get("from", {}).get("id")
         if not self._allowed(uid):
             self.tg.answer_callback(cq["id"], "Neturite prieigos")
             return
+        data = cq.get("data", "")
+        parts = data.split("|")
+        if parts[0] in ("d", "w", "o", "j"):
+            try:
+                self._on_dashboard(cq, uid, parts)
+            except (ValueError, IndexError, KeyError):
+                self.tg.answer_callback(cq["id"], "Nežinomas veiksmas")
+            return
         try:
-            action, rid = cq.get("data", "").split("|", 1)
-            status = ACTIONS[action]
-        except (ValueError, KeyError):
+            action, rid = data.split("|", 1)
+        except ValueError:
             self.tg.answer_callback(cq["id"], "Nežinomas veiksmas")
             return
+        self._apply_action(cq, uid, action, rid)
+
+    def _apply_action(self, cq: dict, uid: int, action: str, rid: str) -> Job | None:
+        """Change a job's status from a button. Returns the job to redraw, or None."""
+        status = ACTIONS.get(action)
+        if not status:
+            self.tg.answer_callback(cq["id"], "Nežinomas veiksmas")
+            return None
         job = self.store.get(rid)
         if not job or job.status == "atsaukta":
             self.tg.answer_callback(cq["id"], "Šis valymas atšauktas")
-            return
+            return job
         if action not in NEXT_BUTTONS[job.status]:
             self.tg.answer_callback(cq["id"], "Jau atnaujinta")
             self._refresh_cards(job)
-            return
+            return job
         job = self.store.set_status(rid, status, uid)
         self._refresh_cards(job)
         if status == "problema":
@@ -286,6 +335,7 @@ class Bot:
             self.tg.send(cq["message"]["chat"]["id"], "Parašykite, kas nutiko (galima ir trumpai).")
         else:
             self.tg.answer_callback(cq["id"], STATUS_LABEL[status])
+        return job
 
     # -- main loop
     def run(self, sync_every_minutes: int = 15) -> None:
