@@ -7,7 +7,7 @@ primary_region = "arn"
 [build]
 
 [env]
-  PUBLIC_URL = "https://valymas.zaliakopa.lt"
+  PUBLIC_URL = "https://staff.zaliakopa.lt"
   VAPID_SUBJECT = "https://zaliakopa.lt"
 
 [mounts]

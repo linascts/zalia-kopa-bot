@@ -18,11 +18,11 @@ Use the cleaning app's own Guesty key (not the website's). Stop any copy running
 ## Domain
 
 ```bash
-fly certs add valymas.zaliakopa.lt
+fly certs add staff.zaliakopa.lt
 ```
 
-Then at the DNS provider (iv.lt) add a `CNAME` record: `valymas` → `zalia-kopa-valymai.fly.dev`.
-`fly certs show valymas.zaliakopa.lt` shows when the HTTPS certificate is ready.
+Then at the DNS provider (iv.lt) add a `CNAME` record: `staff` → `zalia-kopa-valymai.fly.dev`.
+`fly certs show staff.zaliakopa.lt` shows when the HTTPS certificate is ready.
 
 ## Every update
 
