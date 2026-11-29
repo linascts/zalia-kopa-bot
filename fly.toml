@@ -1,0 +1,34 @@
+# Fly.io: one always-on machine in Stockholm with a 1 GB volume for the
+# database, photos and keys. Secrets (GUESTY_*, ADMIN_PASSWORD) are set with
+# `fly secrets set`, never in this file.
+app = "zalia-kopa-valymai"
+primary_region = "arn"
+
+[build]
+
+[env]
+  PUBLIC_URL = "https://valymas.zaliakopa.lt"
+  VAPID_SUBJECT = "https://zaliakopa.lt"
+
+[mounts]
+  source = "zk_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # The scheduler (Guesty sync, reminders) must run all the time.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/manifest.webmanifest"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
