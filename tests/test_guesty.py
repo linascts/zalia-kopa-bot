@@ -127,3 +127,11 @@ def test_only_get_requests_hit_the_api(tmp_path):
     g.listings()
     g.reservations_between("checkIn", "2026-12-01", "2026-12-07")
     assert methods == {"GET"}
+
+
+def test_planned_times_are_kept():
+    from zkbot.guesty import normalise_v3
+
+    [r] = normalise_v3({"reservationId": "R", "status": "confirmed", "plannedArrival": "12:00",
+                        "stay": [{"listingId": "L1"}]})
+    assert r["plannedArrival"] == "12:00"

@@ -197,6 +197,9 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "checkOut": seg.get("checkOut") or r.get("checkOut"),
             "checkInDateLocalized": seg.get("checkInDateLocalized") or r.get("checkInDateLocalized"),
             "checkOutDateLocalized": seg.get("checkOutDateLocalized") or r.get("checkOutDateLocalized"),
+            # Agreed early check-in / late check-out, if Guesty sends one.
+            "plannedArrival": seg.get("plannedArrival") or r.get("plannedArrival"),
+            "plannedDeparture": seg.get("plannedDeparture") or r.get("plannedDeparture"),
             "guestsCount": seg.get("guestsCount"),
             "pets": (seg.get("numberOfGuests") or {}).get("numberOfPets", 0),
         })
