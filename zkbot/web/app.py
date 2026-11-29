@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from dataclasses import replace
 import hmac
 import os
 import secrets
@@ -28,6 +29,7 @@ from ..store import Job, Store
 from ..sync import BROWSE_DAYS, CALENDAR_PAST_DAYS, JOB_HORIZON_DAYS
 from ..turnovers import guests_text
 from . import calendar as cal
+from .. import units as units_mod
 
 HERE = Path(__file__).parent
 CHECKLIST = ["Patalynė pakeista", "Rankšluosčiai", "Vonia ir tualetas", "Virtuvė ir indai",
@@ -289,7 +291,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return {}
         lo, _ = day_bounds(start)
         _, hi = day_bounds(end)
-        stays = S.stays_overlapping(lo, hi + timedelta(days=45), listing_ids=mine)
+        stays = unit_stays(S.stays_overlapping(lo, hi + timedelta(days=45), listing_ids=S.expand(mine)))
         by_listing: dict[str, list] = {}
         for st in stays:
             by_listing.setdefault(st.listing_id, []).append(st)
@@ -403,12 +405,20 @@ def create_app(ctx: Ctx) -> FastAPI:
                 f"/admin/darbas/{rid}")
         return RedirectResponse(f"/darbas/{rid}?perimta=1", status_code=303)
 
+    def unit_stays(stays):
+        """Stays of a merged apartment's listings count as stays of the apartment itself."""
+        alias, names = S.alias_map(), S.unit_names()
+        if not alias:
+            return list(stays)
+        return [replace(s, listing_id=alias[s.listing_id], listing_name=names.get(alias[s.listing_id], s.listing_name))
+                if s.listing_id in alias else s for s in stays]
+
     def calendar_view(start: date, listing_ids: set[str] | None, job_url, **kw) -> tuple:
         today = ctx.now().date()
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
         hi = lo + timedelta(days=cal.DAYS)
         listings = [l for l in S.listings() if listing_ids is None or l["listing_id"] in listing_ids]
-        stays = S.stays_overlapping(lo, hi, listing_ids=listing_ids)
+        stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=None if listing_ids is None else S.expand(listing_ids)))
         jobs = S.jobs_between(lo, hi)
         cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url, **kw)
         ti = (today - start).days
@@ -448,7 +458,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         hi = lo + timedelta(days=CHUNK)
         ids = mine | others
         listings = [l for l in S.listings() if l["listing_id"] in ids]
-        stays = S.stays_overlapping(lo, hi, listing_ids=ids)
+        stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=S.expand(ids)))
         jobs = S.jobs_between(lo, hi)
         return cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url,
                          days=CHUNK, mine_ids=mine, marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta"),
@@ -841,9 +851,46 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse("/admin/valytojos", status_code=303)
 
     @app.get("/admin/objektai")
-    def admin_properties(request: Request):
+    def admin_properties(request: Request, klaida: str = "", ok: str = ""):
         admin_guard(request)
-        return render("admin_properties.html", listings=S.listings(), cleaners=S.cleaners())
+        lo, _ = day_bounds(ctx.now().date() - timedelta(days=CALENDAR_PAST_DAYS))
+        _, hi = day_bounds(ctx.now().date() + timedelta(days=BROWSE_DAYS))
+        raw = S.raw_listings()
+        suggestions = units_mod.suggest(raw, S.stays_overlapping(lo, hi))
+        return render("admin_properties.html", listings=S.listings(), cleaners=S.cleaners(), units=S.units(),
+                      suggestions=suggestions, free=[l for l in raw if not l["unit_id"]], error=klaida, ok=ok)
+
+    @app.post("/admin/objektai/sujungti")
+    async def admin_merge(request: Request):
+        """Merge listings into one apartment (from a suggestion or ticked by hand)."""
+        admin_guard(request)
+        form = await request.form()
+        ids = [str(i) for i in form.getlist("ids") if i]
+        name = str(form.get("name") or "").strip()[:80]
+        if len(ids) < 2 or not name:
+            return RedirectResponse("/admin/objektai?klaida=Pažymėkite bent du skelbimus ir įrašykite pavadinimą.#sujungimai",
+                                    status_code=303)
+        try:
+            S.merge_listings(ids, name)
+        except ValueError:
+            return RedirectResponse("/admin/objektai?klaida=Šių skelbimų sujungti nepavyko (gal jau sujungti?).#sujungimai",
+                                    status_code=303)
+        ctx.sync_now()  # recompute cleanings on the combined timeline right away (quietly)
+        return RedirectResponse(f"/admin/objektai?ok=Sujungta: {name}#sujungimai", status_code=303)
+
+    @app.post("/admin/objektai/vienetas/{uid}/pavadinimas")
+    def admin_rename_unit(request: Request, uid: int, name: str = Form(...)):
+        admin_guard(request)
+        if name.strip():
+            S.rename_unit(uid, name.strip()[:80])
+        return RedirectResponse("/admin/objektai#sujungimai", status_code=303)
+
+    @app.post("/admin/objektai/vienetas/{uid}/atskirti")
+    def admin_split_unit(request: Request, uid: int):
+        admin_guard(request)
+        S.split_unit(uid)
+        ctx.sync_now()
+        return RedirectResponse("/admin/objektai?ok=Atskirta#sujungimai", status_code=303)
 
     @app.post("/admin/objektai/{listing_id}")
     def admin_set_property(request: Request, listing_id: str, cleaner_id: str = Form(""),

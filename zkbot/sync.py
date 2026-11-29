@@ -143,7 +143,8 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
     for st in res.new:
         if not soon(st):
             continue
-        _queue_for_property(store, st, "Nauja rezervacija", f"{_name(st.listing_name)}: {_dates(st)}, {_guests(st)}")
+        _queue_for_property(store, st, "Nauja rezervacija",
+                            f"{_name(store.display_name(st.listing_id) or st.listing_name)}: {_dates(st)}, {_guests(st)}")
     for old, st in res.changed:
         if not (soon(st) or soon(old)):
             continue
@@ -152,11 +153,13 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
             what.append(f"buvo {_dates(old)}")
         if (old.adults, old.children, old.infants, old.pets) != (st.adults, st.children, st.infants, st.pets):
             what.append(f"buvo {_guests(old)}")
-        body = f"{_name(st.listing_name)}: {_dates(st)}, {_guests(st)}" + (f" ({'; '.join(what)})" if what else "")
+        body = (f"{_name(store.display_name(st.listing_id) or st.listing_name)}: {_dates(st)}, {_guests(st)}"
+                + (f" ({'; '.join(what)})" if what else ""))
         _queue_for_property(store, st, "Pakeista rezervacija", body)
     for st in res.cancelled:
         if soon(st):
-            _queue_for_property(store, st, "Atšaukta rezervacija", f"{_name(st.listing_name)}: {_dates(st)}")
+            _queue_for_property(store, st, "Atšaukta rezervacija",
+                                f"{_name(store.display_name(st.listing_id) or st.listing_name)}: {_dates(st)}")
     return res
 
 
@@ -168,6 +171,7 @@ def _bounds(lo: date, hi: date, tz) -> tuple[datetime, datetime]:
 
 
 def _queue_for_property(store: Store, st: Stay, title: str, body: str) -> None:
-    cid = store.property_cleaner(st.listing_id)
+    # A merged apartment's listings share one cleaner (kept on the unit's primary listing).
+    cid = store.property_cleaner(store.canonical(st.listing_id))
     if cid:
         store.queue(cid, title, body, stay_url(st))

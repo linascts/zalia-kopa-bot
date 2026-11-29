@@ -1,10 +1,62 @@
 {% extends "admin_base.html" %}{% set page='props' %}{% block main %}
 <h1>Objektai</h1>
-<p class="note">Kam priklauso kiekvienas objektas. Pakeitus valytoją, visi būsimi šio objekto valymai pereina jai. Patekimo informaciją valytoja mato tik atsidariusi valymą.</p>
+{% if ok %}<div class="panel ok">{{ ok }}</div>{% endif %}
+{% if error %}<div class="panel err-box" role="alert">{{ error }}</div>{% endif %}
+
+<section id="sujungimai">
+{% if suggestions %}
+<div class="panel" style="border:2px solid var(--orange)">
+  <h2>Siūlomi sujungimai: tas pats butas, keli Guesty skelbimai</h2>
+  <p class="note">Sujungus valytojos matys vieną butą, o valymai bus skaičiuojami iš visų skelbimų kartu (pvz., išvyksta iš vieno skelbimo, atvyksta į kitą tą pačią dieną – vienas skubus valymas ⚡). Guesty niekas nekeičiama, sujungimą galima atšaukti.</p>
+  <table class="stack">
+    <thead><tr><th>Butas</th><th>Skelbimai Guesty</th><th>Kodėl</th><th>Pavadinimas valytojoms</th><th></th></tr></thead>
+    <tbody>{% for g in suggestions %}<tr>
+      <form method="post" action="/admin/objektai/sujungti">
+      <td><b>{{ g.name }}</b><br><span class="note">{{ g.city }}</span></td>
+      <td>{% for n in g.names %}{{ n }} <span class="note">({{ g.stays[loop.index0] }} rez.)</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
+        {% for i in g.ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}</td>
+      <td>{{ g.reasons|join(", ") }}<br>
+        {% if g.overlaps %}<span style="color:var(--red);font-weight:700">⚠ rezervacijos persidengia {{ g.overlaps }} k. – greičiausiai skirtingi butai</span>
+        {% else %}<span style="color:var(--green2);font-weight:700">✓ rezervacijos niekada nepersidengia</span>{% endif %}</td>
+      <td><input type="text" name="name" value="{{ g.name }}" required maxlength="80"></td>
+      <td><button class="btn {% if not g.overlaps %}primary{% endif %}">Sujungti</button></td>
+      </form></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if units %}
+<div class="panel">
+  <h2>Sujungti butai ({{ units|length }})</h2>
+  <table class="stack">
+    <thead><tr><th>Pavadinimas valytojoms</th><th>Guesty skelbimai</th><th></th></tr></thead>
+    <tbody>{% for u in units %}<tr>
+      <td><form method="post" action="/admin/objektai/vienetas/{{ u.id }}/pavadinimas" class="bar" style="margin:0">
+        <input type="text" name="name" value="{{ u.name }}" maxlength="80"><button class="btn">Pervadinti</button></form></td>
+      <td>{% for m in u.members %}{{ m.name }}{% if loop.first %} <span class="note">(pagrindinis)</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td><form method="post" action="/admin/objektai/vienetas/{{ u.id }}/atskirti" style="margin:0"><button class="btn danger">Atskirti</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+<details class="panel">
+  <summary><b>Sujungti rankiniu būdu</b> <span class="note">– jei pasiūlymuose nėra</span></summary>
+  <form method="post" action="/admin/objektai/sujungti" style="margin-top:10px">
+    <p class="note">Pažymėkite skelbimus, kurie yra tas pats butas. Pirmas pažymėtas bus pagrindinis (jo valytoja ir patekimo informacija).</p>
+    <div style="columns:2 260px">{% for l in free %}
+      <label style="display:block;font-weight:400;padding:4px 0"><input type="checkbox" name="ids" value="{{ l.listing_id }}"> {{ l.name }} <span class="note">{{ l.city }}</span></label>{% endfor %}</div>
+    <div class="bar" style="margin-top:10px"><input type="text" name="name" placeholder="Pavadinimas, pvz. Šatrijos 7-38" maxlength="80" required>
+      <button class="btn primary">Sujungti pažymėtus</button></div>
+  </form>
+</details>
+</section>
+
+<p class="note">Kam priklauso kiekvienas butas. Pakeitus valytoją, visi būsimi šio buto valymai pereina jai. Patekimo informaciją valytoja mato tik atsidariusi valymą.</p>
 <div class="panel scroll"><table class="stack">
-  <thead><tr><th>Objektas</th><th>Miestas</th><th>Valytoja</th><th>Patekimas (durų kodas, raktai)</th><th></th></tr></thead>
+  <thead><tr><th>Butas</th><th>Miestas</th><th>Valytoja</th><th>Patekimas (durų kodas, raktai)</th><th></th></tr></thead>
   <tbody>{% for l in listings %}<tr id="{{ l.listing_id }}"><form method="post" action="/admin/objektai/{{ l.listing_id }}">
-    <td><b>{{ l.listing_name }}</b></td><td>{{ l.city }}</td>
+    <td><b>{{ l.listing_name }}</b>{% if l.unit_id %} <span class="note">· sujungtas</span>{% endif %}</td><td>{{ l.city }}</td>
     <td><select name="cleaner_id"><option value="">— nepriskirta —</option>
       {% for c in cleaners %}<option value="{{ c.id }}" {% if c.id == l.cleaner_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
     <td><textarea name="access_info" rows="2" cols="34" placeholder="Pvz.: kodas 4821, raktai dėžutėje">{{ l.access_info or '' }}</textarea></td>

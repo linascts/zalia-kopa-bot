@@ -86,6 +86,11 @@ CREATE TABLE IF NOT EXISTS listings (
     city TEXT NOT NULL,
     address TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS units (      -- one physical apartment listed more than once in Guesty
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    primary_listing_id TEXT NOT NULL    -- jobs, cleaner and access info live on this listing ID
+);
 CREATE TABLE IF NOT EXISTS outbox (     -- notifications waiting to be sent (quiet hours, grouping)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     cleaner_id INTEGER,                 -- NULL = admin
@@ -159,6 +164,8 @@ class Store:
         lcols = {r[1] for r in self.db.execute("PRAGMA table_info(listings)")}
         if "address" not in lcols:
             self.db.execute("ALTER TABLE listings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+        if "unit_id" not in lcols:
+            self.db.execute("ALTER TABLE listings ADD COLUMN unit_id INTEGER")
         ccols = {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}
         for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0"),
                            ("see_team", "INTEGER NOT NULL DEFAULT 1")]:
@@ -446,21 +453,123 @@ class Store:
 
     # ---- listings ------------------------------------------------------------------------
     def save_listings(self, rows: list[tuple]) -> None:
-        """(listing_id, name, city[, full address]) from Guesty."""
-        self.db.executemany("INSERT OR REPLACE INTO listings (listing_id, name, city, address) VALUES (?,?,?,?)",
-                            [(r[0], r[1], r[2], r[3] if len(r) > 3 else "") for r in rows])
+        """(listing_id, name, city[, full address]) from Guesty. Keeps each listing's unit."""
+        self.db.executemany(
+            """INSERT INTO listings (listing_id, name, city, address) VALUES (?,?,?,?)
+               ON CONFLICT(listing_id) DO UPDATE SET name=excluded.name, city=excluded.city,
+               address=excluded.address""",
+            [(r[0], r[1], r[2], r[3] if len(r) > 3 else "") for r in rows])
         self.db.commit()
+
+    # ---- units: several Guesty listings that are one physical apartment ----------------------
+    def alias_map(self) -> dict[str, str]:
+        """listing_id -> the unit's primary listing_id, for every listing that belongs to a unit."""
+        return {r[0]: r[1] for r in self.db.execute(
+            "SELECT l.listing_id, u.primary_listing_id FROM listings l JOIN units u ON u.id = l.unit_id")}
+
+    def canonical(self, listing_id: str) -> str:
+        r = self.db.execute("""SELECT u.primary_listing_id FROM listings l JOIN units u ON u.id = l.unit_id
+                               WHERE l.listing_id=?""", (listing_id,)).fetchone()
+        return r[0] if r else listing_id
+
+    def unit_names(self) -> dict[str, str]:
+        """primary listing_id -> the unit's display name."""
+        return {r[0]: r[1] for r in self.db.execute("SELECT primary_listing_id, name FROM units")}
+
+    def display_name(self, listing_id: str) -> str | None:
+        """The unit's name for a merged apartment, else the listing's own name (None if unknown)."""
+        cid = self.canonical(listing_id)
+        r = self.db.execute("SELECT name FROM units WHERE primary_listing_id=?", (cid,)).fetchone()
+        if r:
+            return r[0]
+        r = self.db.execute("SELECT name FROM listings WHERE listing_id=?", (listing_id,)).fetchone()
+        return r[0] if r else None
+
+    def expand(self, ids: set[str]) -> set[str]:
+        """Canonical listing IDs plus every listing that belongs to their units."""
+        if not ids:
+            return set()
+        alias = self.alias_map()
+        return set(ids) | {l for l, c in alias.items() if c in ids}
+
+    def units(self) -> list[dict]:
+        out = []
+        for u in self.db.execute("SELECT * FROM units ORDER BY name"):
+            members = list(self.db.execute(
+                "SELECT listing_id, name, city FROM listings WHERE unit_id=? ORDER BY listing_id = ? DESC, name",
+                (u["id"], u["primary_listing_id"])))
+            out.append({"id": u["id"], "name": u["name"], "primary": u["primary_listing_id"], "members": members})
+        return out
+
+    def merge_listings(self, listing_ids: list[str], name: str) -> int:
+        """Make one unit of these listings. The first listing becomes the primary one: it keeps
+        (or inherits) the cleaner and access info, and existing jobs move onto it."""
+        ids = [i for i in dict.fromkeys(listing_ids) if i]
+        if len(ids) < 2:
+            raise ValueError("need at least two listings")
+        rows = {r["listing_id"]: r for r in self.db.execute(
+            f"SELECT * FROM listings WHERE listing_id IN ({','.join('?' * len(ids))})", ids)}
+        if len(rows) != len(ids) or any(r["unit_id"] for r in rows.values()):
+            raise ValueError("unknown listing or already merged")
+        primary = ids[0]
+        cur = self.db.execute("INSERT INTO units (name, primary_listing_id) VALUES (?,?)", (name, primary))
+        uid = cur.lastrowid
+        self.db.executemany("UPDATE listings SET unit_id=? WHERE listing_id=?", [(uid, i) for i in ids])
+        # Cleaner and access info: keep the primary's, else take the first member that has them.
+        props = {r["listing_id"]: r for r in self.db.execute(
+            f"SELECT * FROM properties WHERE listing_id IN ({','.join('?' * len(ids))})", ids)}
+        cleaner = next((props[i]["cleaner_id"] for i in ids if i in props and props[i]["cleaner_id"]), None)
+        access = next((props[i]["access_info"] for i in ids if i in props and props[i]["access_info"]), None)
+        self.db.execute("INSERT OR IGNORE INTO properties (listing_id) VALUES (?)", (primary,))
+        self.db.execute("UPDATE properties SET cleaner_id=?, access_info=? WHERE listing_id=?", (cleaner, access, primary))
+        self.db.executemany("DELETE FROM properties WHERE listing_id=?", [(i,) for i in ids[1:]])
+        self.db.executemany("UPDATE jobs SET listing_id=? WHERE listing_id=?", [(primary, i) for i in ids[1:]])
+        self.db.execute("UPDATE jobs SET listing_name=? WHERE listing_id=?", (name, primary))
+        self.db.commit()
+        self.set_meta("quiet_sync", "1")  # the next sync re-pairs check-outs and arrivals: don't alert
+        self.log(None, None, f"sujungta į „{name}“: {', '.join(ids)}")
+        return uid
+
+    def rename_unit(self, uid: int, name: str) -> None:
+        r = self.db.execute("SELECT primary_listing_id FROM units WHERE id=?", (uid,)).fetchone()
+        if not r:
+            return
+        self.db.execute("UPDATE units SET name=? WHERE id=?", (name, uid))
+        self.db.execute("UPDATE jobs SET listing_name=? WHERE listing_id=?", (name, r[0]))
+        self.db.commit()
+
+    def split_unit(self, uid: int) -> None:
+        """Undo a merge: listings become separate again (the primary keeps cleaner and access)."""
+        r = self.db.execute("SELECT * FROM units WHERE id=?", (uid,)).fetchone()
+        if not r:
+            return
+        self.db.execute("UPDATE listings SET unit_id=NULL WHERE unit_id=?", (uid,))
+        self.db.execute("DELETE FROM units WHERE id=?", (uid,))
+        name = self.db.execute("SELECT name FROM listings WHERE listing_id=?", (r["primary_listing_id"],)).fetchone()
+        if name:
+            self.db.execute("UPDATE jobs SET listing_name=? WHERE listing_id=?", (name[0], r["primary_listing_id"]))
+        self.db.commit()
+        self.set_meta("quiet_sync", "1")
+        self.log(None, None, f"atskirta: {r['name']}")
 
     def addresses(self) -> dict[str, str]:
         return {r[0]: r[1] for r in self.db.execute("SELECT listing_id, address FROM listings WHERE address != ''")}
 
     def listings(self) -> list[sqlite3.Row]:
-        """All properties we know (from Guesty, or failing that from jobs), with settings."""
+        """Physical properties, with settings: one row per apartment (a merged unit shows once,
+        under its own name and its primary listing ID). Falls back to jobs before the first sync."""
         rows = list(self.db.execute(
-            """SELECT l.listing_id, l.name AS listing_name, l.city, p.cleaner_id, p.access_info
-               FROM listings l LEFT JOIN properties p ON p.listing_id = l.listing_id
-               ORDER BY l.city, l.name"""))
+            """SELECT l.listing_id, COALESCE(u.name, l.name) AS listing_name, l.city, p.cleaner_id, p.access_info,
+                      l.unit_id
+               FROM listings l LEFT JOIN units u ON u.id = l.unit_id
+               LEFT JOIN properties p ON p.listing_id = l.listing_id
+               WHERE l.unit_id IS NULL OR u.primary_listing_id = l.listing_id
+               ORDER BY l.city, listing_name"""))
         return rows or self.known_listings()
+
+    def raw_listings(self) -> list[sqlite3.Row]:
+        """Every Guesty listing, unmerged (admin)."""
+        return list(self.db.execute("SELECT * FROM listings ORDER BY city, name"))
 
     def listing_ids_for_cleaner(self, cid: int) -> set[str]:
         return {r[0] for r in self.db.execute("SELECT listing_id FROM properties WHERE cleaner_id=?", (cid,))}

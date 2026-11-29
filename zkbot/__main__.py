@@ -39,7 +39,10 @@ class Snapshot:
 def make_fetcher(g: GuestyClient):
     """fetch(first, last) -> Snapshot: cleaning jobs for check-outs first..last, plus
     every stay the calendar needs. Three read-only Guesty requests (plus paging)."""
-    def fetch(first: date, last: date, wide: bool = False) -> Snapshot:
+    def fetch(first: date, last: date, wide: bool = False, alias: dict[str, str] | None = None,
+              names: dict[str, str] | None = None) -> Snapshot:
+        """`alias` maps listings of a merged unit to its primary listing, `names` the primary to the
+        unit's name: cleanings are then worked out on the unit's combined stay timeline."""
         listings = [l for l in g.listings() if l.get("active", True)]
         ahead = WIDE_FUTURE_DAYS if wide else CALENDAR_DAYS
         frm = first - timedelta(days=WIDE_PAST_DAYS) if wide else first
@@ -48,8 +51,11 @@ def make_fetcher(g: GuestyClient):
         departures = g.reservations_between("checkOut", frm.isoformat(), co_to.isoformat())
         arrivals = g.reservations_between("checkIn", frm.isoformat(), ci_to.isoformat())
         everything = departures + arrivals
+        alias, names = alias or {}, names or {}
+        combined = [dict(r, listingId=alias.get(r.get("listingId"), r.get("listingId"))) for r in everything]
+        unit_listings = [dict(l, nickname=names[l["_id"]]) if l["_id"] in names else l for l in listings]
         return Snapshot(
-            turnovers=build_turnovers(everything, listings, from_day=first, to_day=last),
+            turnovers=build_turnovers(combined, unit_listings, from_day=first, to_day=last),
             stays=build_stays(everything, listings),
             listings=[(l["_id"], l.get("nickname") or l.get("title") or l["_id"],
                        (l.get("address") or {}).get("city") or "", (l.get("address") or {}).get("full") or "")

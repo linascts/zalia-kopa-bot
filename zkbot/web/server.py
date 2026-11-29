@@ -96,12 +96,21 @@ class Scheduler(threading.Thread):
         start = datetime.combine(today, dtime(0), tzinfo=TZ)
         try:
             wide = time.monotonic() >= self.next_wide
+            last = today + timedelta(days=HORIZON_DAYS - 1)
             try:
-                snap = self.fetch(today, today + timedelta(days=HORIZON_DAYS - 1), wide=wide)
-            except TypeError:  # a fetcher without the wide option (tests, older code)
-                snap, wide = self.fetch(today, today + timedelta(days=HORIZON_DAYS - 1)), False
+                snap = self.fetch(today, last, wide=wide, alias=store.alias_map(), names=store.unit_names())
+            except TypeError:  # a fetcher without these options (tests, older code)
+                snap, wide = self.fetch(today, last), False
             turnovers = snap.turnovers if hasattr(snap, "turnovers") else snap
+            quiet = store.meta("quiet_sync") == "1"
             r = sync(store, turnovers, start=start, end=start + timedelta(days=HORIZON_DAYS), now=now)
+            if quiet:
+                # Right after merging or splitting apartments, cleanings get re-paired: that's
+                # bookkeeping, not news, so don't alert anyone about it.
+                for job in r.new + r.changed:
+                    job.acked_at = now
+                    store.upsert(job)
+                store.set_meta("quiet_sync", "")
             if hasattr(snap, "stays"):
                 store.save_listings(snap.listings)
                 sr = sync_stays(store, snap.stays, checkout_from=snap.checkout_from, checkout_to=snap.checkout_to,
