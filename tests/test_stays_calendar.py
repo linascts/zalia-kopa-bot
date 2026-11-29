@@ -236,3 +236,17 @@ def test_owner_tag_is_kept_when_names_would_clash():
                 {"listing_id": "C", "listing_name": "Genio 9E-2 (Aiste)", "city": "Kunigiškės"}]
     _, rows = cal.build(listings, [], [], D0, today=D0, region_of=lambda c: c, job_url=lambda j: None)
     assert sorted(r.name for r in rows) == ["Genio 9E-2", "Lazunai 4-8 (Aiste)", "Lazunai 4-8 (Aiste-2)"]
+
+
+def test_wide_sync_finds_old_and_far_bookings_quietly():
+    s, cid = setup_store()
+    window(s, [stay("A")])  # first import
+    far = stay("FAR", ci=90, co=93)
+    old = stay("OLD", ci=-30, co=-27)
+    near = stay("NEAR", ci=10, co=12)
+    sync_stays(s, [stay("A"), far, old, near], checkout_from=D0 - timedelta(days=60),
+               checkout_to=D0 + timedelta(days=180), checkin_from=D0 - timedelta(days=60),
+               checkin_to=D0 + timedelta(days=180), notify_from=D0, notify_to=D0 + timedelta(days=45))
+    bodies = [m["body"] for m in s.pending()]
+    assert len(bodies) == 1 and "12-11" in bodies[0]  # only the near one
+    assert s.get_stay("FAR") and s.get_stay("OLD")  # but all are stored for the calendar

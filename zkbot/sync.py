@@ -17,6 +17,8 @@ JOB_HORIZON_DAYS = 14
 # to 180 days ahead.
 BROWSE_DAYS = 180
 CALENDAR_PAST_DAYS = 60
+# Reservation alerts only for stays starting within this many days (the 10-minute sync window).
+NOTIFY_STAYS_DAYS = 45
 
 
 @dataclass
@@ -96,12 +98,17 @@ def stay_url(st: Stay) -> str:
 
 
 def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, checkout_to: date,
-               checkin_from: date, checkin_to: date) -> StaysResult:
+               checkin_from: date, checkin_to: date, notify_from: date | None = None,
+               notify_to: date | None = None) -> StaysResult:
     """Make the stays table match Guesty and queue notifications for cleaners.
 
     Guesty was asked for stays checking out in [checkout_from, checkout_to] and for
     stays checking in in [checkin_from, checkin_to]. A stored stay inside either
     range that Guesty no longer returns was cancelled. The first import is silent.
+
+    Cleaners are only told about stays that matter soon: not yet checked out, and
+    starting by `notify_to`. The hourly wide sync finds old and far-off bookings;
+    those go into the calendar quietly.
     """
     res = StaysResult(initial=not store.has_stays())
     fresh = {s.id: s for s in stays}
@@ -127,9 +134,19 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
 
     if res.initial:
         return res
+
+    def soon(st: Stay) -> bool:
+        if notify_from and st.check_out.date() < notify_from:
+            return False
+        return not (notify_to and st.check_in.date() > notify_to)
+
     for st in res.new:
+        if not soon(st):
+            continue
         _queue_for_property(store, st, "Nauja rezervacija", f"{_name(st.listing_name)}: {_dates(st)}, {_guests(st)}")
     for old, st in res.changed:
+        if not (soon(st) or soon(old)):
+            continue
         what = []
         if (old.check_in, old.check_out) != (st.check_in, st.check_out):
             what.append(f"buvo {_dates(old)}")
@@ -138,7 +155,8 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
         body = f"{_name(st.listing_name)}: {_dates(st)}, {_guests(st)}" + (f" ({'; '.join(what)})" if what else "")
         _queue_for_property(store, st, "Pakeista rezervacija", body)
     for st in res.cancelled:
-        _queue_for_property(store, st, "Atšaukta rezervacija", f"{_name(st.listing_name)}: {_dates(st)}")
+        if soon(st):
+            _queue_for_property(store, st, "Atšaukta rezervacija", f"{_name(st.listing_name)}: {_dates(st)}")
     return res
 
 

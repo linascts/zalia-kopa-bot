@@ -16,7 +16,7 @@ from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
 from ..store import LocalStore, Store
-from ..sync import JOB_HORIZON_DAYS, sync, sync_stays
+from ..sync import JOB_HORIZON_DAYS, NOTIFY_STAYS_DAYS, sync, sync_stays
 from .app import Ctx, create_app
 
 log = logging.getLogger("zkbot.web")
@@ -102,7 +102,8 @@ class Scheduler(threading.Thread):
             if hasattr(snap, "stays"):
                 store.save_listings(snap.listings)
                 sr = sync_stays(store, snap.stays, checkout_from=snap.checkout_from, checkout_to=snap.checkout_to,
-                                checkin_from=snap.checkin_from, checkin_to=snap.checkin_to)
+                                checkin_from=snap.checkin_from, checkin_to=snap.checkin_to,
+                                notify_from=today, notify_to=today + timedelta(days=NOTIFY_STAYS_DAYS))
                 log.info("Stays: %d new, %d changed, %d cancelled", len(sr.new), len(sr.changed), len(sr.cancelled))
             if wide:
                 self.next_wide = time.monotonic() + WIDE_SYNC_EVERY
