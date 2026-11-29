@@ -90,3 +90,10 @@ def test_utc_times_from_guesty_are_shown_in_local_time():
     [j] = build([{"_id": "A", "listingId": "L1", "status": "confirmed",
                   "checkOutDateLocalized": "2026-12-02", "checkOut": "2026-12-02T09:00:00.000Z"}])
     assert j.window_start.strftime("%H:%M") == "11:00"
+
+
+def test_later_arrival_shows_its_date_not_just_a_time():
+    jobs = build([res("A", "L1", "2026-11-28", "2026-12-01"), res("B", "L1", "2026-12-03", "2026-12-06", guestsCount=5)],
+                 to="2026-12-01")
+    text = jobs_by_day(jobs)
+    assert "11:00–dienos pabaigos, kiti 5 sv. atvyksta 12-03 (ketvirtadienis)" in text
