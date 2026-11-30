@@ -69,7 +69,8 @@
   <a class="jc st-{{ j.status }}{% if not j.acked_at and j.status != 'baigta' %} unseen{% endif %}{% if same and j.status != 'baigta' %} hot{% endif %}" href="/darbas/{{ j.reservation_id }}">
     <div class="jc-top">
       <span class="jc-time">{{ j.window_start.strftime("%H:%M") }}{% if same %}<small>–{{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</span>
-      <span class="pill p-{{ j.status }}">{{ STATUS[j.status] }}{% if j.status == 'baigta' %} ✓{% endif %}</span>
+      <span class="jc-pills">{% if unread.get(j.reservation_id) %}<span class="pill p-chat" aria-label="Nauja žinutė">💬 {{ unread[j.reservation_id] }}</span>{% endif %}
+      <span class="pill p-{{ j.status }}">{{ STATUS[j.status] }}{% if j.status == 'baigta' %} ✓{% endif %}</span></span>
     </div>
     <div class="jc-name">{{ j.listing_name|short }}</div>
     {% set o = outs.get(j.reservation_id) %}

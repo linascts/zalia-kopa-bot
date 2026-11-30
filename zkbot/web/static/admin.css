@@ -61,3 +61,15 @@ tbody tr{transition:background-color .15s}tbody tr:hover{background:rgba(182,184
 header a{transition:opacity .2s}header a:hover{opacity:1}
 }
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center;font-weight:700}
+.chat-h{font-size:18px;margin:0 0 8px}.chat-log{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;padding:4px 0 8px}
+.chat-empty{color:var(--soft)}.msg{max-width:75%;padding:7px 11px 5px;border-radius:16px;line-height:1.35}
+.msg.me{align-self:flex-end;background:var(--green2);color:#fff}.msg.them{align-self:flex-start;background:var(--bg)}
+.msg-who{display:block;font-size:12px;color:var(--soft)}.msg-text{white-space:pre-line}.msg img{display:block;max-width:240px;border-radius:10px;margin:4px 0}
+.msg small{display:block;text-align:right;font-size:11px;opacity:.7}
+.chat-quick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.chat-quick button{border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:5px 12px;font:inherit;cursor:pointer}
+.chat-form{display:flex;gap:8px;align-items:flex-end}.chat-form textarea{flex:1;font:inherit;padding:9px 12px;border-radius:12px;border:1px solid var(--line);resize:vertical;min-height:42px}
+.chat-photo{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:var(--bg);cursor:pointer;font-size:20px}.chat-photo input{position:absolute;opacity:0;width:1px}
+.chat.has-photo .chat-photo{outline:2px solid var(--green2)}
+.chat-send{width:42px;height:42px;border-radius:10px;border:0;background:var(--green);color:#fff;cursor:pointer;display:grid;place-items:center}
+.chat-send svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}

@@ -1,0 +1,11 @@
+{# Chat about one cleaning. `chat_url` = feed/post URL, `me_admin` = viewer is the admin. #}
+<section class="chat" id="pokalbis" data-url="{{ chat_url }}" data-admin="{{ 1 if me_admin else 0 }}">
+  <h2 class="chat-h">💬 {% if me_admin %}Pokalbis su valytoja{% else %}Pokalbis su Linu{% endif %}</h2>
+  <div class="chat-log" aria-live="polite"><p class="chat-empty">Žinučių dar nėra.</p></div>
+  {% if quick %}<div class="chat-quick">{% for q in quick %}<button type="button" data-q="{{ q }}">{{ q }}</button>{% endfor %}</div>{% endif %}
+  <form class="chat-form" method="post" action="{{ chat_url }}" enctype="multipart/form-data">
+    <label class="chat-photo" aria-label="Pridėti nuotrauką">📷<input type="file" name="photo" accept="image/*"></label>
+    <textarea name="text" rows="1" placeholder="Rašykite žinutę…" aria-label="Žinutė" maxlength="2000"></textarea>
+    <button class="chat-send" aria-label="Siųsti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2-7z"/></svg></button>
+  </form>
+</section>

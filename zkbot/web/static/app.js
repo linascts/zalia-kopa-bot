@@ -78,6 +78,58 @@
     setTimeout(() => root.classList.remove('leaving'), 2500);    // never stay dimmed
   });
 
+  // ---- chat about a cleaning: polls every 3 s while visible, sends with fetch ----
+  const chatEl = document.querySelector('.chat[data-url]');
+  if (chatEl) {
+    const url = chatEl.dataset.url, meAdmin = chatEl.dataset.admin === '1';
+    const log = chatEl.querySelector('.chat-log'), form = chatEl.querySelector('.chat-form');
+    const ta = form.querySelector('textarea'), file = form.querySelector('input[type=file]');
+    let last = 0, busy = false, timer;
+    const n0 = new Date(), today = n0.getFullYear() + '-' + String(n0.getMonth() + 1).padStart(2, '0') + '-' + String(n0.getDate()).padStart(2, '0');
+    const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const add = msgs => {
+      if (!msgs.length) return;
+      const empty = log.querySelector('.chat-empty'); if (empty) empty.remove();
+      const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+      msgs.forEach(m => {
+        if (m.id <= last) return;
+        last = m.id;
+        const mine = m.admin === meAdmin;
+        const d = document.createElement('div');
+        d.className = 'msg ' + (mine ? 'me' : 'them');
+        d.innerHTML = (mine ? '' : '<b class="msg-who">' + esc(m.who) + '</b>') +
+          (m.photo ? '<a href="' + m.photo + '" target="_blank"><img src="' + m.photo + '" alt="Nuotrauka" loading="lazy"></a>' : '') +
+          (m.text ? '<span class="msg-text">' + esc(m.text) + '</span>' : '') +
+          '<small>' + (m.day !== today ? m.day.slice(5) + ' ' : '') + m.at + '</small>';
+        log.appendChild(d);
+      });
+      if (near || busy) log.scrollTop = log.scrollHeight;
+    };
+    const poll = () => fetch(url + '?after=' + last, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+      .then(j => j && add(j.messages)).catch(() => {});
+    const loop = () => { clearTimeout(timer); if (!document.hidden) poll(); timer = setTimeout(loop, 3000); };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loop(); });
+    poll().then(() => { log.scrollTop = log.scrollHeight; timer = setTimeout(loop, 3000); });
+    const send = text => {
+      const body = new FormData(form);
+      if (text !== undefined) body.set('text', text);
+      body.set('after', last);
+      if (!String(body.get('text') || '').trim() && !(file.files && file.files.length)) return;
+      busy = true;
+      form.classList.add('sending');
+      return fetch(url, { method: 'POST', body, headers: { 'x-fetch': '1' } })
+        .then(r => r.ok ? r.json() : Promise.reject(r))
+        .then(j => { add(j.messages); ta.value = ''; file.value = ''; ta.style.height = ''; chatEl.classList.remove('has-photo'); })
+        .catch(() => alert('Nepavyko išsiųsti. Patikrinkite internetą.'))
+        .finally(() => { busy = false; form.classList.remove('sending'); });
+    };
+    form.addEventListener('submit', e => { e.preventDefault(); send(); });
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && meAdmin) { e.preventDefault(); send(); } });
+    ta.addEventListener('input', () => { ta.style.height = ''; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
+    file.addEventListener('change', () => chatEl.classList.toggle('has-photo', file.files.length > 0));
+    chatEl.querySelectorAll('.chat-quick button').forEach(b => b.addEventListener('click', () => send(b.dataset.q)));
+  }
+
   // Inventory: each change saves itself (slider on release, counts after a short pause).
   const inv = document.querySelector('.inv[data-url]');
   if (inv) {

@@ -29,6 +29,8 @@ from .. import inventory as inv
 from .. import report
 from .. import timeoff
 from .. import guide as guides
+from .. import chat
+from ..notify import is_quiet
 from ..notify import TZ, message
 
 
@@ -172,6 +174,10 @@ def create_app(ctx: Ctx) -> FastAPI:
     S = ctx.store
 
     def render(name: str, **kw) -> HTMLResponse:
+        if name.startswith("admin_") and name != "admin_login.html":  # unread chat badge in the menu
+            kw.setdefault("chat_unread", chat.unread_admin_total(S.db))
+        elif kw.get("c") is not None and "tab" in kw:
+            kw.setdefault("chat_unread", chat.unread_cleaner_total(S.db, kw["c"]["id"]))
         return HTMLResponse(env.get_template(name).render(vapid_public=ctx.vapid_public, **kw))
 
     # ---- auth helpers ---------------------------------------------------------------
@@ -308,6 +314,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                       team=(team := team_cleanings(c, day, jobs)), day_off=day in offs,
                       help_ids={j.reservation_id for _, items in team for j, _, _ in items
                                 if timeoff.is_off(S.db, j.cleaner_id, day)},
+                      unread=chat.unread_for_cleaner(S.db, [j.reservation_id for j in jobs]),
                       inv_short={j.listing_id: n for j in jobs
                                  if (n := sum(1 for i in inv.items(S.db, S.canonical(j.listing_id)) if i.needs))})
 
@@ -626,7 +633,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
         lid = S.canonical(job.listing_id)
-        return render("job.html", c=c, job=job, inv_lid=lid,
+        return render("job.html", c=c, job=job, inv_lid=lid, QUICK=chat.QUICK,
                       inv_short=sum(1 for i in inv.items(S.db, lid) if i.needs), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
                       taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
@@ -742,6 +749,101 @@ def create_app(ctx: Ctx) -> FastAPI:
         if request.headers.get("x-fetch"):
             return JSONResponse({"ok": True, "value": it.value, "label": it.label, "state": it.state, "hint": it.hint})
         return RedirectResponse(f"/inventorius/{lid}", status_code=303)
+
+    # ---- chat about a cleaning ---------------------------------------------------------------
+    def notify_now(cid: int | None, title: str, body: str, url: str, tag: str) -> None:
+        """Chat messages go out at once in the daytime; at night they wait for the morning."""
+        if is_quiet(ctx.now()):
+            S.queue(cid, title, body, url)
+        else:
+            ctx.send_push(cid, {"cleaner_id": cid, "title": title, "body": body, "url": url, "tag": tag})
+
+    async def save_chat_photo(rid: str, f) -> str | None:
+        if not f or not getattr(f, "filename", None):
+            return None
+        data = await f.read()
+        if not data or len(data) > MAX_PHOTO_BYTES:
+            return None
+        ext = Path(f.filename).suffix.lower()
+        ext = ext if ext in {".jpg", ".jpeg", ".png", ".heic", ".webp"} else ".jpg"
+        name = f"chat-{rid.replace(':', '_')}-{secrets.token_hex(6)}{ext}"
+        (ctx.photo_dir / name).write_bytes(data)
+        return name
+
+    def chat_feed(rid: str, after: int, by_admin: bool) -> JSONResponse:
+        msgs = chat.thread(S.db, rid, after)
+        if msgs:
+            chat.mark_read(S.db, rid, by_admin, ctx.now())
+        names = cleaner_names()
+        return JSONResponse({"messages": [chat.as_json(m, names) for m in msgs]},
+                            headers={"Cache-Control": "no-store"})
+
+    @app.get("/darbas/{rid}/pokalbis")
+    def chat_get(request: Request, rid: str, after: int = 0):
+        c = cleaner_or_redirect(request)
+        if not c:
+            raise HTTPException(401)
+        own_job(c, rid)
+        return chat_feed(rid, after, by_admin=False)
+
+    @app.post("/darbas/{rid}/pokalbis")
+    async def chat_post(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            raise HTTPException(401)
+        job = own_job(c, rid)
+        form = await request.form()
+        text = str(form.get("text") or "").strip()
+        photo = await save_chat_photo(rid, form.get("photo"))
+        if not text and not photo:
+            raise HTTPException(400)
+        chat.add(S.db, rid, c["id"], text, photo, ctx.now())
+        notify_now(None, f"💬 {c['name']} · {_short(job.listing_name)}", text or "📷 Nuotrauka",
+                   f"/admin/darbas/{rid}#pokalbis", f"chat-{rid}")
+        if request.headers.get("x-fetch"):
+            return chat_feed(rid, int(form.get("after") or 0), by_admin=False)
+        return RedirectResponse(f"/darbas/{rid}#pokalbis", status_code=303)
+
+    @app.get("/admin/darbas/{rid}/pokalbis")
+    def admin_chat_get(request: Request, rid: str, after: int = 0):
+        admin_guard(request)
+        return chat_feed(rid, after, by_admin=True)
+
+    @app.post("/admin/darbas/{rid}/pokalbis")
+    async def admin_chat_post(request: Request, rid: str):
+        admin_guard(request)
+        job = S.get(rid)
+        if not job:
+            raise HTTPException(404)
+        form = await request.form()
+        text = str(form.get("text") or "").strip()
+        photo = await save_chat_photo(rid, form.get("photo"))
+        if not text and not photo:
+            raise HTTPException(400)
+        chat.add(S.db, rid, None, text, photo, ctx.now())
+        if job.cleaner_id:
+            notify_now(job.cleaner_id, f"Žinutė · {_short(job.listing_name)}", text or "📷 Nuotrauka",
+                       f"/darbas/{rid}#pokalbis", f"chat-{rid}")
+        if request.headers.get("x-fetch"):
+            return chat_feed(rid, int(form.get("after") or 0), by_admin=True)
+        return RedirectResponse(f"/admin/darbas/{rid}#pokalbis", status_code=303)
+
+    @app.get("/zinute/{mid}/foto")
+    def chat_photo(request: Request, mid: int):
+        row = S.db.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
+        if not row or not row["photo"]:
+            raise HTTPException(404)
+        if not is_admin(request):
+            c = cleaner_or_redirect(request)
+            job = S.get(row["reservation_id"])
+            if not c or not job or job.cleaner_id != c["id"]:
+                raise HTTPException(404)
+        return FileResponse(ctx.photo_dir / row["photo"])
+
+    @app.get("/admin/pokalbiai")
+    def admin_inbox(request: Request):
+        admin_guard(request)
+        return render("admin_inbox.html", page="chat", rows=chat.inbox(S.db), short=_short)
 
     async def save_photos(rid: str, files: list[UploadFile], kind: str) -> None:
         for f in files or []:

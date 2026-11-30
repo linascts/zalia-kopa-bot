@@ -14,5 +14,7 @@
 </table></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 16px">{% include "_stays.html" %}</div>
 {% if photos %}<div class="panel"><h2>Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div></div>{% endif %}
+<div class="panel">{% set chat_url = "/admin/darbas/" ~ job.reservation_id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Raktai pas kaimyną", "Atvešiu iki vakaro"] %}
+{% include "_chat.html" %}</div>
 <div class="panel"><h2>Istorija</h2><table>{% for l in log %}<tr><td class="t">{{ l.at[5:16].replace('T',' ') }}</td><td>{{ l.event }}</td></tr>{% else %}<tr><td>Įrašų nėra.</td></tr>{% endfor %}</table></div>
 {% endblock %}
