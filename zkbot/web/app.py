@@ -26,6 +26,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from ..format_lt import WEEKDAYS
 from .. import inventory as inv
+from .. import report
 from ..notify import TZ, message
 
 
@@ -330,14 +331,19 @@ def create_app(ctx: Ctx) -> FastAPI:
         return out
 
     @app.get("/profilis")
-    def profile(request: Request):
+    def profile(request: Request, men: str = ""):
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         props = list(S.db.execute(
             "SELECT l.name, l.city FROM properties p JOIN listings l ON l.listing_id=p.listing_id "
             "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],)))
-        return render("profile.html", c=c, props=props, devices=len(S.subs_for(c["id"])), tab="profilis")
+        first, nxt = report.month_bounds(men, ctx.now().date())
+        rows = report.month_rows(S.db, first, nxt, c["id"], S.canonical)
+        prev_m = (first.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+        next_m = nxt.strftime("%Y-%m") if nxt <= ctx.now().date() else None
+        return render("profile.html", c=c, props=props, devices=len(S.subs_for(c["id"])), tab="profilis",
+                      month=first, rows=rows, tot=report.totals(rows), prev_m=prev_m, next_m=next_m)
 
     @app.get("/offline")
     def offline():
@@ -853,7 +859,10 @@ def create_app(ctx: Ctx) -> FastAPI:
         S.log(None, None, f"valytojos {cid} PIN pakeistas")
 
     def edit_page(c, error: str = "", saved: str = "") -> HTMLResponse:
+        rates = report.rates(S.db, c["id"])
+        mine = [l for l in S.listings() if l["cleaner_id"] == c["id"] or l["listing_id"] in rates]
         return render("admin_cleaner.html", c=c, pin=ctx.decrypt_pin(c["pin_enc"]), error=error, saved=saved,
+                      rates=rates, rate_props=mine,
                       props=list(S.db.execute(
                           "SELECT l.name, l.city FROM properties p LEFT JOIN listings l ON l.listing_id=p.listing_id "
                           "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],))))
@@ -1077,5 +1086,43 @@ def create_app(ctx: Ctx) -> FastAPI:
         known = {p["listing_id"] for p in inv_props()}
         inv.copy_settings(S.db, lid, [d for d in dests if d in known])
         return RedirectResponse(f"/admin/inventorius/{lid}?ok=3", status_code=303)
+
+    # ---- reports (admin) ------------------------------------------------------------------
+    def money(v: str):
+        v = (v or "").replace(",", ".").replace("€", "").strip()
+        try:
+            return round(max(0.0, min(10000.0, float(v))), 2) if v else None
+        except ValueError:
+            return None
+
+    @app.post("/admin/valytojos/{cid}/ikainiai")
+    async def admin_rates(request: Request, cid: int):
+        admin_guard(request)
+        c = live_cleaner(cid)
+        form = await request.form()
+        S.update_cleaner(c["id"], rate_job=money(form.get("rate_job")), rate_hour=money(form.get("rate_hour")))
+        report.set_rates(S.db, c["id"], {k[2:]: money(v) for k, v in form.items() if k.startswith("r_")})
+        return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=ikainiai#ikainiai", status_code=303)
+
+    @app.get("/admin/ataskaitos")
+    def admin_reports(request: Request, men: str = ""):
+        admin_guard(request)
+        first, nxt = report.month_bounds(men, ctx.now().date())
+        rows = report.month_rows(S.db, first, nxt, None, S.canonical)
+        per: dict[int, list] = {}
+        for r in rows:
+            per.setdefault(r.cleaner_id, []).append(r)
+        summary = [(rs[0].cleaner, cid, report.totals(rs)) for cid, rs in per.items()]
+        return render("admin_reports.html", page="reports", month=first, summary=summary, rows=rows,
+                      tot=report.totals(rows), short=_short,
+                      prev_m=(first - timedelta(days=1)).strftime("%Y-%m"), next_m=nxt.strftime("%Y-%m"))
+
+    @app.get("/admin/ataskaitos.xlsx")
+    def admin_reports_xlsx(request: Request, men: str = ""):
+        admin_guard(request)
+        first, nxt = report.month_bounds(men, ctx.now().date())
+        data = report.xlsx(report.month_rows(S.db, first, nxt, None, S.canonical), _short)
+        return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f'attachment; filename="valymai-{first:%Y-%m}.xlsx"'})
 
     return app

@@ -171,18 +171,23 @@ class Store:
             self.db.execute("ALTER TABLE stays ADD COLUMN cleaner_note TEXT NOT NULL DEFAULT ''")
         ccols = {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}
         for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0"),
-                           ("see_team", "INTEGER NOT NULL DEFAULT 1")]:
+                           ("see_team", "INTEGER NOT NULL DEFAULT 1"),
+                           ("rate_job", "REAL"), ("rate_hour", "REAL")]:
             if name not in ccols:
                 self.db.execute(f"ALTER TABLE cleaners ADD COLUMN {name} {decl}")
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(jobs)")}
         for name, decl in [("cleaner_id", "INTEGER"), ("acked_at", "TEXT"),
                            ("notify_count", "INTEGER NOT NULL DEFAULT 0"),
                            ("last_notified_at", "TEXT"), ("admin_alerted", "INTEGER NOT NULL DEFAULT 0"),
-                           ("change_kind", "TEXT NOT NULL DEFAULT 'naujas'")]:
+                           ("change_kind", "TEXT NOT NULL DEFAULT 'naujas'"),
+                           ("started_at", "TEXT"), ("finished_at", "TEXT")]:
             if name not in cols:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
-        from . import inventory
+                if name == "finished_at":
+                    self._backfill_times()
+        from . import inventory, report
         inventory.setup(self.db)
+        report.setup(self.db)
         # Every page query is bounded to a date window; these keep them fast as data grows.
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS jobs_start ON jobs (window_start);
@@ -193,6 +198,16 @@ class Store:
             CREATE INDEX IF NOT EXISTS properties_cleaner ON properties (cleaner_id);
         """)
         self.db.commit()
+
+    def _backfill_times(self) -> None:
+        """Start/finish times of jobs done before these columns existed, from the log
+        (log times are the server's naive local time)."""
+        for col, ev in (("started_at", "status:vyksta"), ("finished_at", "status:baigta")):
+            for rid, at in self.db.execute(
+                    f"SELECT reservation_id, {'MIN' if col == 'started_at' else 'MAX'}(at) FROM log "
+                    "WHERE event LIKE ? AND reservation_id IS NOT NULL GROUP BY reservation_id", (ev + "%",)):
+                ts = datetime.fromisoformat(at).astimezone().isoformat(timespec="seconds")
+                self.db.execute(f"UPDATE jobs SET {col}=? WHERE reservation_id=?", (ts, rid))
 
     def _now(self) -> str:
         return datetime.now().isoformat(timespec="seconds")
@@ -252,6 +267,11 @@ class Store:
         if note is not None:
             job.note = note
         self.upsert(job)
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        if status == "vyksta":
+            self.db.execute("UPDATE jobs SET started_at=COALESCE(started_at, ?) WHERE reservation_id=?", (now, reservation_id))
+        elif status == "baigta":
+            self.db.execute("UPDATE jobs SET finished_at=? WHERE reservation_id=?", (now, reservation_id))
         self.log(reservation_id, user_id, f"status:{status}" + (f" note:{note}" if note else ""))
         return job
 
@@ -267,7 +287,7 @@ class Store:
         return cur.lastrowid
 
     def update_cleaner(self, cid: int, **fields) -> None:
-        allowed = {"name", "pin_hash", "region", "active", "pin_enc", "see_team"}
+        allowed = {"name", "pin_hash", "region", "active", "pin_enc", "see_team", "rate_job", "rate_hour"}
         sets = {k: v for k, v in fields.items() if k in allowed}
         if not sets:
             return

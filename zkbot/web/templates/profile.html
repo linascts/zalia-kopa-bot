@@ -9,6 +9,24 @@
     <div><div class="pname">{{ c.name }}</div><div class="muted">{{ c.region or "Regionas nenurodytas" }}</div></div>
   </section>
 
+  <h2 class="lbl" id="menuo">Mano mėnuo</h2>
+  <section class="card month-card">
+    <div class="mhead">
+      <a class="roundbtn" href="/profilis?men={{ prev_m }}#menuo" aria-label="Ankstesnis mėnuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <b>{{ MONTHS_NOM[month.month - 1] }} {{ month.year }}</b>
+      {% if next_m %}<a class="roundbtn" href="/profilis?men={{ next_m }}#menuo" aria-label="Kitas mėnuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span class="roundbtn off"></span>{% endif %}
+    </div>
+    <div class="mstats">
+      <div><b>{{ tot.n }}</b><span>{% if tot.n == 1 %}valymas{% elif tot.n % 10 == 0 or 11 <= tot.n % 100 <= 19 %}valymų{% else %}valymai{% endif %}</span></div>
+      <div><b>{{ tot.hours|round(1) }}</b><span>val.</span></div>
+      {% if tot.pay is not none %}<div><b>{{ "%.0f"|format(tot.pay) if tot.pay == tot.pay|round else "%.2f"|format(tot.pay) }} €</b><span>uždirbta</span></div>{% endif %}
+    </div>
+    {% if rows %}<details class="mlist"><summary>Rodyti valymus ({{ rows|length }})</summary>
+      {% for r in rows %}<div class="row"><span>{{ r.day.strftime("%m-%d") }} · {{ r.listing_name|short }}</span>
+        <b>{% if r.hours is not none %}{{ r.started.strftime("%H:%M") }}–{{ r.finished.strftime("%H:%M") }}{% else %}—{% endif %}{% if r.pay is not none %} · {{ "%.0f"|format(r.pay) if r.pay == r.pay|round else "%.2f"|format(r.pay) }} €{% endif %}</b></div>{% endfor %}
+    </details>{% else %}<p class="muted">Šį mėnesį baigtų valymų dar nėra.</p>{% endif %}
+  </section>
+
   <h2 class="lbl">Pranešimai</h2>
   <section class="card" id="push-card">
     <p class="push-state" id="push-state">Tikrinama…</p>

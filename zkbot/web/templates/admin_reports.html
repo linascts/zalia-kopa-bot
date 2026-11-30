@@ -1,0 +1,27 @@
+{% extends "admin_base.html" %}{% block main %}
+<h1>Ataskaitos</h1>
+<div class="bar">
+  <a class="btn" href="/admin/ataskaitos?men={{ prev_m }}">◀</a>
+  <b style="font-size:20px">{{ MONTHS_NOM[month.month - 1] }} {{ month.year }}</b>
+  <a class="btn" href="/admin/ataskaitos?men={{ next_m }}">▶</a>
+  <span style="flex:1"></span>
+  <a class="btn primary" href="/admin/ataskaitos.xlsx?men={{ month.strftime('%Y-%m') }}">⬇ Atsisiųsti Excel</a>
+</div>
+<div class="stats">
+  <div class="stat"><b>{{ tot.n }}</b><span>baigtų valymų</span></div>
+  <div class="stat"><b>{{ tot.hours }}</b><span>valandų</span></div>
+  <div class="stat"><b>{% if tot.pay is not none %}{{ "%.2f"|format(tot.pay) }} €{% else %}—{% endif %}</b><span>iš viso mokėti</span></div>
+</div>
+<div class="panel scroll"><h2>Pagal valytoją</h2>
+  <table><thead><tr><th>Valytoja</th><th>Valymai</th><th>Valandos</th><th>Suma</th></tr></thead>
+  <tbody>{% for name, cid, t in summary %}<tr><td><a href="/admin/valytojos/{{ cid }}#ikainiai">{{ name }}</a></td><td>{{ t.n }}</td><td>{{ t.hours }}</td>
+    <td>{% if t.pay is not none %}<b>{{ "%.2f"|format(t.pay) }} €</b>{% else %}<span class="note">įkainis nenurodytas</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4">Šį mėnesį baigtų valymų nėra.</td></tr>{% endfor %}</tbody></table></div>
+{% if rows %}
+<div class="panel scroll"><h2>Visi valymai</h2>
+  <table><thead><tr><th>Data</th><th>Valytoja</th><th>Objektas</th><th>Pradėjo</th><th>Baigė</th><th>Val.</th><th>Suma</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="t">{{ r.day.strftime("%m-%d") }}</td><td>{{ r.cleaner }}</td><td>{{ short(r.listing_name) }}</td>
+    <td>{{ r.started.strftime("%H:%M") if r.started else "—" }}</td><td>{{ r.finished.strftime("%H:%M") if r.finished else "—" }}</td>
+    <td>{{ r.hours if r.hours is not none else "—" }}</td><td>{{ "%.2f €"|format(r.pay) if r.pay is not none else "—" }}</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+{% endblock %}

@@ -3,7 +3,8 @@
 <h1>{{ c.name }}{% if not c.active %} <span class="note">(išjungta)</span>{% endif %}</h1>
 {% if saved == 'naujas' %}<div class="panel ok">Valytoja pridėta. Jos PIN kodas žemiau: perduokite jį valytojai.</div>
 {% elif saved == 'pin' %}<div class="panel ok">PIN pakeistas. Senas PIN nebeveikia; valytoja turi prisijungti su nauju.</div>
-{% elif saved == 'duomenys' %}<div class="panel ok">Išsaugota.</div>{% endif %}
+{% elif saved == 'duomenys' %}<div class="panel ok">Išsaugota.</div>
+{% elif saved == 'ikainiai' %}<div class="panel ok">Įkainiai išsaugoti.</div>{% endif %}
 {% if error %}<div class="panel err-box" role="alert">{{ error }}</div>{% endif %}
 
 <div class="grid2">
@@ -30,6 +31,19 @@
 <div class="panel"><h2>Priskirti objektai ({{ props|length }})</h2>
   {% if props %}<ul>{% for p in props %}<li>{{ p.name or "?" }} <span class="note">{{ p.city or "" }}</span></li>{% endfor %}</ul>
   {% else %}<p class="note">Nėra. Priskirkite skiltyje „Objektai“.</p>{% endif %}</div>
+
+<form class="panel" id="ikainiai" method="post" action="/admin/valytojos/{{ c.id }}/ikainiai"><h2>Įkainiai (mėnesio ataskaitai)</h2>
+  <p class="note">Galima nurodyti mokestį už vieną valymą, už valandą arba abu. Valandos skaičiuojamos nuo „Pradedu“ iki „Baigiau“. Tuščia – neskaičiuojama.</p>
+  <div class="bar">
+    <label>Už valymą <input type="text" inputmode="decimal" name="rate_job" value="{{ c.rate_job if c.rate_job is not none else '' }}" style="width:90px"> €</label>
+    <label>Už valandą <input type="text" inputmode="decimal" name="rate_hour" value="{{ c.rate_hour if c.rate_hour is not none else '' }}" style="width:90px"> €/val.</label>
+  </div>
+  {% if rate_props %}<p class="note">Kitas mokestis už valymą konkrečiame bute (jei skiriasi, pvz. didesnis butas):</p>
+  <table><tbody>{% for l in rate_props %}<tr><td>{{ l.listing_name }} <span class="note">{{ l.city }}</span></td>
+    <td><input type="text" inputmode="decimal" name="r_{{ l.listing_id }}" value="{{ rates.get(l.listing_id, '') }}" placeholder="{{ c.rate_job if c.rate_job is not none else '' }}" style="width:90px"> €</td></tr>{% endfor %}</tbody></table>{% endif %}
+  <div class="bar" style="margin-top:10px"><button class="btn primary">Išsaugoti įkainius</button>
+    <a class="btn" href="/admin/ataskaitos">Ataskaitos →</a></div>
+</form>
 
 <div class="panel"><h2>Kiti veiksmai</h2><div class="bar">
   <form method="post" action="/admin/valytojos/{{ c.id }}/aktyvi"><button class="btn">{{ '⏸ Laikinai išjungti' if c.active else '▶ Vėl įjungti' }}</button></form>
