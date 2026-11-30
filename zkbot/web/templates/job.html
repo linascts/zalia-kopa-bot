@@ -31,7 +31,7 @@
     <div class="ok-line" style="font-size:22px">Baigta ✓</div>
   {% endif %}
 
-  {% include "_inventory.html" %}
+  <a class="big light inv-link" href="/inventorius/{{ inv_lid }}"><span>📦 Inventorius</span>{% if inv_short %}<span class="inv-chip">{{ inv_short }} trūksta</span>{% else %}<span>›</span>{% endif %}</a>
 
   {% if job.status in ('vyksta', 'problema', 'baigta') %}
   <form method="post" action="/darbas/{{ job.reservation_id }}/nuotrauka" enctype="multipart/form-data" id="nuotraukos">

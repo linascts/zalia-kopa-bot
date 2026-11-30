@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Inventorius{% endblock %}
+{% block bodyclass %}has-tabs{% endblock %}
+{% block body %}
+<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Inventorius</h1></div></header>
+<main class="daypane">
+  <p class="inv-help">Pasirinkite butą ir pažymėkite, kas baigiasi ar ko trūksta.</p>
+  <div class="inv-list">
+  {% for p in props %}
+    <a class="inv-prop" href="/inventorius/{{ p.lid }}">
+      <div class="ip-main">
+        <div class="ip-name">{{ p.name|short }}</div>
+        <div class="ip-meta">{% if p.at %}Pažymėta {{ p.at.strftime("%m-%d %H:%M") }}{% if p.who %} · {{ p.who }}{% endif %}{% else %}Dar nepažymėta{% endif %}</div>
+      </div>
+      {% if p.short %}<i class="inv-chip">{{ p.short }} trūksta</i>{% elif p.at %}<i class="inv-chip good">Viskas gerai</i>{% endif %}
+    </a>
+  {% else %}
+    <p class="muted">Jums dar nepriskirta butų. Paklauskite Lino.</p>
+  {% endfor %}
+  </div>
+</main>
+{% include "_tabs.html" %}
+{% endblock %}

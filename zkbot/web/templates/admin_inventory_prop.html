@@ -1,6 +1,7 @@
 {% extends "admin_base.html" %}{% block main %}
 <p><a href="/admin/inventorius">← Inventorius</a></p>
 <h1>{{ short(p.listing_name) }} <span class="note" style="font-size:16px">{{ p.city }}</span></h1>
+<div class="bar"><a class="btn primary" href="/inventorius/{{ p.listing_id }}">Keisti likučius (kaip valytoja)</a></div>
 {% if ok %}<div class="panel ok">{{ {'1': 'Išsaugota ✓', '2': 'Prekė pridėta ✓', '3': 'Nustatymai nukopijuoti ✓'}.get(ok, 'Išsaugota ✓') }}</div>{% endif %}
 
 <form method="post" action="/admin/inventorius/{{ p.listing_id }}">

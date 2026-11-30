@@ -39,7 +39,7 @@
       <td>{% if ck[0] %}{{ ck[0].strftime("%Y-%m-%d %H:%M") }}{% else %}<span class="note">dar niekada</span>{% endif %}</td>
       <td>{% if ck[1] %}<b style="color:var(--red)">{{ ck[1] }}</b>{% else %}0{% endif %}</td>
       <td>{{ ck[2] }} / {{ ck[3] }}</td>
-      <td><a class="btn" href="/admin/inventorius/{{ p.listing_id }}">Nustatymai</a></td>
+      <td style="white-space:nowrap"><a class="btn" href="/inventorius/{{ p.listing_id }}">Likučiai</a> <a class="btn" href="/admin/inventorius/{{ p.listing_id }}">Nustatymai</a></td>
     </tr>{% endif %}{% endfor %}</tbody>
   </table>
 </div>

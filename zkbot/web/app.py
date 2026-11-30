@@ -551,7 +551,9 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.upsert(job)
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
-        return render("job.html", c=c, job=job, inv_groups=inv.grouped(inv.items(S.db, S.canonical(job.listing_id))), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
+        lid = S.canonical(job.listing_id)
+        return render("job.html", c=c, job=job, inv_lid=lid,
+                      inv_short=sum(1 for i in inv.items(S.db, lid) if i.needs), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
                       taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id))
@@ -590,24 +592,69 @@ def create_app(ctx: Ctx) -> FastAPI:
             return JSONResponse({"ok": True})
         return RedirectResponse(f"/darbas/{rid}#patikra", status_code=303)
 
-    @app.post("/darbas/{rid}/inventorius")
-    def inventory_set(request: Request, rid: str, item: int = Form(...), value: int = Form(...)):
+    # ---- inventory (cleaners): one page per apartment ---------------------------------------
+    def inv_scope(c) -> list[str]:
+        """Her apartments: assigned ones plus any she cleans in the last/next 30 days."""
+        now = ctx.now()
+        ids = {S.canonical(l) for l in S.listing_ids_for_cleaner(c["id"])}
+        ids |= {S.canonical(j.listing_id) for j in S.jobs_for_cleaner(c["id"], now - timedelta(days=30), now + timedelta(days=30))}
+        return sorted(ids, key=prop_name)
+
+    def prop_name(lid: str) -> str:
+        n = S.display_name(lid)
+        if not n:
+            r = S.db.execute("SELECT listing_name FROM jobs WHERE listing_id=? ORDER BY window_start DESC LIMIT 1",
+                             (lid,)).fetchone()
+            n = r[0] if r else lid
+        return n
+
+    def inv_who(request: Request, lid: str):
+        """(cleaner or None for admin) if this person may see the apartment, else raise."""
+        c = cleaner_or_redirect(request)
+        if c:
+            if lid not in inv_scope(c):
+                raise HTTPException(404)
+            return c
+        if is_admin(request):
+            return None
+        raise HTTPException(303, headers={"Location": "/prisijungti"})
+
+    @app.get("/inventorius")
+    def inventory_list(request: Request):
         c = cleaner_or_redirect(request)
         if not c:
-            raise HTTPException(401)
-        job = own_job(c, rid)
-        lid = S.canonical(job.listing_id)
-        res = inv.set_value(S.db, lid, item, value, cleaner_id=c["id"], job_id=rid, now=ctx.now())
+            return RedirectResponse("/admin/inventorius" if is_admin(request) else "/prisijungti", status_code=303)
+        props = []
+        for lid in inv_scope(c):
+            its = inv.items(S.db, lid)
+            last = max((i for i in its if i.updated_at), key=lambda i: i.updated_at, default=None)
+            props.append({"lid": lid, "name": prop_name(lid), "short": sum(1 for i in its if i.needs),
+                          "at": last.updated_at if last else None, "who": last.who if last else None})
+        props.sort(key=lambda p: (-p["short"], p["name"]))
+        return render("inventory_list.html", c=c, props=props, tab="inventorius")
+
+    @app.get("/inventorius/{lid}")
+    def inventory_page(request: Request, lid: str):
+        c = inv_who(request, lid)
+        its = inv.items(S.db, lid)
+        back = request.headers.get("referer", "")
+        back = "/admin/inventorius" if c is None else ("/inventorius" if "/darbas/" not in back else back)
+        return render("inventory_prop.html", c=c, pname=prop_name(lid), inv_groups=inv.grouped(its),
+                      inv_url=f"/inventorius/{lid}", nshort=sum(1 for i in its if i.needs), back=back)
+
+    @app.post("/inventorius/{lid}")
+    def inventory_set(request: Request, lid: str, item: int = Form(...), value: int = Form(...)):
+        c = inv_who(request, lid)
+        res = inv.set_value(S.db, lid, item, value, cleaner_id=c["id"] if c else None, job_id=None, now=ctx.now())
         if res is None:
             raise HTTPException(404)
         it, alert = res
         if alert:
-            name = S.display_name(lid) or job.listing_name
-            S.queue(None, f"Trūksta: {it.name}", f"{_short(name)}\n{it.label}", "/admin/inventorius")
-            S.log(rid, c["id"], f"inventorius: trūksta {it.name} ({it.label})")
+            S.queue(None, f"Trūksta: {it.name}", f"{_short(prop_name(lid))}\n{it.label}", "/admin/inventorius")
+            S.log(None, c["id"] if c else None, f"inventorius: trūksta {it.name} ({it.label})")
         if request.headers.get("x-fetch"):
             return JSONResponse({"ok": True, "value": it.value, "label": it.label, "state": it.state, "hint": it.hint})
-        return RedirectResponse(f"/darbas/{rid}#inventorius", status_code=303)
+        return RedirectResponse(f"/inventorius/{lid}", status_code=303)
 
     async def save_photos(rid: str, files: list[UploadFile], kind: str) -> None:
         for f in files or []:

@@ -20,25 +20,30 @@ def test_job_page_shows_inventory_not_checklist(env):
     c, store, _ = env
     login(c, "4821")
     page = c.get("/darbas/A").text
-    assert 'id="inventorius"' in page and "Kavos kapsulės" in page and "– / 6" in page
-    assert "Kas padaryta" not in page
+    assert 'href="/inventorius/L1"' in page and "Kas padaryta" not in page and "Kavos kapsulės" not in page
+    lst = c.get("/inventorius").text
+    assert 'href="/inventorius/L1"' in lst and "Dovydaitis 94-1B" in lst and "Dar nepažymėta" in lst
+    assert "/inventorius/L2" not in lst
+    page = c.get("/inventorius/L1").text
+    assert "Kavos kapsulės" in page and "– / 6" in page and 'data-url="/inventorius/L1"' in page
+    assert c.get("/inventorius/L2").status_code == 404
 
 
 def test_level_saves_snaps_and_alerts_admin_once(env):
     c, store, _ = env
     login(c, "4821")
     kap = item_id(store, "Kavos kapsulės")
-    r = c.post("/darbas/A/inventorius", data={"item": kap, "value": 40}, headers={"x-fetch": "1"}).json()
+    r = c.post("/inventorius/L1", data={"item": kap, "value": 40}, headers={"x-fetch": "1"}).json()
     assert r == {"ok": True, "value": 50, "label": "½", "state": "ok", "hint": ""}
     assert not [p for p in store.pending() if p["title"].startswith("Trūksta")]
-    r = c.post("/darbas/A/inventorius", data={"item": kap, "value": 0}, headers={"x-fetch": "1"}).json()
+    r = c.post("/inventorius/L1", data={"item": kap, "value": 0}, headers={"x-fetch": "1"}).json()
     assert r["state"] == "out" and r["label"] == "Baigėsi"
-    c.post("/darbas/A/inventorius", data={"item": kap, "value": 0}, headers={"x-fetch": "1"})
+    c.post("/inventorius/L1", data={"item": kap, "value": 0}, headers={"x-fetch": "1"})
     alerts = [p for p in store.pending() if p["title"] == "Trūksta: Kavos kapsulės"]
     assert len(alerts) == 1 and alerts[0]["cleaner_id"] is None and "Dovydaitis 94-1B" in alerts[0]["body"]
     # restocked, then out again -> a new alert
-    c.post("/darbas/A/inventorius", data={"item": kap, "value": 100}, headers={"x-fetch": "1"})
-    c.post("/darbas/A/inventorius", data={"item": kap, "value": 0}, headers={"x-fetch": "1"})
+    c.post("/inventorius/L1", data={"item": kap, "value": 100}, headers={"x-fetch": "1"})
+    c.post("/inventorius/L1", data={"item": kap, "value": 0}, headers={"x-fetch": "1"})
     assert len([p for p in store.pending() if p["title"] == "Trūksta: Kavos kapsulės"]) == 2
     # Darbai card shows the shortage
     assert "Inventorius: 1 trūksta" in c.get("/").text
@@ -48,19 +53,21 @@ def test_count_have_over_target(env):
     c, store, _ = env
     login(c, "4821")
     sp = item_id(store, "Šaukštai")
-    r = c.post("/darbas/A/inventorius", data={"item": sp, "value": 8}, headers={"x-fetch": "1"}).json()
+    r = c.post("/inventorius/L1", data={"item": sp, "value": 8}, headers={"x-fetch": "1"}).json()
     assert r["label"] == "8 / 6" and r["hint"] == "+2 rezerve" and r["state"] == "ok"
-    r = c.post("/darbas/A/inventorius", data={"item": sp, "value": 4}, headers={"x-fetch": "1"}).json()
+    r = c.post("/inventorius/L1", data={"item": sp, "value": 4}, headers={"x-fetch": "1"}).json()
     assert r["state"] == "short" and r["hint"] == "trūksta 2"
     # another cleaner's job: not allowed
-    assert c.post("/darbas/B/inventorius", data={"item": sp, "value": 1}).status_code == 404
+    assert c.post("/inventorius/L2", data={"item": sp, "value": 1}).status_code == 404
+    lst = c.get("/inventorius").text
+    assert "1 trūksta" in lst and "Asta" in lst
 
 
 def test_admin_list_settings_custom_and_copy(env):
     c, store, _ = env
     login(c, "4821")
     kap = item_id(store, "Kavos kapsulės")
-    c.post("/darbas/A/inventorius", data={"item": kap, "value": 0}, headers={"x-fetch": "1"})
+    c.post("/inventorius/L1", data={"item": kap, "value": 0}, headers={"x-fetch": "1"})
     c.get("/atsijungti")
     c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
     page = c.get("/admin/inventorius").text
@@ -83,3 +90,13 @@ def test_admin_list_settings_custom_and_copy(env):
     l2 = {i.name: i for i in inv.items(store.db, "L2")}
     assert "Kava pupelėms" in l2 and "Malkos" in l2 and l2["Šaukštai"].target == 8 and "Kavos kapsulės" not in l2
     assert c.get("/admin/inventorius/L1").status_code == 200
+
+
+def test_admin_edits_stock_too(env):
+    c, store, _ = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    sp = item_id(store, "Šaukštai")
+    assert "Šaukštai" in c.get("/inventorius/L2").text
+    r = c.post("/inventorius/L2", data={"item": sp, "value": 7}, headers={"x-fetch": "1"}).json()
+    assert r["label"] == "7 / 6"
+    assert "administratorius" in c.get("/admin/inventorius?visi=1").text

@@ -1,9 +1,8 @@
 {# Inventory on the job page: tap only what changed; each change saves itself. #}
 {% if inv_groups %}
 {% set nshort = namespace(n=0) %}{% for cat, its in inv_groups %}{% for i in its %}{% if i.needs %}{% set nshort.n = nshort.n + 1 %}{% endif %}{% endfor %}{% endfor %}
-<h2 class="lbl" id="inventorius">Inventorius{% if nshort.n %} · <span class="inv-bad">{{ nshort.n }} trūksta</span>{% endif %}</h2>
-<p class="inv-help">Pažymėkite tik tai, kas pasikeitė. Išsaugoma iškart.</p>
-<div class="inv" data-url="/darbas/{{ job.reservation_id }}/inventorius">
+<p class="inv-help" style="margin-top:14px">Pažymėkite tik tai, kas pasikeitė. Išsaugoma iškart.</p>
+<div class="inv" data-url="{{ inv_url }}">
   {% for cat, its in inv_groups %}
   {% set bad = its|selectattr("needs")|list|length %}
   <details class="inv-cat"{% if bad %} open{% endif %}>
