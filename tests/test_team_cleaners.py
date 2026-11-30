@@ -105,8 +105,8 @@ def test_team_section_lists_other_cleanings_in_her_region_only(env):
     c, *_ = env
     as_cleaner(c, "4821")
     page = c.get("/?d=2026-12-03").text
-    team = page[page.index('<details class="team">'):]
-    assert "Kiti komandos valymai Pajūris" in team
+    team = page[page.index('<section class="team"'):]
+    assert "Kiti komandos valymai · Pajūris" in team
     assert "Kontininku 5A Vila" in team and "Rasa" in team and "laukia" in team
     assert "Krokuvos 60" not in team  # Vilnius is another region
     assert "Genio 9E-2" not in team  # her own job is not repeated
@@ -333,7 +333,7 @@ def test_indexes_exist_and_address_is_shown(env):
     assert {"jobs_start", "jobs_cleaner_start", "stays_listing_in", "outbox_pending"} <= names
     store.save_listings([("L1", "Genio 9E-2", "Kunigiškės", "Genio g. 9E-2, Kunigiškės, Palangos m.")])
     as_cleaner(c, "4821")
-    assert "Genio g. 9E-2, Kunigiškės" in c.get("/?d=2026-12-03").text
+    assert "Genio g. 9E-2, Kunigiškės" not in c.get("/?d=2026-12-03").text  # cards show notes, not the address
     assert "Genio g. 9E-2, Kunigiškės" in c.get("/darbas/A1").text
 
 
@@ -452,7 +452,7 @@ def test_admin_can_switch_off_team_visibility(env):
     c.get("/kalendorius/rodyti?v=visi")  # even with the cookie…
     page = c.get("/kalendorius").text
     assert "Kontininku 5A Vila" not in page[page.index('id="c2"'):] and "who-filter" not in page
-    assert '<details class="team">' not in c.get("/?d=2026-12-03").text  # no team list in Darbai
+    assert '<section class="team"' not in c.get("/?d=2026-12-03").text  # no team list in Darbai
     assert "Perimti valymų negalite" in c.get("/perimti/R1").text
     c.post("/perimti/R1", data={"confirm": "taip"})
     assert store.get("R1").cleaner_id == ids["rasa"]

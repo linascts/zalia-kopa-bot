@@ -150,6 +150,11 @@ class GuestyClient:
         fields = "_id nickname title address.city address.full timezone defaultCheckInTime defaultCheckOutTime active"
         return list(self._paged("/listings", {"fields": fields}))
 
+    def custom_fields(self) -> list[dict[str, Any]]:
+        """The account's custom field definitions (id, key = name shown in Guesty, type)."""
+        body = self.get("/accounts/custom-fields")
+        return body if isinstance(body, list) else body.get("results", body.get("customFields", []))
+
     def reservations_between(self, field: str, start: str, end: str) -> list[dict[str, Any]]:
         """Reservations whose `field` ("checkIn" or "checkOut") falls in [start, end].
 
@@ -214,5 +219,8 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "children": _count(seg, "numberOfChildren"),
             "infants": _count(seg, "numberOfInfants"),
             "pets": _count(seg, "numberOfPets"),
+            # Custom field values (fieldId -> value); only the cleaner-note field is ever shown.
+            "customFields": {c.get("fieldId"): c.get("value") for c in (r.get("customFields") or [])
+                             if isinstance(c, dict) and c.get("fieldId")},
         })
     return records

@@ -166,6 +166,7 @@ class Stay:
     infants: int = 0
     pets: int = 0
     guests: int = 0
+    cleaner_note: str = ""  # from the Guesty reservation custom field for cleaners
 
     @property
     def nights(self) -> int:
@@ -210,6 +211,7 @@ def build_stays(reservations: Iterable[dict[str, Any]], listings: Iterable[dict[
             city=(listing.get("address") or {}).get("city") or "",
             check_in=ci, check_out=co, status=(r.get("status") or "").lower(), channel=channel_of(r),
             adults=adults, children=children, infants=infants, pets=int(r.get("pets") or 0), guests=guests,
+            cleaner_note=str(r.get("cleaner_note") or "").strip()[:1000],
         )
     return sorted(out.values(), key=lambda s: (s.check_in, s.listing_name))
 

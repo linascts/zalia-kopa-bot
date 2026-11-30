@@ -36,7 +36,27 @@ class Snapshot:
     checkin_to: date
 
 
-def make_fetcher(g: GuestyClient):
+# Guesty reservation custom field(s) whose text cleaners may see (comma separated names).
+DEFAULT_NOTE_FIELDS = "Pastabos valytojai"
+
+
+def note_field_ids(defs: list[dict], names: str) -> set[str]:
+    """IDs of the custom fields named like `names` (accents, case and _ vs space ignored)."""
+    from .units import fold
+    wanted = {fold(n).replace("_", " ") for n in names.split(",") if n.strip()}
+    return {d["_id"] for d in defs if d.get("_id") and (
+        fold(d.get("key") or "").replace("_", " ") in wanted or fold(d.get("displayName") or "").replace("_", " ") in wanted)}
+
+
+def with_cleaner_notes(reservations: list[dict], field_ids: set[str]) -> list[dict]:
+    """Copy only the cleaner-note field's text onto each reservation; nothing else is kept."""
+    for r in reservations:
+        cf = r.get("customFields") or {}
+        r["cleaner_note"] = "\n".join(str(cf[f]).strip() for f in field_ids if cf.get(f) not in (None, ""))
+    return reservations
+
+
+def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
     """fetch(first, last) -> Snapshot: cleaning jobs for check-outs first..last, plus
     every stay the calendar needs. Three read-only Guesty requests (plus paging)."""
     def fetch(first: date, last: date, wide: bool = False, alias: dict[str, str] | None = None,
@@ -51,6 +71,11 @@ def make_fetcher(g: GuestyClient):
         departures = g.reservations_between("checkOut", frm.isoformat(), co_to.isoformat())
         arrivals = g.reservations_between("checkIn", frm.isoformat(), ci_to.isoformat())
         everything = departures + arrivals
+        try:
+            ids = note_field_ids(g.custom_fields(), note_fields) if note_fields else set()
+        except Exception:  # notes are a nice-to-have: never let them break the sync
+            ids = set()
+        with_cleaner_notes(everything, ids)
         alias, names = alias or {}, names or {}
         combined = [dict(r, listingId=alias.get(r.get("listingId"), r.get("listingId"))) for r in everything]
         unit_listings = [dict(l, nickname=names[l["_id"]]) if l["_id"] in names else l for l in listings]
@@ -87,7 +112,8 @@ def run_web(host: str, port: int) -> None:
         raise SystemExit("Nustatykite ADMIN_PASSWORD (bent 10 simbolių) .env faile")
     g = GuestyClient(s.guesty_client_id, s.guesty_client_secret, s.token_cache_path)
     public_url = os.environ.get("PUBLIC_URL", f"http://localhost:{port}")
-    app = build(s, make_fetcher(g), admin_password=admin_password,
+    app = build(s, make_fetcher(g, os.environ.get("CLEANER_NOTE_FIELD", DEFAULT_NOTE_FIELDS)),
+                admin_password=admin_password,
                 vapid_subject=os.environ.get("VAPID_SUBJECT", "https://zaliakopa.lt"),
                 secure_cookies=public_url.startswith("https://"), public_url=public_url)
     print(f"Valytojų programėlė: {public_url}   Valdymas: {public_url}/admin")

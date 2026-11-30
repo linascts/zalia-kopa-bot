@@ -196,7 +196,8 @@ def test_job_page_shows_departing_and_arriving_stays(env):
     page = c.get("/darbas/A").text
     assert "Išvyksta" in page and "Atvyksta" in page
     assert "3 suaugę" in page and "11-30 → 12-03" in page
-    assert "2 suaugę, 1 vaikas, 1 kūdikis" in page and "kūdikio lovytę" in page
+    assert "2 suaugę, 1 vaikas, 1 kūdikis" in page
+    assert "kūdikio lovytę" not in page  # an infant doesn't always need a cot: that comes from the note
     assert "Booking.com" not in page and "Užsakė per" not in page  # channel is not cleaners' business
 
 

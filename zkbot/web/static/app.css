@@ -280,3 +280,25 @@ textarea { min-height: 90px; }
 .push-state { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
 .howto p { margin: 6px 0; }
 .kbd { display: inline-block; padding: 0 8px; border-radius: 8px; background: var(--bg); font-weight: 700; }
+
+/* cleaner notes from Guesty ("Pastabos valytojai") */
+.jc-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 12px;
+  background: #fff6d6; color: #5c4400; font-size: 16px; font-weight: 700; white-space: pre-line; }
+.jc-note svg { width: 20px; height: 20px; margin-top: 1px; color: #a07400; }
+.jc-note small { font-weight: 400; }
+@media (prefers-color-scheme: dark) { .jc-note { background: #3b3214; color: #ffe08a; } .jc-note svg { color: #ffd04d; } }
+.row.note-row b { white-space: pre-line; color: #7a5a00; }
+@media (prefers-color-scheme: dark) { .row.note-row b { color: #ffd75e; } }
+.top-addr { display: block; color: #fff; text-decoration: none; }
+.top-addr .maplink { text-decoration: underline; opacity: .9; }
+
+/* other team cleanings: always visible, quieter cards */
+.team { margin-top: 26px; }
+.team-h { font-size: 15px; color: var(--soft); text-transform: uppercase; letter-spacing: .5px; margin: 0 4px 8px; }
+.tc { display: flex; align-items: center; gap: 10px; background: transparent; border: 1px solid var(--line); border-radius: 14px;
+  padding: 10px 12px; margin-bottom: 8px; color: var(--soft); }
+.tc-main { flex: 1; display: grid; grid-template-columns: auto 1fr; column-gap: 10px; }
+.tc-time { font-weight: 700; font-variant-numeric: tabular-nums; grid-row: span 2; font-size: 18px; color: var(--soft); }
+.tc-name { font-weight: 700; color: var(--ink); opacity: .7; }
+.tc-meta { font-size: 15px; }
+.tc.st-baigta { opacity: .6; }

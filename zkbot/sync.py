@@ -142,7 +142,8 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
         if old is None or old.status == "canceled":
             store.upsert_stay(st)
             res.new.append(st)
-        elif old.counts_key() != st.counts_key() or old.status != st.status or old.channel != st.channel:
+        elif (old.counts_key() != st.counts_key() or old.status != st.status or old.channel != st.channel
+              or old.cleaner_note != st.cleaner_note):  # a note change is saved silently
             store.upsert_stay(st)
             if old.counts_key() != st.counts_key():
                 res.changed.append((old, st))

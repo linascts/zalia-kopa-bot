@@ -270,6 +270,7 @@ def create_app(ctx: Ctx) -> FastAPI:
 
         jobs = S.jobs_for_cleaner(c["id"], *day_bounds(day))
         nxt = {j.reservation_id: S.get_stay(j.next_reservation_id) for j in jobs}
+        outs = {j.reservation_id: S.get_stay(j.reservation_id) for j in jobs}
         planned_by_day = planned_in_range(c["id"], horizon, last)
         planned = planned_by_day.get(day, []) if day >= horizon else []
 
@@ -288,7 +289,7 @@ def create_app(ctx: Ctx) -> FastAPI:
 
         done = sum(1 for j in jobs if j.status == "baigta")
         upcoming = [j for j in jobs if j.status != "baigta" and (day != today or j.window_end >= now)]
-        return render("list.html", c=c, jobs=jobs, planned=planned, day=day, today=today, nxt=nxt, strip=strip,
+        return render("list.html", c=c, jobs=jobs, planned=planned, day=day, today=today, nxt=nxt, outs=outs, strip=strip,
                       prev=day - timedelta(days=1) if day > first else None,
                       next=day + timedelta(days=1) if day < last else None,
                       first=first, last=last, tab="darbai", done=done, left=len(jobs) - done,

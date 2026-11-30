@@ -166,6 +166,9 @@ class Store:
             self.db.execute("ALTER TABLE listings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         if "unit_id" not in lcols:
             self.db.execute("ALTER TABLE listings ADD COLUMN unit_id INTEGER")
+        scols = {r[1] for r in self.db.execute("PRAGMA table_info(stays)")}
+        if "cleaner_note" not in scols:
+            self.db.execute("ALTER TABLE stays ADD COLUMN cleaner_note TEXT NOT NULL DEFAULT ''")
         ccols = {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}
         for name, decl in [("pin_enc", "TEXT"), ("deleted", "INTEGER NOT NULL DEFAULT 0"),
                            ("see_team", "INTEGER NOT NULL DEFAULT 1")]:
@@ -410,21 +413,25 @@ class Store:
     def _row_to_stay(r: sqlite3.Row) -> Stay:
         return Stay(r["id"], r["listing_id"], r["listing_name"], r["city"],
                     datetime.fromisoformat(r["check_in"]), datetime.fromisoformat(r["check_out"]),
-                    r["status"], r["channel"], r["adults"], r["children"], r["infants"], r["pets"], r["guests"])
+                    r["status"], r["channel"], r["adults"], r["children"], r["infants"], r["pets"], r["guests"],
+                    r["cleaner_note"] if "cleaner_note" in r.keys() else "")
 
     def has_stays(self) -> bool:
         return self.db.execute("SELECT 1 FROM stays LIMIT 1").fetchone() is not None
 
     def upsert_stay(self, st: Stay) -> None:
         self.db.execute(
-            """INSERT INTO stays VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """INSERT INTO stays (id, listing_id, listing_name, city, check_in, check_out, status, channel,
+                                  adults, children, infants, pets, guests, updated_at, cleaner_note)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, listing_name=excluded.listing_name,
                  city=excluded.city, check_in=excluded.check_in, check_out=excluded.check_out,
                  status=excluded.status, channel=excluded.channel, adults=excluded.adults,
                  children=excluded.children, infants=excluded.infants, pets=excluded.pets,
-                 guests=excluded.guests, updated_at=excluded.updated_at""",
+                 guests=excluded.guests, updated_at=excluded.updated_at, cleaner_note=excluded.cleaner_note""",
             (st.id, st.listing_id, st.listing_name, st.city, st.check_in.isoformat(), st.check_out.isoformat(),
-             st.status, st.channel, st.adults, st.children, st.infants, st.pets, st.guests, self._now()))
+             st.status, st.channel, st.adults, st.children, st.infants, st.pets, st.guests, self._now(),
+             st.cleaner_note))
         self.db.commit()
 
     def get_stay(self, sid: str | None) -> Stay | None:
