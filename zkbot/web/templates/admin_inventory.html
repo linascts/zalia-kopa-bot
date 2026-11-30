@@ -33,7 +33,7 @@
   <h2>Objektai</h2>
   <p class="note">Kiekviename objekte galima išjungti tai, ko ten nėra (pvz. šašlykinės anglys), nustatyti, kiek daiktų turi būti, ir pridėti savų prekių.</p>
   <table class="stack">
-    <thead><tr><th>Objektas</th><th>Paskutinį kartą pažymėta</th><th>Trūksta</th><th>Nepažymėta</th><th></th></tr></thead>
+    <thead><tr><th>Objektas</th><th>Paskutinį kartą pažymėta</th><th>Trūksta</th><th>Dar nežymėta (laikoma, kad yra)</th><th></th></tr></thead>
     <tbody>{% for p in props %}{% if p.listing_id in checked %}{% set ck = checked[p.listing_id] %}<tr>
       <td><b>{{ short(p.listing_name) }}</b> <span class="note">{{ p.city }}</span></td>
       <td>{% if ck[0] %}{{ ck[0].strftime("%Y-%m-%d %H:%M") }}{% else %}<span class="note">dar niekada</span>{% endif %}</td>

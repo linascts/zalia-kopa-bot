@@ -12,7 +12,7 @@
         <div class="ip-name">{{ p.name|short }}</div>
         <div class="ip-meta">{% if p.at %}Pažymėta {{ p.at.strftime("%m-%d %H:%M") }}{% if p.who %} · {{ p.who }}{% endif %}{% else %}Dar nepažymėta{% endif %}</div>
       </div>
-      {% if p.short %}<i class="inv-chip">{{ p.short }} trūksta</i>{% elif p.at %}<i class="inv-chip good">Viskas gerai</i>{% endif %}
+      {% if p.short %}<i class="inv-chip">{{ p.short }} trūksta</i>{% else %}<i class="inv-chip good">Viskas gerai</i>{% endif %}
     </a>
   {% else %}
     <p class="muted">Jums dar nepriskirta butų. Paklauskite Lino.</p>

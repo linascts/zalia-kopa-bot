@@ -25,7 +25,7 @@ def test_job_page_shows_inventory_not_checklist(env):
     assert 'href="/inventorius/L1"' in lst and "Dovydaitis 94-1B" in lst and "Dar nepažymėta" in lst
     assert "/inventorius/L2" not in lst
     page = c.get("/inventorius/L1").text
-    assert "Kavos kapsulės" in page and "– / 6" in page and 'data-url="/inventorius/L1"' in page
+    assert "Kavos kapsulės" in page and "6 / 6" in page and 'data-url="/inventorius/L1"' in page
     assert c.get("/inventorius/L2").status_code == 404
 
 
@@ -100,3 +100,13 @@ def test_admin_edits_stock_too(env):
     r = c.post("/inventorius/L2", data={"item": sp, "value": 7}, headers={"x-fetch": "1"}).json()
     assert r["label"] == "7 / 6"
     assert "administratorius" in c.get("/admin/inventorius?visi=1").text
+
+
+def test_unmarked_items_count_as_all_there(env):
+    c, store, _ = env
+    its = inv.items(store.db, "L1")
+    assert its and not any(i.needs for i in its)
+    sp = next(i for i in its if i.name == "Šaukštai")
+    assert sp.label == "6 / 6" and sp.updated_at is None
+    login(c, "4821")
+    assert "Viskas gerai" in c.get("/inventorius").text

@@ -158,6 +158,8 @@ def items(db: sqlite3.Connection, listing_id: str, *, all_items: bool = False) -
            LEFT JOIN cleaners c ON c.id = k.cleaner_id
            ORDER BY i.sort, i.id""", (listing_id, listing_id))
     out = []
+    # Nothing marked yet = assume it is all there (full / exactly the target), so a new
+    # apartment starts as "Viskas gerai" and cleaners only report what runs out.
     for r in rows:
         on = bool(r["default_on"] if r["s_on"] is None else r["s_on"])
         if not on and not all_items:
@@ -165,7 +167,9 @@ def items(db: sqlite3.Connection, listing_id: str, *, all_items: bool = False) -
         out.append(Item(r["id"], r["category"], r["name"], r["kind"], on,
                         r["target"] if r["s_target"] is None else r["s_target"],
                         DEFAULT_LOW if r["s_low"] is None else r["s_low"],
-                        r["value"], datetime.fromisoformat(r["updated_at"]) if r["updated_at"] else None,
+                        r["value"] if r["value"] is not None else (100 if r["kind"] == LEVEL else
+                                                                   (r["target"] if r["s_target"] is None else r["s_target"])),
+                        datetime.fromisoformat(r["updated_at"]) if r["updated_at"] else None,
                         r["cleaner_id"], r["who"], r["sort"]))
     return out
 

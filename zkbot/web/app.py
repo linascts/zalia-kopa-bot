@@ -1025,7 +1025,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             its = inv.items(S.db, p["listing_id"])
             stamps = [i.updated_at for i in its if i.updated_at]
             checked[p["listing_id"]] = (max(stamps) if stamps else None, sum(1 for i in its if i.needs),
-                                        sum(1 for i in its if i.value is None), len(its))
+                                        sum(1 for i in its if i.updated_at is None), len(its))
             rows += [(i, p) for i in its if i.needs or (visi and i.value is not None)]
         rows.sort(key=lambda r: r[0].urgency)
         totals: dict[str, int] = {}
