@@ -26,6 +26,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 body.has-tabs { padding-bottom: calc(76px + var(--safe-b)); }
+html, body { overflow-x: clip; }  /* a sliding day must never widen the page */
+.daypane { overflow-x: clip; }
 a { color: inherit; }
 svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 h1, h2 { margin: 0; line-height: 1.2; }
@@ -34,22 +36,11 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 10px; }
 
-/* ---- page transitions (cross-document View Transitions, with a CSS fallback) ---- */
-@view-transition { navigation: auto; }
-.daypane { view-transition-name: daypane; }
-.tabs { view-transition-name: tabs; }
-.appbar { view-transition-name: appbar; }
+/* ---- day changes: only the content below the header slides (no page transitions) ---- */
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(daypane) { animation: .18s var(--ease) both fade-out; }
-  ::view-transition-new(daypane) { animation: .26s var(--ease) both fade-in; }
-  html:active-view-transition-type(next)::view-transition-old(daypane) { animation: .22s var(--ease) both out-left; }
-  html:active-view-transition-type(next)::view-transition-new(daypane) { animation: .28s var(--ease) both in-right; }
-  html:active-view-transition-type(prev)::view-transition-old(daypane) { animation: .22s var(--ease) both out-right; }
-  html:active-view-transition-type(prev)::view-transition-new(daypane) { animation: .28s var(--ease) both in-left; }
-  .enter-next .daypane { animation: .28s var(--ease) both in-right; }
-  .enter-prev .daypane { animation: .28s var(--ease) both in-left; }
-  .jc, .summary-card { animation: .32s var(--ease) both rise; }
-  .jc:nth-of-type(2) { animation-delay: .03s; } .jc:nth-of-type(3) { animation-delay: .06s; } .jc:nth-of-type(n+4) { animation-delay: .09s; }
+  .daypane.slide-next { animation: .24s var(--ease) both in-right; }
+  .daypane.slide-prev { animation: .24s var(--ease) both in-left; }
+  .daypane.loading { opacity: .55; transition: opacity .15s; }
 }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; } }
@@ -61,6 +52,22 @@ h1, h2 { margin: 0; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+/* compact Darbai header: month + date picker + Šiandien in one row, then the strip */
+.appbar.compact { padding-top: calc(6px + var(--safe-t)); padding-bottom: 8px; }
+.appbar.compact .month { font-size: 21px; }
+.appbar-actions { display: flex; align-items: center; gap: 8px; }
+.iconbtn.icononly { width: 44px; padding: 0; justify-content: center; }
+.iconbtn.icononly svg { width: 22px; height: 22px; }
+.appbar.compact .wstrip { padding-top: 8px; }
+.banner-wrap { max-width: 640px; margin: 0 auto; padding: 12px 16px 0; }
+.banner-wrap:has(> [hidden]) { display: none; }
+.dayhead { margin: 0 0 10px; }
+.dayhead .roundbtn { width: 46px; height: 46px; }
+.daytitle { flex: 1; text-align: center; font-size: 19px; margin: 0; }
+.daytitle .rel { color: var(--green2); }
+.summary-line { background: var(--paper); border-radius: 16px; padding: 12px 16px; margin-bottom: 14px; box-shadow: var(--shadow); }
+.summary-line .sum-text { font-size: 17px; }
+.summary-line .bar { margin: 8px 0 0; height: 8px; }
 
 /* ---- app bar with sticky week strip ---- */
 .appbar {

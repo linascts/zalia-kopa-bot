@@ -102,7 +102,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
           days: int = DAYS, mine_ids: set[str] | None = None,
           marker_label: Callable[[Job], str] | None = None,
           planned_from: date | None = None, planned_url: Callable[[Stay], str | None] | None = None,
-          ) -> tuple[list[Col], list[Row]]:
+          clip_right: bool = True) -> tuple[list[Col], list[Row]]:
     """`listings` rows need listing_id, listing_name, city. Jobs give the 🧹 markers.
 
     With `mine_ids`, rows for those listings come first (mine=True) and every other
@@ -139,12 +139,14 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             continue
         a = (st.check_in.date() - start).days + 0.5
         b = (st.check_out.date() - start).days + 0.5
-        lo, hi = max(a, 0.0), min(b, float(days))
-        if hi <= lo:
+        # With clip_right=False a stay is drawn to its real end even past this range, so the
+        # chunked calendar shows one continuous bar (the next chunk then skips it).
+        lo, hi = max(a, 0.0), (min(b, float(days)) if clip_right else b)
+        if hi <= lo or lo >= days:
             continue
         job = jobs_by_res.get(st.id)
         row.bars.append(Bar(
-            st, lo, hi - lo, a < 0, b > days,
+            st, lo, hi - lo, a < 0, clip_right and b > days,
             guests_text(st.adults, st.children, st.infants, st.pets, short=True),
             CHANNELS.get(st.channel, "Kita"),
             guests_text(st.adults, st.children, st.infants, st.pets),

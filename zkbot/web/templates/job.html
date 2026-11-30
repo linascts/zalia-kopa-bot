@@ -5,7 +5,7 @@
 <div class="top">
   <a class="back" href="/{% if job.window_start.date() != today %}?d={{ job.window_start.date().isoformat() }}{% endif %}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
-  <div class="hi">{{ job.listing_name }}</div>
+  <div class="hi">{{ job.listing_name|short }}</div>
   <div class="date">{{ lt_date(job.window_start.date()) }} · {{ job.window_start.strftime("%H:%M") }}</div>
   {% if address %}<div class="top-addr">📍 {{ address }}</div>{% endif %}
 </div>

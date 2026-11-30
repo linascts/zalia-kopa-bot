@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <div class="top"><a class="back" href="/darbas/{{ job.reservation_id }}">← Atgal</a>
-  <div class="hi">Kas nutiko?</div><div class="date">{{ job.listing_name }}</div></div>
+  <div class="hi">Kas nutiko?</div><div class="date">{{ job.listing_name|short }}</div></div>
 <main>
   <form method="post" enctype="multipart/form-data">
     {% for p in PROBLEMS %}

@@ -67,26 +67,86 @@
   document.querySelectorAll('input[data-autosubmit]').forEach(i =>
     i.addEventListener('change', () => { if (i.files.length) { i.closest('label').firstChild.textContent = '⏳ Įkeliama… '; i.form.submit(); } }));
 
-  // ---- Day navigation: direction-aware page transitions, swipe, centred week strip ----
-  const setDir = d => { try { sessionStorage.setItem('zk-dir', d); } catch (e) {} };
-  const current = (document.querySelector('.wday.on') || {}).dataset;
-  document.addEventListener('click', e => {
-    const a = e.target.closest('a[data-dir], .wday');
-    if (!a) return;
-    if (a.dataset.dir) setDir(a.dataset.dir);
-    else if (current && a.dataset.date) setDir(a.dataset.date > current.date ? 'next' : 'prev');
-  });
-
+  // ---- Darbai: change days in place. Only the content under the header is swapped and
+  // slides; the header and the strip never re-render. Plain links still work without JS.
+  const pane0 = document.getElementById('daypane');
   const strip = document.getElementById('wstrip');
   const month = document.getElementById('month-label');
-  if (strip) {
-    const on = strip.querySelector('.wday.on');
-    if (on) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.clientWidth) / 2 - strip.offsetLeft;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cache = new Map();   // day -> Promise<Document>
+
+  function centre(chip, smooth) {
+    if (!strip || !chip) return;
+    const x = chip.offsetLeft - (strip.clientWidth - chip.clientWidth) / 2 - strip.offsetLeft;
+    strip.scrollTo({ left: x, behavior: smooth && !calm ? 'smooth' : 'auto' });
+  }
+
+  function load(day) {
+    if (!cache.has(day)) {
+      cache.set(day, fetch('/?d=' + day, { credentials: 'same-origin' })
+        .then(r => { if (!r.ok || r.redirected) throw new Error('nav'); return r.text(); })
+        .then(t => new DOMParser().parseFromString(t, 'text/html'))
+        .catch(e => { cache.delete(day); throw e; }));
+    }
+    return cache.get(day);
+  }
+
+  function prefetchAround(pane) {
+    pane.querySelectorAll('.dayhead a[data-day]').forEach(a => load(a.dataset.day).catch(() => {}));
+  }
+
+  async function goDay(day) {
+    const pane = document.getElementById('daypane');
+    if (!pane || !day || day === pane.dataset.day) return;
+    const dir = day > pane.dataset.day ? 'next' : 'prev';
+    pane.classList.add('loading');
+    let doc;
+    try { doc = await load(day); } catch (e) { location.href = '/?d=' + day; return; }
+    const fresh = doc.getElementById('daypane');
+    if (!fresh) { location.href = '/?d=' + day; return; }
+    fresh.classList.add('slide-' + dir);
+    pane.replaceWith(fresh);
+    history.replaceState({ day }, '', '/?d=' + day);
+    // header state: selected chip, month, Šiandien pill
+    if (strip) {
+      strip.querySelectorAll('.wday.on').forEach(c => { c.classList.remove('on'); c.removeAttribute('aria-current'); });
+      const chip = strip.querySelector('.wday[data-day="' + day + '"]');
+      if (chip) { chip.classList.add('on'); chip.setAttribute('aria-current', 'date'); centre(chip, true); }
+    }
+    if (month) month.textContent = fresh.dataset.month;
+    const pill = document.getElementById('pill-today');
+    if (pill) pill.classList.toggle('is-today', pill.dataset.day === day);
+    const pick = document.querySelector('.pick input[type=date]');
+    if (pick) { pick.value = day; pick.dataset.orig = day; }
+    window.scrollTo({ top: 0 });
+    prefetchAround(fresh);
+  }
+
+  if (pane0 && strip) {
+    document.addEventListener('click', e => {
+      const a = e.target.closest('a.wday[data-day], .dayhead a[data-day], #pill-today');
+      if (!a || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      goDay(a.dataset.day);
+    });
+    // swipe left/right on the day's content
+    let x0 = null, y0 = 0;
+    document.addEventListener('touchstart', e => {
+      if (!e.target.closest('#daypane')) { x0 = null; return; }
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    }, { passive: true });
+    document.addEventListener('touchend', e => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      const a = document.querySelector(dx < 0 ? '.dayhead a[data-dir="next"]' : '.dayhead a[data-dir="prev"]');
+      if (a) goDay(a.dataset.day);
+    });
+    // month label follows the strip while it is scrolled by hand
     let raf = 0;
     strip.addEventListener('scroll', () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        // Month label follows the day in the middle of the strip.
         const mid = strip.scrollLeft + strip.clientWidth / 2;
         let best = null, dist = 1e9;
         for (const d of strip.children) {
@@ -96,28 +156,17 @@
         if (best && month && month.textContent !== best.dataset.month) month.textContent = best.dataset.month;
       });
     }, { passive: true });
+    prefetchAround(pane0);
   }
 
-  const pane = document.getElementById('daypane');
-  if (pane && document.querySelector('.dayhead')) {
-    let x0 = null, y0 = 0;
-    pane.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-    pane.addEventListener('touchend', e => {
-      if (x0 === null) return;
-      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return;   // mostly-horizontal swipes only
-      const a = document.querySelector(dx < 0 ? '.dayhead a[data-dir="next"]' : '.dayhead a[data-dir="prev"]');
-      if (a) { setDir(a.dataset.dir); location.href = a.href; }
-    });
-  }
-
-  // Date picker: open the native picker; load the day once the choice is complete.
+  // Date picker: open the native picker; go to the day once the choice is complete.
   document.querySelectorAll('.pick input[type=date]').forEach(inp => {
     inp.addEventListener('click', () => { try { inp.showPicker(); } catch (e) {} });
     let t;
     const go = () => {
       clearTimeout(t);
-      if (inp.value && inp.value !== inp.dataset.orig) { setDir(inp.value > inp.dataset.orig ? 'next' : 'prev'); inp.form.submit(); }
+      if (!inp.value || inp.value === inp.dataset.orig) return;
+      if (pane0 && strip) goDay(inp.value); else inp.form.submit();
     };
     inp.addEventListener('change', () => { clearTimeout(t); t = setTimeout(go, 700); });
     inp.addEventListener('blur', go);

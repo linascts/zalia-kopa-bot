@@ -74,7 +74,7 @@ def test_strip_scrolls_from_last_week_to_six_weeks_ahead_and_marks_the_day(env):
     days = strip_days(page)
     assert days[0] == "2026-11-24" and days[-1] == "2027-05-30" and len(days) == 188
     assert re.search(r'class="wday on today[^"]*"[^>]*data-date="2026-12-01"', page)
-    assert 'href="/?d=2026-12-02" data-dir="next"' in page and 'data-dir="prev"' in page
+    assert 'href="/?d=2026-12-02" data-day="2026-12-02" data-dir="next"' in page and 'data-dir="prev"' in page
     page = c.get("/?d=2026-12-10").text
     assert re.search(r'class="wday on[^"]*"[^>]*data-date="2026-12-10"', page)
     assert "Gruodis 2026" in page and "Šiandien</a>" in page
@@ -85,7 +85,7 @@ def test_planned_cleanings_beyond_job_horizon_come_from_reservations(env):
     as_cleaner(c, "4821")
     page = c.get("/?d=2026-12-21").text  # day 20: check-out of F1, F2 arrives same day
     assert "Planuojamas" in page and "Genio 9E-2" in page
-    assert "3 suaugę, 2 vaikai" in page and '<div class="sum-n">1</div><div class="sum-l">planuojami' in page
+    assert "3 suaugę, 2 vaikai" in page and "<b>1 planuojamas</b>" in page
     assert "/darbas/F1" not in page  # no job page yet
     # the strip shows the planned count on that day
     assert re.search(r'class="wday on[^"]*plan[^"]*"[^>]*data-date="2026-12-21"[\s\S]*?<i class="cnt">1</i>', page)
@@ -96,7 +96,7 @@ def test_browsing_is_limited_to_the_known_window(env):
     as_cleaner(c, "4821")
     page = c.get("/?d=2027-05-30").text  # day 180 = last browsable day
     assert 'aria-label="Kita diena"' not in page
-    assert "Labas, Asta!" in c.get("/?d=2027-06-10").text  # too far: back to today
+    assert 'id="daypane" data-day="2026-12-01"' in c.get("/?d=2027-06-10").text  # too far: back to today
 
 
 # ---- team overview -------------------------------------------------------------------------
@@ -459,3 +459,35 @@ def test_admin_can_switch_off_team_visibility(env):
 
     admin.post(f"/admin/valytojos/{ids['asta']}", data={"name": "Asta", "region": "Pajūris", "see_team": "1"})
     assert store.cleaner(ids["asta"])["see_team"] == 1
+
+
+# ---- continuous stays, short names, no page transitions ----------------------------------------
+
+def test_a_stay_across_chunk_seams_is_one_bar(env):
+    c, store, *_ = env
+    # a long stay on her property crossing the today seam (chunks start at 11-17, 12-01, 12-15)
+    sync_stays(store, [stay("LONG", "L1", -5, 20)], checkout_from=NOW.date(), checkout_to=NOW.date() + timedelta(days=45),
+               checkin_from=NOW.date(), checkin_to=NOW.date() + timedelta(days=45))
+    as_cleaner(c, "4821")
+    page = c.get("/kalendorius").text
+    assert page.count('data-stay="LONG"') == 1           # drawn once, by the first chunk it appears in
+    bar = re.search(r'data-stay="LONG"[^>]*style="left:calc\(var\(--w\) \* ([\d.]+)[^;]*;width:calc\(var\(--w\) \* ([\d.]+)', page)
+    assert float(bar.group(1)) == 9.5 and float(bar.group(2)) == 25.0   # runs on past its chunk
+
+
+def test_cleaner_pages_use_short_property_names(env):
+    c, store, *_ = env
+    store.save_listings([("L1", "Genio 9E-2 (Aiste)", "Kunigiškės", "")])
+    j = store.get("A1"); j.listing_name = "Genio 9E-2 (Aiste)"; store.upsert(j)
+    as_cleaner(c, "4821")
+    day = c.get("/?d=2026-12-03").text
+    assert "Genio 9E-2" in day and "(Aiste)" not in day
+    assert "(Aiste)" not in c.get("/darbas/A1").text
+
+
+def test_no_cross_page_view_transitions_left():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "zkbot" / "web"
+    css = (web / "static" / "app.css").read_text()
+    base = (web / "templates" / "base.html").read_text()
+    assert "@view-transition" not in css and "pagereveal" not in base

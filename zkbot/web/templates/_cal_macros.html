@@ -20,7 +20,8 @@
   {%- for c in chunk.cols %}{% if c.day.day == 1 %}<div class="c2-mline" style="left:calc(var(--w) * {{ loop.index0 }})"></div>{% endif %}{% endfor %}
   {%- for b in r.bars %}
   <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
-     data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)"
+     data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
+     style="left:calc(var(--w) * {{ b.left }}{% if not b.cut_left %} + 2px{% endif %});width:calc(var(--w) * {{ b.width }} - {% if b.cut_left %}2px{% else %}4px{% endif %})"
      aria-label="Svečiai: {{ b.guests_long }}">{{ b.label }}</a>
   {%- endfor %}
   {%- for m in r.markers %}

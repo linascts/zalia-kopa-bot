@@ -49,7 +49,7 @@ def test_cleaner_sees_only_her_jobs_and_flow(env):
     c, store, pushes = env
     assert login(c, "4821").headers["location"] == "/"
     page = c.get("/").text
-    assert "Labas, Asta!" in page and "Dovydaitis 94-1B" in page and "Krokuvos 60" not in page
+    assert 'id="daypane"' in page and "Dovydaitis 94-1B" in page and "Krokuvos 60" not in page
     assert "Naujas! Atidarykite" in page
     assert c.get("/darbas/B").status_code == 404  # not hers
 

@@ -180,13 +180,14 @@ def test_cleaner_can_open_any_day_with_arrows_and_date(env):
     c, _ = env
     c.post("/prisijungti", data={"pin": "4821"})
     today = c.get("/").text
-    assert "Labas, Asta!" in today and "Valymų nėra" in today
-    assert 'href="/?d=2026-12-02" data-dir="next"' in today and 'type="date"' in today
+    assert 'id="daypane" data-day="2026-12-01"' in today and "Valymų nėra" in today
+    assert 'href="/?d=2026-12-02" data-day="2026-12-02" data-dir="next"' in today and 'type="date"' in today
+    assert "KITAS" not in today and "Labas," not in today  # compact header, no "next" block
     day = c.get("/?d=2026-12-03").text
     assert "Dovydaitis 94-1B" in day and "2 suaugę, 1 vaikas, 1 kūdikis" in day and "3 naktys" in day
     assert "Kalendorius" in day
     assert "Rytoj" in c.get("/?d=2026-12-02").text
-    assert "Labas, Asta!" in c.get("/?d=not-a-date").text  # bad input -> today
+    assert 'data-day="2026-12-01"' in c.get("/?d=not-a-date").text  # bad input -> today
 
 
 def test_job_page_shows_departing_and_arriving_stays(env):

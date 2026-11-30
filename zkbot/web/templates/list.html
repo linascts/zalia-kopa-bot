@@ -4,27 +4,25 @@
 {% block bodyclass %}has-tabs{% endblock %}
 {% block body %}
 {% set rel = rel_day(day, today) %}
-<header class="appbar">
+<header class="appbar compact">
   <div class="appbar-row">
-    <div class="hello">Labas, {{ c.name }}!</div>
-    <form class="pick" action="/" method="get">
-      <label class="iconbtn" title="Pasirinkti datą">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-        <span>Data</span>
-        <input type="date" name="d" value="{{ day.isoformat() }}" data-orig="{{ day.isoformat() }}"
-               min="{{ first.isoformat() }}" max="{{ last.isoformat() }}" aria-label="Pasirinkti datą">
-      </label>
-      <noscript><button class="iconbtn">Rodyti</button></noscript>
-    </form>
-  </div>
-  <div class="appbar-row month-row">
     <div class="month" id="month-label">{{ MONTHS_NOM[day.month - 1] }} {{ day.year }}</div>
-    <a class="pill-today {% if day == today %}is-today{% endif %}" href="/" data-dir="{% if day > today %}prev{% else %}next{% endif %}">Šiandien</a>
+    <div class="appbar-actions">
+      <form class="pick" action="/" method="get">
+        <label class="iconbtn icononly" title="Pasirinkti datą" aria-label="Pasirinkti datą">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+          <input type="date" name="d" value="{{ day.isoformat() }}" data-orig="{{ day.isoformat() }}"
+                 min="{{ first.isoformat() }}" max="{{ last.isoformat() }}" aria-label="Pasirinkti datą">
+        </label>
+        <noscript><button class="iconbtn">Rodyti</button></noscript>
+      </form>
+      <a class="pill-today {% if day == today %}is-today{% endif %}" id="pill-today" href="/?d={{ today.isoformat() }}" data-day="{{ today.isoformat() }}">Šiandien</a>
+    </div>
   </div>
   <nav class="wstrip" id="wstrip" aria-label="Dienos">
     {% for s in strip %}
     <a href="/?d={{ s.day.isoformat() }}" class="wday{% if s.on %} on{% endif %}{% if s.today %} today{% endif %}{% if s.plan %} plan{% endif %}{% if s.day.weekday() >= 5 %} we{% endif %}"
-       data-month="{{ MONTHS_NOM[s.day.month - 1] }} {{ s.day.year }}" data-date="{{ s.day.isoformat() }}"
+       data-month="{{ MONTHS_NOM[s.day.month - 1] }} {{ s.day.year }}" data-date="{{ s.day.isoformat() }}" data-day="{{ s.day.isoformat() }}"
        {% if s.on %}aria-current="date"{% endif %} aria-label="{{ lt_date(s.day) }}: {% if s.n %}{{ s.n }} valym.{% else %}valymų nėra{% endif %}">
       <span class="wd">{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][s.day.weekday()] }}</span>
       <b>{{ s.day.day }}</b>
@@ -40,42 +38,26 @@
   </script>
 </header>
 
-<main class="daypane" id="daypane">
+<div class="banner-wrap">{% include "_push_banner.html" %}</div>
+
+<main class="daypane" id="daypane" data-day="{{ day.isoformat() }}" data-month="{{ MONTHS_NOM[day.month - 1] }} {{ day.year }}">
   <div class="dayhead">
-    {% if prev %}<a class="roundbtn" href="/?d={{ prev.isoformat() }}" data-dir="prev" aria-label="Ankstesnė diena">
+    {% if prev %}<a class="roundbtn" href="/?d={{ prev.isoformat() }}" data-day="{{ prev.isoformat() }}" data-dir="prev" aria-label="Ankstesnė diena">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>{% else %}<span class="roundbtn off"></span>{% endif %}
-    <div class="daytitle">
-      {% if rel %}<div class="rel">{{ rel }}</div>{% endif %}
-      <h1>{{ WEEKDAYS[day.weekday()]|capitalize }}, {{ MONTHS[day.month - 1] }} {{ day.day }} d.</h1>
-    </div>
-    {% if next %}<a class="roundbtn" href="/?d={{ next.isoformat() }}" data-dir="next" aria-label="Kita diena">
+    <h1 class="daytitle">{{ ["Pr.","An.","Tr.","Kt.","Pn.","Št.","Sk."][day.weekday()] }}, {{ MONTHS[day.month - 1] }} {{ day.day }}{% if rel %} · <span class="rel">{{ rel }}</span>{% endif %}</h1>
+    {% if next %}<a class="roundbtn" href="/?d={{ next.isoformat() }}" data-day="{{ next.isoformat() }}" data-dir="next" aria-label="Kita diena">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span class="roundbtn off"></span>{% endif %}
   </div>
 
-  {% include "_push_banner.html" %}
-
-  <section class="summary-card" aria-label="Dienos suvestinė">
+  <section class="summary-line" aria-label="Dienos suvestinė">
     {% if jobs %}
-      <div class="sum-top">
-        <div><div class="sum-n">{{ jobs|length }}</div><div class="sum-l">{% if jobs|length == 1 %}valymas{% elif jobs|length < 10 %}valymai{% else %}valymų{% endif %}</div></div>
-        <div class="sum-progress">
-          <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ jobs|length }}" aria-valuenow="{{ done }}"><i style="width:{{ (100 * done / jobs|length)|round|int }}%"></i></div>
-          <div class="sum-l">{% if left %}Liko {{ left }} · baigta {{ done }}{% else %}Visi baigti ✓{% endif %}</div>
-        </div>
-      </div>
-      {% if next_job %}
-      <a class="sum-next" href="/darbas/{{ next_job.reservation_id }}">
-        <span class="sum-next-l">Kitas</span>
-        <b>{{ next_job.window_start.strftime("%H:%M") }} · {{ next_job.listing_name }}</b>
-        <span class="addr">{{ addr.get(next_job.listing_id) or next_job.city }}</span>
-      </a>
-      {% endif %}
+      <div class="sum-text"><b>{{ jobs|length }} {% if jobs|length == 1 %}valymas{% elif jobs|length < 10 %}valymai{% else %}valymų{% endif %}</b>
+        {% if left %} · liko {{ left }} · baigta {{ done }}{% else %} · visi baigti ✓{% endif %}</div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ jobs|length }}" aria-valuenow="{{ done }}"><i style="width:{{ (100 * done / jobs|length)|round|int }}%"></i></div>
     {% elif planned %}
-      <div class="sum-top"><div><div class="sum-n">{{ planned|length }}</div><div class="sum-l">planuojami</div></div>
-        <p class="sum-note">Tai preliminarūs valymai pagal rezervacijas. Tikslios detalės atsiras likus 2 savaitėms.</p></div>
+      <div class="sum-text"><b>{{ planned|length }} planuojam{% if planned|length == 1 %}as{% else %}i{% endif %}</b> · detalės atsiras likus 2 savaitėms</div>
     {% else %}
-      <div class="empty"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><path d="M15 25l6 6 12-13"/></svg>
-        <div><b>Valymų nėra</b><span>Šią dieną jums nieko nesuplanuota.</span></div></div>
+      <div class="sum-text muted">Valymų nėra</div>
     {% endif %}
   </section>
 
@@ -88,7 +70,7 @@
       <span class="jc-time">{{ j.window_start.strftime("%H:%M") }}{% if same %}<small>–{{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</span>
       <span class="pill p-{{ j.status }}">{{ STATUS[j.status] }}{% if j.status == 'baigta' %} ✓{% endif %}</span>
     </div>
-    <div class="jc-name">{{ j.listing_name }}</div>
+    <div class="jc-name">{{ j.listing_name|short }}</div>
     <div class="jc-addr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>{{ addr.get(j.listing_id) or j.city }}</div>
     {% if n %}<div class="jc-guests"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.4 3.2-5 6-5s5.2 1.6 6 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.3c1.6.6 2.6 2 3 4.7"/></svg>
       <span>Atvyksta {% if same %}<b>{{ n.check_in.strftime("%H:%M") }}</b>{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b> · {{ nights_text(n.nights) }}</span></div>
@@ -107,7 +89,7 @@
   <div class="jc plan">
     <div class="jc-top"><span class="jc-time">{{ st.check_out.strftime("%H:%M") }}{% if p.same_day %}<small>–{{ n.check_in.strftime("%H:%M") }}</small>{% endif %}</span>
       <span class="pill p-plan">Planuojamas</span></div>
-    <div class="jc-name">{{ st.listing_name }}</div>
+    <div class="jc-name">{{ st.listing_name|short }}</div>
     <div class="jc-addr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>{{ addr.get(st.listing_id) or st.city }}</div>
     {% if n %}<div class="jc-guests"><span>Atvyksta {% if p.same_day %}{{ n.check_in.strftime("%H:%M") }}{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b> · {{ nights_text(n.nights) }}</span></div>{% endif %}
   </div>
@@ -118,7 +100,7 @@
     <summary>Kiti komandos valymai {% for reg, items in team %}{{ reg }}{% if not loop.last %}, {% endif %}{% endfor %} šią dieną ({{ team|sum(attribute=1, start=[])|length }})</summary>
     {% for reg, items in team %}
       {% if team|length > 1 %}<div class="team-reg">{{ reg }}</div>{% endif %}
-      <ul>{% for j, who, can in items %}<li><span class="t">{{ j.window_start.strftime("%H:%M") }}</span> {{ j.listing_name }} · <b>{{ who }}</b> · {{ STATUS[j.status]|lower }}
+      <ul>{% for j, who, can in items %}<li><span class="t">{{ j.window_start.strftime("%H:%M") }}</span> {{ j.listing_name|short }} · <b>{{ who }}</b> · {{ STATUS[j.status]|lower }}
         {% if can %}<a class="take" href="/perimti/{{ j.reservation_id }}">Perimu</a>{% endif %}</li>{% endfor %}</ul>
     {% endfor %}
   </details>

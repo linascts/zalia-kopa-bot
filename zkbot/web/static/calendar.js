@@ -86,6 +86,13 @@
         if (!row) return;
         if (side === 'prev') row.prepend(t.content); else row.append(t.content);
       });
+      // One bar per stay: keep the leftmost (it runs to the stay's end), drop repeats.
+      box.querySelectorAll('.c2-row[data-row]').forEach(row => {
+        const seen = new Set();
+        row.querySelectorAll('.c2-bar[data-stay]').forEach(b => {
+          if (seen.has(b.dataset.stay)) b.remove(); else seen.add(b.dataset.stay);
+        });
+      });
       // Prepending widens the grid on the left: shift the scroll so nothing jumps.
       if (side === 'prev') box.scrollLeft += box.scrollWidth - before;
     } catch (e) { /* offline: try again on the next scroll */ }

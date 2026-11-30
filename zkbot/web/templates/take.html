@@ -8,7 +8,7 @@
 <main>
   {% if job %}
   <div class="card take-card">
-    <div class="name">{{ job.listing_name }}</div>
+    <div class="name">{{ job.listing_name|short }}</div>
     <div class="addr">{{ job.city }}</div>
     <div class="time" style="margin-top:12px">{{ lt_date(job.window_start.date()) }}</div>
     <div class="time">{{ job.window_start.strftime("%H:%M") }}{% if job.next_reservation_id and job.window_end.date() == job.window_start.date() %} <small>iki {{ job.window_end.strftime("%H:%M") }}</small>{% endif %}</div>

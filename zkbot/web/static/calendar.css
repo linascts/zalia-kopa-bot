@@ -105,7 +105,7 @@
   color:#fff;background:var(--green2);border-radius:99px;padding:1px 6px;line-height:13px}
 .c2-day.mstart{box-shadow:inset 2px 0 0 var(--green2)}
 .c2-day.mstart b{margin-top:10px}
-.c2-mline{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--green2);opacity:.55;z-index:1}
+.c2-mline{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--green2);opacity:.45;z-index:1}
 #cal-month{display:inline-block}
 #cal-month.swap{animation:mswap .35s var(--ease)}
 @keyframes mswap{from{opacity:0;transform:translateY(-6px)}}
@@ -121,7 +121,7 @@
 .c2-chunk{position:relative;flex:none;width:calc(var(--w) * 14);
   background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:var(--w) 100%}
 .c2-hchunk{background:none}
-.c2-todaycol{position:absolute;top:0;bottom:0;width:var(--w);background:rgba(43,122,75,.10)}
+.c2-todaycol{position:absolute;top:0;bottom:0;width:var(--w);background:rgba(43,122,75,.10);z-index:0}
 .c2-group{position:relative;background:var(--bg);border-bottom:1px solid var(--line)}
 .c2-group span{position:sticky;left:0;display:inline-block;padding:6px 12px;font-weight:700;font-size:13px}
 .c2-group.quiet span{color:var(--soft)}
@@ -173,3 +173,8 @@
   font-size:14px;font-weight:700;color:var(--soft);text-decoration:none}
 .who-filter a.on{background:var(--green);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .who-filter a:active{transform:scale(.95)}
+
+/* stays: one continuous bar, above the today highlight and month lines */
+.c2-bar{z-index:2;box-shadow:none;border:1px solid #b9d9c3}
+.c2-bar.cl{border-left:0}
+@media(prefers-color-scheme:dark){.c2-bar{border-color:#2f5c40}}

@@ -7,6 +7,7 @@ Opening a job counts as "I saw it" and stops the reminders.
 from __future__ import annotations
 
 import base64
+import re
 import hashlib
 from dataclasses import replace
 import hmac
@@ -145,6 +146,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             digest.update(f.name.encode() + f.read_bytes())
     asset_v = digest.hexdigest()[:10]
     env.globals["v"] = asset_v
+    # Property names as cleaners know them: "Krokuvos 60 (Linas)" -> "Krokuvos 60".
+    env.filters["short"] = lambda n: " ".join(re.sub(r"\s*\([^)]*\)", "", n or "").split()) or (n or "")
 
     @app.middleware("http")
     async def cache_headers(request: Request, call_next):
@@ -470,7 +473,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                          days=CHUNK, mine_ids=mine, marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta"),
                          planned_from=today + timedelta(days=JOB_HORIZON_DAYS),
                          planned_url=lambda st: f"/?d={st.check_out.date().isoformat()}"
-                         if st.listing_id in mine else None)
+                         if st.listing_id in mine else None, clip_right=False)
 
     def chunk_bounds(today: date) -> tuple[date, date]:
         """First and last chunk start the calendar may load (−60 … +180 days)."""
@@ -489,6 +492,13 @@ def create_app(ctx: Ctx) -> FastAPI:
         for st_ in starts:
             cols, rows = cleaner_chunk(c, st_, scope)
             chunks.append({"start": st_, "cols": cols, "rows": rows, "by_id": {r.listing_id: r for r in rows}})
+        # One bar per stay: a stay already drawn (to its end) by an earlier chunk isn't drawn again.
+        seen: dict[str, set[str]] = {}
+        for ch in chunks:
+            for r in ch["rows"]:
+                ids = seen.setdefault(r.listing_id, set())
+                r.bars = [b for b in r.bars if b.stay.id not in ids]
+                ids.update(b.stay.id for b in r.bars)
         lo, hi = chunk_bounds(today)
         return render("calendar.html", c=c, chunks=chunks, rows=chunks[0]["rows"], today=today, tab="kalendorius",
                       chunk_days=CHUNK, min_start=lo, max_start=hi, other_regions=", ".join(sorted(scope[2])),
