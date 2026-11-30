@@ -505,3 +505,20 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .tc.help { border-left: 4px solid var(--orange); }
 .help-tag { color: var(--orange); }
 .lbl[id] { scroll-margin-top: 90px; }
+
+/* ---- apartment guide ---- */
+.gal { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 0 -16px; padding: 0 16px;
+  scrollbar-width: none; overscroll-behavior-x: contain; }
+.gal::-webkit-scrollbar { display: none; }
+.gal figure { flex: 0 0 100%; margin: 0; scroll-snap-align: center; }
+.gal img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 16px; background: var(--line); }
+.gal figcaption { font-size: 15px; color: var(--soft); margin-top: 4px; }
+.gal-count { text-align: center; color: var(--soft); font-size: 15px; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+.guide-card { padding: 10px 16px 14px; }
+.guide-text { white-space: pre-line; font-size: 18px; line-height: 1.45; padding: 8px 0; }
+.guide-code { background: #fff6d6; color: #5c4400; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 2px; }
+.guide-code span { font-size: 14px; font-weight: 700; } .guide-code b { font-size: 20px; white-space: pre-line; }
+@media (prefers-color-scheme: dark) { .guide-code { background: #3b3214; color: #ffe08a; } }
+.guide-pic { display: block; width: 100%; border-radius: 12px; margin-top: 10px; }
+.guide .inv-link { margin-top: 16px; }
+.rowlink { text-decoration: none; color: inherit; min-height: 52px; align-items: center; } .rowlink span { color: var(--ink) !important; }

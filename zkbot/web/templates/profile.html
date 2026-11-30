@@ -65,7 +65,7 @@
 
   <h2 class="lbl">Mano objektai ({{ props|length }})</h2>
   <section class="card">
-    {% for p in props %}<div class="row"><span>{{ p.name|short }}</span><b>{{ p.city }}</b></div>
+    {% for p in props %}<a class="row rowlink" href="/butas/{{ p.listing_id }}"><span>📖 {{ p.name|short }}</span><b>{{ p.city }} ›</b></a>
     {% else %}<p class="muted">Kol kas nepriskirta. Paklauskite Lino.</p>{% endfor %}
   </section>
 

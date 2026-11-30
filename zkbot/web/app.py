@@ -28,6 +28,7 @@ from ..format_lt import WEEKDAYS
 from .. import inventory as inv
 from .. import report
 from .. import timeoff
+from .. import guide as guides
 from ..notify import TZ, message
 
 
@@ -340,7 +341,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         props = list(S.db.execute(
-            "SELECT l.name, l.city FROM properties p JOIN listings l ON l.listing_id=p.listing_id "
+            "SELECT l.name, l.city, p.listing_id FROM properties p JOIN listings l ON l.listing_id=p.listing_id "
             "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],)))
         first, nxt = report.month_bounds(men, ctx.now().date())
         rows = report.month_rows(S.db, first, nxt, c["id"], S.canonical)
@@ -692,6 +693,19 @@ def create_app(ctx: Ctx) -> FastAPI:
             return None
         raise HTTPException(303, headers={"Location": "/prisijungti"})
 
+    # ---- apartment guide ------------------------------------------------------------------
+    @app.get("/butas/{lid}")
+    def guide_page(request: Request, lid: str):
+        c = inv_who(request, lid)  # her apartments only (assigned or her cleanings) – door codes inside
+        ids = [lid] + sorted(S.expand({lid}) - {lid})
+        prop = S.property(lid)
+        back = request.headers.get("referer", "")
+        back = back if back.startswith(str(request.base_url)) and "/butas/" not in back else (
+            "/admin/objektai" if c is None else "/inventorius")
+        return render("guide.html", c=c, lid=lid, pname=prop_name(lid), g=guides.get(S.db, ids),
+                      access=prop["access_info"] if prop else None, address=S.addresses().get(lid), back=back,
+                      is_admin=c is None)
+
     @app.get("/inventorius")
     def inventory_list(request: Request):
         c = cleaner_or_redirect(request)
@@ -713,7 +727,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         back = request.headers.get("referer", "")
         back = "/admin/inventorius" if c is None else ("/inventorius" if "/darbas/" not in back else back)
         return render("inventory_prop.html", c=c, pname=prop_name(lid), inv_groups=inv.grouped(its),
-                      inv_url=f"/inventorius/{lid}", nshort=sum(1 for i in its if i.needs), back=back)
+                      inv_url=f"/inventorius/{lid}", lid=lid, nshort=sum(1 for i in its if i.needs), back=back)
 
     @app.post("/inventorius/{lid}")
     def inventory_set(request: Request, lid: str, item: int = Form(...), value: int = Form(...)):
@@ -1211,5 +1225,17 @@ def create_app(ctx: Ctx) -> FastAPI:
         admin_guard(request)
         timeoff.delete(S.db, tid)
         return RedirectResponse("/admin/nedirba", status_code=303)
+
+    @app.get("/admin/atmintine/{lid}")
+    def admin_guide(request: Request, lid: str, ok: int = 0):
+        admin_guard(request)
+        ids = [lid] + sorted(S.expand({lid}) - {lid})
+        return render("admin_guide.html", page="props", lid=lid, pname=prop_name(lid), g=guides.get(S.db, ids), ok=ok)
+
+    @app.post("/admin/atmintine/{lid}")
+    def admin_guide_save(request: Request, lid: str, text: str = Form("")):
+        admin_guard(request)
+        guides.set_cleaner_text(S.db, lid, text)
+        return RedirectResponse(f"/admin/atmintine/{lid}?ok=1", status_code=303)
 
     return app

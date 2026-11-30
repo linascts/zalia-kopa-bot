@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ pname|short }} · atmintinė{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="{{ back }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
+  <div class="hi">{{ pname|short }}</div>
+  <div class="date">Buto atmintinė</div>
+  {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">📍 {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
+</div>
+<main class="guide">
+  {% if g.pictures %}
+  <h2 class="lbl">Kaip turi atrodyti</h2>
+  <div class="gal" id="gal" tabindex="0" aria-label="Buto nuotraukos">
+    {% for p in g.pictures %}<figure><img src="{{ p.src }}" alt="{{ p.caption or ('Nuotrauka ' ~ loop.index) }}" loading="{{ 'eager' if loop.index < 3 else 'lazy' }}" decoding="async">
+      {% if p.caption %}<figcaption>{{ p.caption }}</figcaption>{% endif %}</figure>{% endfor %}
+  </div>
+  <div class="gal-count"><span id="gal-n">1</span> / {{ g.pictures|length }} · braukite →</div>
+  {% endif %}
+
+  <h2 class="lbl">Kaip patekti</h2>
+  <section class="card guide-card">
+    {% if g.checkin_type_lt %}<div class="row"><span>Būdas</span><b>{{ g.checkin_type_lt }}{% if g.checkin_alt_lt %} · {{ g.checkin_alt_lt }}{% endif %}</b></div>{% endif %}
+    {% if access %}<div class="guide-code"><span>🔑 Kodas / raktai</span><b>{{ access }}</b></div>{% endif %}
+    {% if g.checkin_notes %}<div class="guide-text">{{ g.checkin_notes }}</div>
+    {% elif not access %}<p class="muted">Patekimo instrukcijų Guesty dar nėra.</p>{% endif %}
+    {% for u in g.checkin_pics %}<img class="guide-pic" src="{{ u }}" alt="Patekimo nuotrauka" loading="lazy">{% endfor %}
+  </section>
+
+  {% if g.cleaner_text or is_admin %}
+  <h2 class="lbl">Valytojai</h2>
+  <section class="card guide-card">
+    {% if g.cleaner_text %}<div class="guide-text">{{ g.cleaner_text }}</div>{% else %}<p class="muted">Tuščia.</p>{% endif %}
+    {% if is_admin %}<p><a href="/admin/atmintine/{{ lid }}">Redaguoti</a></p>{% endif %}
+  </section>
+  {% endif %}
+
+  <a class="big light inv-link" href="/inventorius/{{ lid }}"><span>📦 Inventorius</span><span>›</span></a>
+</main>
+<script>
+  (function () {
+    var g = document.getElementById('gal'), n = document.getElementById('gal-n');
+    if (!g || !n) return;
+    g.addEventListener('scroll', function () {
+      n.textContent = Math.round(g.scrollLeft / g.clientWidth) + 1;
+    }, { passive: true });
+  })();
+</script>
+{% endblock %}

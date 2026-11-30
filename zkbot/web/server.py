@@ -115,6 +115,9 @@ class Scheduler(threading.Thread):
                 store.set_meta("quiet_sync", "")
             if hasattr(snap, "stays"):
                 store.save_listings(snap.listings)
+                if getattr(snap, "guides", None):
+                    from .. import guide
+                    guide.save_from_guesty(store.db, snap.guides, now)
                 sr = sync_stays(store, snap.stays, checkout_from=snap.checkout_from, checkout_to=snap.checkout_to,
                                 checkin_from=snap.checkin_from, checkin_to=snap.checkin_to,
                                 notify_from=today, notify_to=today + timedelta(days=NOTIFY_STAYS_DAYS))

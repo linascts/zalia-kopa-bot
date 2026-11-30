@@ -146,8 +146,10 @@ class GuestyClient:
 
     # ---- data -----------------------------------------------------------
 
-    def listings(self) -> list[dict[str, Any]]:
+    def listings(self, guide: bool = False) -> list[dict[str, Any]]:
         fields = "_id nickname title address.city address.full timezone defaultCheckInTime defaultCheckOutTime active"
+        if guide:  # apartment guide for cleaners: photos and the check-in instructions guests get
+            fields += " pictures checkInInstructions"
         return list(self._paged("/listings", {"fields": fields}))
 
     def custom_fields(self) -> list[dict[str, Any]]:

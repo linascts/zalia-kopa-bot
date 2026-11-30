@@ -185,7 +185,8 @@ class Store:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
                 if name == "finished_at":
                     self._backfill_times()
-        from . import inventory, report, timeoff
+        from . import guide, inventory, report, timeoff
+        guide.setup(self.db)
         inventory.setup(self.db)
         report.setup(self.db)
         timeoff.setup(self.db)

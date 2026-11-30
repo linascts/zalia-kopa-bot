@@ -60,6 +60,6 @@
     <td><select name="cleaner_id"><option value="">— nepriskirta —</option>
       {% for c in cleaners %}<option value="{{ c.id }}" {% if c.id == l.cleaner_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
     <td><textarea name="access_info" rows="2" cols="34" placeholder="Pvz.: kodas 4821, raktai dėžutėje">{{ l.access_info or '' }}</textarea></td>
-    <td><button class="btn primary">Išsaugoti</button></td></form></tr>
+    <td style="white-space:nowrap"><button class="btn primary">Išsaugoti</button> <a class="btn" href="/admin/atmintine/{{ l.listing_id }}">Atmintinė</a></td></form></tr>
   {% else %}<tr><td colspan="5">Objektai atsiras po pirmo atnaujinimo iš Guesty.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

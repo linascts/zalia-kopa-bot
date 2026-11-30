@@ -1,0 +1,21 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a href="/admin/objektai">← Objektai</a></p>
+<h1>{{ pname }} · atmintinė valytojai</h1>
+{% if ok %}<div class="panel ok">Išsaugota ✓</div>{% endif %}
+<div class="grid2">
+<form class="panel" method="post" action="/admin/atmintine/{{ lid }}">
+  <h2>Jūsų pastabos valytojai</h2>
+  <p class="note">Pvz.: kur sandėliukas su atsargomis, kur išmesti šiukšles, kur statyti mašiną, ką patikrinti. Valytoja mato tai buto atmintinėje.</p>
+  <textarea name="text" rows="10" style="width:100%" maxlength="4000">{{ g.cleaner_text }}</textarea>
+  <div class="bar" style="margin-top:10px"><button class="btn primary">Išsaugoti</button>
+    <a class="btn" href="/butas/{{ lid }}" target="_blank">Peržiūrėti kaip valytoja ↗</a></div>
+</form>
+<div class="panel">
+  <h2>Iš Guesty (atnaujinama kas valandą)</h2>
+  <p><b>Patekimo instrukcijos</b> <span class="note">(Guesty → listing → Check-in instructions)</span></p>
+  {% if g.checkin_notes %}<p style="white-space:pre-line">{{ g.checkin_notes }}</p>{% else %}<p class="note">Nėra.</p>{% endif %}
+  <p><b>Nuotraukos:</b> {{ g.pictures|length }}{% if g.synced_at %} <span class="note">· atnaujinta {{ g.synced_at[:16].replace('T', ' ') }}</span>{% endif %}</p>
+  {% if g.pictures %}<div class="thumbs">{% for p in g.pictures[:8] %}<img src="{{ p.thumb }}" alt="" loading="lazy">{% endfor %}</div>{% endif %}
+</div>
+</div>
+{% endblock %}

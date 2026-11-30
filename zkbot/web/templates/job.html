@@ -31,6 +31,7 @@
     <div class="ok-line" style="font-size:22px">Baigta ✓</div>
   {% endif %}
 
+  <a class="big light inv-link" href="/butas/{{ inv_lid }}"><span>📖 Buto atmintinė</span><span>›</span></a>
   <a class="big light inv-link" href="/inventorius/{{ inv_lid }}"><span>📦 Inventorius</span>{% if inv_short %}<span class="inv-chip">{{ inv_short }} trūksta</span>{% else %}<span>›</span>{% endif %}</a>
 
   {% if job.status in ('vyksta', 'problema', 'baigta') %}

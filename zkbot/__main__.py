@@ -34,6 +34,7 @@ class Snapshot:
     checkout_to: date
     checkin_from: date
     checkin_to: date
+    guides: dict | None = None   # listing_id -> guide (wide syncs only)
 
 
 # Guesty reservation custom field(s) whose text cleaners may see (comma separated names).
@@ -58,6 +59,19 @@ def with_cleaner_notes(reservations: list[dict], field_ids: set[str]) -> list[di
     return reservations
 
 
+def guide_of(listing: dict) -> dict:
+    """Photos and check-in instructions of a listing (only what the cleaner guide shows)."""
+    pics = [{"src": p.get("original"), "thumb": p.get("thumbnail") or p.get("original"), "caption": p.get("caption") or ""}
+            for p in listing.get("pictures") or [] if p.get("original")]
+    ci = listing.get("checkInInstructions") or {}
+    ci_pics = [u for u in (ci.get("pictureUrls") or []) if isinstance(u, str) and u.startswith("http")]
+    if not ci_pics and isinstance(ci.get("pictureUrl"), str) and ci["pictureUrl"].startswith("http"):
+        ci_pics = [ci["pictureUrl"]]
+    return {"pictures": pics, "checkin_notes": (ci.get("notes") or "").strip(),
+            "checkin_type": ci.get("primaryCheckIn") or "", "checkin_alt": ci.get("alternativeCheckIn") or "",
+            "checkin_pics": ci_pics}
+
+
 def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
     """fetch(first, last) -> Snapshot: cleaning jobs for check-outs first..last, plus
     every stay the calendar needs. Three read-only Guesty requests (plus paging)."""
@@ -65,7 +79,11 @@ def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
               names: dict[str, str] | None = None) -> Snapshot:
         """`alias` maps listings of a merged unit to its primary listing, `names` the primary to the
         unit's name: cleanings are then worked out on the unit's combined stay timeline."""
-        listings = [l for l in g.listings() if l.get("active", True)]
+        try:
+            raw = g.listings(guide=True) if wide else g.listings()
+        except TypeError:  # a client without the guide option (tests)
+            raw = g.listings()
+        listings = [l for l in raw if l.get("active", True)]
         ahead = WIDE_FUTURE_DAYS if wide else CALENDAR_DAYS
         frm = first - timedelta(days=WIDE_PAST_DAYS) if wide else first
         co_to = max(last, first + timedelta(days=ahead))
@@ -88,6 +106,7 @@ def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
                        (l.get("address") or {}).get("city") or "", (l.get("address") or {}).get("full") or "")
                       for l in listings],
             checkout_from=frm, checkout_to=co_to, checkin_from=frm, checkin_to=ci_to,
+            guides={l["_id"]: guide_of(l) for l in listings} if wide else None,
         )
     return fetch
 
