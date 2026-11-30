@@ -27,6 +27,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from ..format_lt import WEEKDAYS
 from .. import inventory as inv
 from .. import report
+from .. import timeoff
 from ..notify import TZ, message
 
 
@@ -288,12 +289,13 @@ def create_app(ctx: Ctx) -> FastAPI:
         counts: dict[date, int] = {}
         for j in S.jobs_for_cleaner(c["id"], lo, hi):
             counts[j.window_start.date()] = counts.get(j.window_start.date(), 0) + 1
+        offs = timeoff.off_days(S.db, c["id"], first, last)
         strip = []
         for i in range((last - first).days + 1):
             d_ = first + timedelta(days=i)
             plan = d_ >= horizon
             strip.append({"day": d_, "n": len(planned_by_day.get(d_, [])) if plan else counts.get(d_, 0),
-                          "plan": plan, "today": d_ == today, "on": d_ == day})
+                          "plan": plan, "today": d_ == today, "on": d_ == day, "off": d_ in offs})
 
         done = sum(1 for j in jobs if j.status == "baigta")
         upcoming = [j for j in jobs if j.status != "baigta" and (day != today or j.window_end >= now)]
@@ -302,7 +304,9 @@ def create_app(ctx: Ctx) -> FastAPI:
                       next=day + timedelta(days=1) if day < last else None,
                       first=first, last=last, tab="darbai", done=done, left=len(jobs) - done,
                       next_job=upcoming[0] if upcoming else None, addr=S.addresses(),
-                      team=team_cleanings(c, day, jobs),
+                      team=(team := team_cleanings(c, day, jobs)), day_off=day in offs,
+                      help_ids={j.reservation_id for _, items in team for j, _, _ in items
+                                if timeoff.is_off(S.db, j.cleaner_id, day)},
                       inv_short={j.listing_id: n for j in jobs
                                  if (n := sum(1 for i in inv.items(S.db, S.canonical(j.listing_id)) if i.needs))})
 
@@ -343,7 +347,70 @@ def create_app(ctx: Ctx) -> FastAPI:
         prev_m = (first.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
         next_m = nxt.strftime("%Y-%m") if nxt <= ctx.now().date() else None
         return render("profile.html", c=c, props=props, devices=len(S.subs_for(c["id"])), tab="profilis",
-                      month=first, rows=rows, tot=report.totals(rows), prev_m=prev_m, next_m=next_m)
+                      month=first, rows=rows, tot=report.totals(rows), prev_m=prev_m, next_m=next_m,
+                      offs=timeoff.upcoming(S.db, ctx.now().date(), c["id"]), REASONS=timeoff.REASONS,
+                      today=ctx.now().date(), off_saved=request.query_params.get("nedirba", ""))
+
+    def jobs_in(cid: int, start: date, end: date) -> list[Job]:
+        lo, _ = day_bounds(start)
+        _, hi = day_bounds(end)
+        return [j for j in S.jobs_for_cleaner(cid, lo, hi) if j.status not in ("baigta", "atsaukta")]
+
+    def ask_for_help(c, jobs: list[Job]) -> None:
+        """Tell same-region teammates (who may take cleanings over) which ones need someone."""
+        for o in S.cleaners():
+            if o["id"] == c["id"] or not o["see_team"]:
+                continue
+            regs = cleaner_regions(o)
+            mine = [j for j in jobs if region_of(j.city) in regs]
+            if not mine:
+                continue
+            if len(mine) == 1:
+                j = mine[0]
+                title, body = "Reikia pagalbos", f"{_short(j.listing_name)}, {lt_date(j.window_start.date())}"
+            else:
+                title = f"Reikia pagalbos: {len(mine)} valymai"
+                body = ", ".join(f"{_short(j.listing_name)} {j.window_start:%m-%d}" for j in mine[:4])
+            S.queue(o["id"], title, body, f"/?d={mine[0].window_start.date().isoformat()}")
+
+    @app.post("/profilis/nedirbsiu")
+    def time_off_add(request: Request, nuo: str = Form(...), iki: str = Form(""), reason: str = Form("Atostogos"),
+                     note: str = Form("")):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        today = ctx.now().date()
+        try:
+            start = date.fromisoformat(nuo)
+            end = date.fromisoformat(iki) if iki else start
+        except ValueError:
+            return RedirectResponse("/profilis?nedirba=klaida#nedirbsiu", status_code=303)
+        start, end = min(start, end), max(start, end)
+        if end < today or (end - start).days > 366:
+            return RedirectResponse("/profilis?nedirba=klaida#nedirbsiu", status_code=303)
+        start = max(start, today)
+        timeoff.add(S.db, c["id"], start, end, reason, note, ctx.now())
+        jobs = jobs_in(c["id"], start, end)
+        span = f"{start:%m-%d}" + (f"–{end:%m-%d}" if end != start else "")
+        S.log(None, c["id"], f"nedirbs {span} ({reason}): {len(jobs)} valym.")
+        S.queue(None, f"Nedirbs: {c['name']}", f"{span} · {reason}" +
+                (f"\n{len(jobs)} valym. reikia perduoti" if jobs else ""), "/admin/nedirba")
+        if jobs:
+            ask_for_help(c, jobs)
+        return RedirectResponse("/profilis?nedirba=ok#nedirbsiu", status_code=303)
+
+    @app.post("/profilis/nedirbsiu/{tid}/atsaukti")
+    def time_off_cancel(request: Request, tid: int):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        row = timeoff.get(S.db, tid)
+        if not row or row["cleaner_id"] != c["id"]:
+            raise HTTPException(404)
+        timeoff.delete(S.db, tid)
+        S.log(None, c["id"], f"atšaukė nedarbą {row['start']}–{row['end']}")
+        S.queue(None, f"Vis dėlto dirbs: {c['name']}", f"{row['start'][5:]}–{row['end'][5:]}", "/admin/nedirba")
+        return RedirectResponse("/profilis#nedirbsiu", status_code=303)
 
     @app.get("/offline")
     def offline():
@@ -777,12 +844,14 @@ def create_app(ctx: Ctx) -> FastAPI:
         upcoming = S.jobs_between(start, start + timedelta(days=14))
         now = ctx.now()
         attention = [j for j in upcoming if j.status == "problema"
+                     or timeoff.is_off(S.db, j.cleaner_id, j.window_start.date())
                      or (j.cleaner_id is None)
                      or (j.acked_at is None and j.last_notified_at and now - j.last_notified_at > timedelta(minutes=30))]
+        off_ids = {j.reservation_id for j in attention if timeoff.is_off(S.db, j.cleaner_id, j.window_start.date())}
         counts = {s: sum(1 for j in jobs if j.status == s) for s in
                   ("naujas", "priimta", "vyksta", "baigta", "problema", "atsaukta")}
         return render("admin_board.html", jobs=jobs, day=d, today=today, regions=regions, region=regionas,
-                      cleaners=cleaners, active_cleaners=S.cleaners(), attention=attention, counts=counts,
+                      cleaners=cleaners, active_cleaners=S.cleaners(), attention=attention, counts=counts, off_ids=off_ids,
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
                       last_sync_error=S.meta("last_sync_error"))
 
@@ -1124,5 +1193,23 @@ def create_app(ctx: Ctx) -> FastAPI:
         data = report.xlsx(report.month_rows(S.db, first, nxt, None, S.canonical), _short)
         return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="valymai-{first:%Y-%m}.xlsx"'})
+
+    # ---- time off (admin) -------------------------------------------------------------------
+    @app.get("/admin/nedirba")
+    def admin_time_off(request: Request):
+        admin_guard(request)
+        today = ctx.now().date()
+        entries = []
+        for r in timeoff.upcoming(S.db, today):
+            start, end = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
+            entries.append((r, jobs_in(r["cleaner_id"], max(start, today), end)))
+        return render("admin_timeoff.html", page="off", entries=entries, cleaners=S.cleaners(), short=_short,
+                      lt_date=lt_date)
+
+    @app.post("/admin/nedirba/{tid}/istrinti")
+    def admin_time_off_delete(request: Request, tid: int):
+        admin_guard(request)
+        timeoff.delete(S.db, tid)
+        return RedirectResponse("/admin/nedirba", status_code=303)
 
     return app

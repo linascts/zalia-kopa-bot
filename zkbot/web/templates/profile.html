@@ -27,6 +27,28 @@
     </details>{% else %}<p class="muted">Šį mėnesį baigtų valymų dar nėra.</p>{% endif %}
   </section>
 
+  <h2 class="lbl" id="nedirbsiu">Nedirbsiu</h2>
+  <section class="card off-card">
+    {% if off_saved == 'ok' %}<div class="banner ok" role="status">✓ Pažymėta. Linas gavo pranešimą, o jūsų valymus tomis dienomis galės perimti kitos.</div>{% endif %}
+    {% if off_saved == 'klaida' %}<div class="banner" role="alert">Patikrinkite datas.</div>{% endif %}
+    {% for o in offs %}
+    <div class="row off-row"><span><b class="off-r">{{ o.reason }}</b> {{ o.start[5:] }}{% if o.end != o.start %}–{{ o.end[5:] }}{% endif %}{% if o.note %}<br><small>{{ o.note }}</small>{% endif %}</span>
+      <form method="post" action="/profilis/nedirbsiu/{{ o.id }}/atsaukti" onsubmit="return confirm('Atšaukti? Vis dėlto dirbsite.')"><button class="linkbtn">Atšaukti</button></form></div>
+    {% endfor %}
+    <details class="off-new"{% if not offs %} open{% endif %}><summary>＋ Pažymėti dienas, kai negalėsiu dirbti</summary>
+      <form method="post" action="/profilis/nedirbsiu" class="off-form">
+        <div class="off-dates">
+          <label>Nuo<input type="date" name="nuo" required min="{{ today.isoformat() }}" value="{{ today.isoformat() }}"></label>
+          <label>Iki<input type="date" name="iki" min="{{ today.isoformat() }}"></label>
+        </div>
+        <div class="off-reasons" role="radiogroup" aria-label="Priežastis">{% for r in REASONS %}
+          <label><input type="radio" name="reason" value="{{ r }}" {% if loop.first %}checked{% endif %}><span>{{ r }}</span></label>{% endfor %}</div>
+        <input type="text" name="note" maxlength="200" placeholder="Pastaba (nebūtina)" class="off-note">
+        <button class="big">Pažymėti</button>
+      </form>
+    </details>
+  </section>
+
   <h2 class="lbl">Pranešimai</h2>
   <section class="card" id="push-card">
     <p class="push-state" id="push-state">Tikrinama…</p>

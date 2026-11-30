@@ -25,6 +25,7 @@
     <td class="t">{{ j.window_start.strftime('%m-%d %H:%M') }}</td>
     <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a></td>
     <td>{% if j.status == 'problema' %}<span class="st problema">Problema</span> {{ j.note or '' }}
+        {% elif j.reservation_id in off_ids %}<b style="color:var(--orange)">{{ cleaners[j.cleaner_id].name }} nedirba</b> · <a href="/admin/nedirba">perduoti</a>
         {% elif not j.cleaner_id %}Nepriskirta valytoja
         {% else %}{{ cleaners[j.cleaner_id].name }} dar neatidarė{% endif %}</td></tr>{% endfor %}</table>
 </div>{% endif %}

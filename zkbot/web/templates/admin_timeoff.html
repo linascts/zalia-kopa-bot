@@ -1,0 +1,25 @@
+{% extends "admin_base.html" %}{% block main %}
+<h1>Nedirba</h1>
+<p class="note">Valytojos pačios pažymi Profilyje, kada nedirbs. Jų valymus tomis dienomis reikia perduoti kitai valytojai; tame pačiame mieste dirbančios gavo pranešimą ir gali valymą perimti pačios.</p>
+{% for r, jobs in entries %}
+<div class="panel">
+  <div class="bar" style="margin:0 0 8px">
+    <h2 style="margin:0">{{ r.name }} · {{ r.start[5:] }}{% if r.end != r.start %}–{{ r.end[5:] }}{% endif %}</h2>
+    <span class="st {% if r.reason == 'Liga' %}problema{% else %}vyksta{% endif %}">{{ r.reason }}</span>
+    {% if r.note %}<span class="note">„{{ r.note }}“</span>{% endif %}
+    <span style="flex:1"></span>
+    <form method="post" action="/admin/nedirba/{{ r.id }}/istrinti" style="margin:0" onsubmit="return confirm('Ištrinti šį nedarbo laikotarpį?')"><button class="btn">Ištrinti</button></form>
+  </div>
+  {% if jobs %}
+  <table><thead><tr><th>Data</th><th>Butas</th><th>Perduoti valytojai</th></tr></thead><tbody>
+  {% for j in jobs %}<tr><td class="t">{{ j.window_start.strftime('%m-%d %H:%M') }}</td>
+    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ short(j.listing_name) }}</a> <span class="note">{{ j.city }}</span></td>
+    <td><form method="post" action="/admin/darbas/{{ j.reservation_id }}/valytoja" class="bar" style="margin:0">
+      <input type="hidden" name="back" value="/admin/nedirba">
+      <select name="cleaner_id">{% for c in cleaners if c.id != r.cleaner_id %}<option value="{{ c.id }}">{{ c.name }}{% if c.region %} ({{ c.region }}){% endif %}</option>{% endfor %}</select>
+      <button class="btn primary">Perduoti</button></form></td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="note">✓ Tomis dienomis jos valymų nėra (arba jau perduoti).</p>{% endif %}
+</div>
+{% else %}<div class="panel">Niekas nepažymėjo, kad nedirbs.</div>{% endfor %}
+{% endblock %}

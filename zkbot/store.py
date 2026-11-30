@@ -185,9 +185,10 @@ class Store:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
                 if name == "finished_at":
                     self._backfill_times()
-        from . import inventory, report
+        from . import inventory, report, timeoff
         inventory.setup(self.db)
         report.setup(self.db)
+        timeoff.setup(self.db)
         # Every page query is bounded to a date window; these keep them fast as data grows.
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS jobs_start ON jobs (window_start);

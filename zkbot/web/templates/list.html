@@ -21,7 +21,7 @@
   </div>
   <nav class="wstrip" id="wstrip" aria-label="Dienos">
     {% for s in strip %}
-    <a href="/?d={{ s.day.isoformat() }}" class="wday{% if s.on %} on{% endif %}{% if s.today %} today{% endif %}{% if s.plan %} plan{% endif %}{% if s.day.weekday() >= 5 %} we{% endif %}"
+    <a href="/?d={{ s.day.isoformat() }}" class="wday{% if s.on %} on{% endif %}{% if s.today %} today{% endif %}{% if s.plan %} plan{% endif %}{% if s.day.weekday() >= 5 %} we{% endif %}{% if s.off %} off{% endif %}"
        data-month="{{ MONTHS_NOM[s.day.month - 1] }} {{ s.day.year }}" data-date="{{ s.day.isoformat() }}" data-day="{{ s.day.isoformat() }}"
        {% if s.on %}aria-current="date"{% endif %} aria-label="{{ lt_date(s.day) }}: {% if s.n %}{{ s.n }} valym.{% else %}valymų nėra{% endif %}">
       <span class="wd">{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][s.day.weekday()] }}</span>
@@ -61,6 +61,7 @@
     {% endif %}
   </section>
 
+  {% if day_off %}<div class="dayoff">🌴 Šią dieną pažymėjote, kad nedirbate.{% if jobs %} Šiuos valymus gali perimti kitos – arba Linas perduos.{% endif %}</div>{% endif %}
   {% for j in jobs %}
   {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
   {% set n = nxt.get(j.reservation_id) %}
@@ -102,11 +103,11 @@
   <section class="team" aria-label="Kiti komandos valymai">
     <h2 class="team-h">Kiti komandos valymai · {% for reg, items in team %}{{ reg }}{% if not loop.last %}, {% endif %}{% endfor %}</h2>
     {% for reg, items in team %}{% for j, who, can in items %}
-    <div class="tc st-{{ j.status }}">
+    <div class="tc st-{{ j.status }}{% if j.reservation_id in help_ids %} help{% endif %}">
       <div class="tc-main">
         <span class="tc-time">{{ j.window_start.strftime("%H:%M") }}</span>
         <span class="tc-name">{{ j.listing_name|short }}</span>
-        <span class="tc-meta"><b>{{ who }}</b> · {{ STATUS[j.status]|lower }}</span>
+        <span class="tc-meta">{% if j.reservation_id in help_ids %}<b class="help-tag">Reikia pagalbos</b> · {{ who }} nedirba{% else %}<b>{{ who }}</b> · {{ STATUS[j.status]|lower }}{% endif %}</span>
       </div>
       {% if can %}<a class="take" href="/perimti/{{ j.reservation_id }}">Perimu</a>{% endif %}
     </div>

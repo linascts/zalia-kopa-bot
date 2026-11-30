@@ -478,3 +478,30 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .mlist summary { min-height: 48px; display: flex; align-items: center; font-weight: 700; color: var(--green2); cursor: pointer; }
 .mlist .row span { color: var(--ink); }
 .mlist .row { font-size: 16px; } .mlist .row b { white-space: nowrap; }
+
+/* ---- time off ---- */
+.off-card { padding: 10px 16px 14px; }
+.off-row { align-items: center; }
+.off-row small { font-size: 15px; color: var(--soft); }
+.off-r { color: var(--ink); }
+.linkbtn { background: none; border: 0; color: var(--red); font: inherit; font-weight: 700; min-height: 48px; padding: 0 4px; cursor: pointer; }
+.off-new summary { min-height: 52px; display: flex; align-items: center; font-weight: 700; color: var(--green2); cursor: pointer; font-size: 18px; }
+.off-form { display: grid; gap: 12px; padding-bottom: 4px; }
+.off-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.off-dates label { display: grid; gap: 4px; font-size: 15px; color: var(--soft); font-weight: 700; }
+.off-dates input, .off-note { font: inherit; font-size: 18px; min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line);
+  background: var(--paper); color: var(--ink); width: 100%; }
+.off-reasons { display: flex; gap: 8px; }
+.off-reasons label { flex: 1; }
+.off-reasons input { position: absolute; opacity: 0; }
+.off-reasons span { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; border: 2px solid var(--line);
+  font-weight: 700; cursor: pointer; transition: background-color .2s, border-color .2s, color .2s; }
+.off-reasons input:checked + span { background: var(--green2); border-color: var(--green2); color: #fff; }
+.off-reasons input:focus-visible + span { outline: 3px solid var(--orange); outline-offset: 2px; }
+.wday.off b { text-decoration: line-through; opacity: .6; }
+.wday.off::after { content: "🌴"; position: absolute; top: 2px; right: 3px; font-size: 11px; }
+.wday { position: relative; }
+.dayoff { background: var(--green-soft); color: var(--green2); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; font-weight: 700; font-size: 17px; }
+.tc.help { border-left: 4px solid var(--orange); }
+.help-tag { color: var(--orange); }
+.lbl[id] { scroll-margin-top: 90px; }
