@@ -72,7 +72,7 @@ def test_note_reaches_card_and_job_page_and_a_change_is_silent(tmp_path):
     c = TestClient(create_app(ctx))
     c.post("/prisijungti", data={"pin": "4821"})
     day = c.get("/?d=2026-12-03").text
-    assert "Reikia kūdikio lovelės" in day and 'class="jc-note"' in day
+    assert "Reikia kūdikio lovelės" in day and 'class="jc-note"' in day and ">Atvykstantys<" in day
     assert "Genio 9E-2" in day and "(Aiste)" not in day
     job = c.get("/darbas/R1").text
     assert "Reikia kūdikio lovelės" in job and "maps.google.com" in job

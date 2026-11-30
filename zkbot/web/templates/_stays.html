@@ -6,7 +6,7 @@
   {% if out_stay %}
   <div class="row"><span>Gyveno</span><b>{{ out_stay.check_in.strftime("%m-%d") }} → {{ out_stay.check_out.strftime("%m-%d") }}, {{ nights_text(out_stay.nights) }}</b></div>
   <div class="row"><span>Svečiai</span><b>{{ guests_text(out_stay.adults, out_stay.children, out_stay.infants, out_stay.pets) }}</b></div>
-  {% if out_stay.cleaner_note %}<div class="row note-row"><span>📝 Pastaba</span><b>{{ out_stay.cleaner_note }}</b></div>{% endif %}
+  {% if out_stay.cleaner_note %}<div class="row note-row"><span>📝 Pastaba</span><b><i class="who">Išvykstantys</i>{{ out_stay.cleaner_note }}</b></div>{% endif %}
   {% endif %}
   <div class="row"><span>Miestas</span><b>{{ job.city }}</b></div>
 </div></section>
@@ -20,7 +20,7 @@
   <div class="row"><span>Svečiai</span><b class="big-guests">{{ guests_text(in_stay.adults, in_stay.children, in_stay.infants, in_stay.pets) }}</b></div>
   <div class="row"><span>Gyvens</span><b>{{ nights_text(in_stay.nights) }}, iki {{ in_stay.check_out.strftime("%m-%d") }}</b></div>
   {% if show_channel %}<div class="row"><span>Užsakė per</span><b>{{ CHANNELS.get(in_stay.channel, "Kita") }}</b></div>{% endif %}
-  {% if in_stay.cleaner_note %}<div class="row note-row"><span>📝 Pastaba</span><b>{{ in_stay.cleaner_note }}</b></div>{% endif %}
+  {% if in_stay.cleaner_note %}<div class="row note-row"><span>📝 Pastaba</span><b><i class="who">Atvykstantys</i>{{ in_stay.cleaner_note }}</b></div>{% endif %}
   {% if in_stay.pets %}<div class="row tip"><span>🐾</span><b>Atvyksta su gyvūnu</b></div>{% endif %}
   {% elif job.next_guests %}
   <div class="row"><span>Svečiai</span><b>{{ job.next_guests }}</b></div>

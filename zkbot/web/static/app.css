@@ -164,8 +164,8 @@ main.wide { max-width: 1100px; }
 
 /* ---- job cards ---- */
 .jc {
-  display: block; position: relative; background: var(--paper); border-radius: var(--r); padding: 16px 18px 14px;
-  margin-bottom: 14px; text-decoration: none; box-shadow: var(--shadow); border: 2px solid transparent;
+  display: block; position: relative; background: var(--paper); border-radius: var(--r); padding: 12px 14px 10px;
+  margin-bottom: 10px; text-decoration: none; box-shadow: var(--shadow); border: 2px solid transparent;
   transition: transform .15s var(--ease), box-shadow .2s;
 }
 .jc:active { transform: scale(.985); box-shadow: none; }
@@ -175,33 +175,33 @@ main.wide { max-width: 1100px; }
 .jc.st-problema { border-color: var(--red); }
 .jc.plan { background: transparent; border: 2px dashed var(--line); box-shadow: none; }
 .jc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.jc-time { font-size: 32px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.jc-time small { font-size: 20px; color: var(--soft); font-weight: 400; }
-.jc-name { font-size: 22px; font-weight: 700; line-height: 1.2; margin-top: 8px; }
-.jc-addr, .jc-guests { display: flex; gap: 8px; align-items: flex-start; color: var(--soft); font-size: 17px; margin-top: 6px; }
+.jc-time { font-size: 27px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.jc-time small { font-size: 17px; color: var(--soft); font-weight: 400; }
+.jc-name { font-size: 20px; font-weight: 700; line-height: 1.2; margin-top: 4px; }
+.jc-addr, .jc-guests { display: flex; gap: 8px; align-items: flex-start; color: var(--soft); font-size: 17px; line-height: 1.3; margin-top: 5px; }
 .jc-guests { color: var(--ink); }
-.jc-addr svg, .jc-guests svg { width: 20px; height: 20px; margin-top: 2px; color: var(--soft); }
+.jc-addr svg, .jc-guests svg { width: 18px; height: 18px; margin-top: 2px; color: var(--soft); }
 .jc-guests.muted { color: var(--soft); }
-.pill { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 99px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 99px; font-size: 14px; font-weight: 700; white-space: nowrap; }
 .p-naujas, .p-priimta { background: var(--orange-soft); color: var(--orange); }
 .p-vyksta { background: #fff3c4; color: #7a5a00; }
 .p-baigta { background: var(--green2); color: #fff; }
 .p-problema { background: var(--red); color: #fff; }
 .p-plan { background: transparent; color: var(--soft); box-shadow: inset 0 0 0 2px var(--line); }
 @media (prefers-color-scheme: dark) { .p-vyksta { background: #3d3410; color: #ffd75e; } }
-.flag { display: inline-block; margin: 10px 8px 0 0; padding: 5px 12px; border-radius: 99px; background: var(--orange); color: #fff; font-weight: 700; font-size: 15px; }
+.flag { display: inline-block; margin: 7px 6px 0 0; padding: 3px 10px; border-radius: 99px; background: var(--orange); color: #fff; font-weight: 700; font-size: 14px; }
 .flag.warm { background: var(--orange-soft); color: var(--orange); }
 
-.stepper { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0; margin: 14px 0 0; counter-reset: s; }
+.stepper { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0; margin: 9px 0 0; counter-reset: s; }
 .stepper li {
-  position: relative; text-align: center; font-size: 14px; font-weight: 700; color: var(--soft);
-  padding-top: 12px; border-top: 5px solid var(--line); border-radius: 2px;
+  position: relative; text-align: center; font-size: 13px; font-weight: 700; color: var(--soft);
+  padding-top: 5px; border-top: 4px solid var(--line); border-radius: 2px;
 }
 .stepper li.done { border-top-color: var(--green2); color: var(--green2); }
 .stepper li.cur { color: var(--ink); }
 .stepper li.cur:not(.done) { border-top-color: var(--orange); }
 .stepper li.bad { border-top-color: var(--red); color: var(--red); }
-.big-stepper { margin: 0 0 16px; } .big-stepper li { font-size: 16px; border-top-width: 7px; }
+.big-stepper { margin: 0 0 16px; } .big-stepper li { font-size: 16px; border-top-width: 7px; padding-top: 12px; }
 
 /* ---- team list ---- */
 .team { margin-top: 26px; color: var(--soft); font-size: 16px; }
@@ -284,11 +284,13 @@ textarea { min-height: 90px; }
 .kbd { display: inline-block; padding: 0 8px; border-radius: 8px; background: var(--bg); font-weight: 700; }
 
 /* cleaner notes from Guesty ("Pastabos valytojai") */
-.jc-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border-radius: 12px;
-  background: #fff6d6; color: #5c4400; font-size: 16px; font-weight: 700; white-space: pre-line; }
-.jc-note svg { width: 20px; height: 20px; margin-top: 1px; color: #a07400; }
+.jc-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; padding: 6px 10px; border-radius: 10px;
+  background: #fff6d6; color: #5c4400; font-size: 16px; line-height: 1.3; font-weight: 700; white-space: pre-line; }
+.jc-note svg { width: 18px; height: 18px; margin-top: 1px; flex: none; color: #a07400; }
+.jc-note .who, .note-row .who { display: block; font-style: normal; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase;
+  font-weight: 700; color: #a07400; line-height: 1.2; margin-bottom: 1px; }
 .jc-note small { font-weight: 400; }
-@media (prefers-color-scheme: dark) { .jc-note { background: #3b3214; color: #ffe08a; } .jc-note svg { color: #ffd04d; } }
+@media (prefers-color-scheme: dark) { .jc-note { background: #3b3214; color: #ffe08a; } .jc-note svg, .jc-note .who, .note-row .who { color: #ffd04d; } }
 .row.note-row b { white-space: pre-line; color: #7a5a00; }
 @media (prefers-color-scheme: dark) { .row.note-row b { color: #ffd75e; } }
 .top-addr { display: block; color: #fff; text-decoration: none; }
