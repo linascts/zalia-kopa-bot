@@ -31,17 +31,9 @@
     <div class="ok-line" style="font-size:22px">Baigta ✓</div>
   {% endif %}
 
+  {% include "_inventory.html" %}
+
   {% if job.status in ('vyksta', 'problema', 'baigta') %}
-  <div class="lbl" id="patikra">Kas padaryta (<span id="chk-count">{{ checks|length }}</span>/{{ CHECKLIST|length }})</div>
-  <div class="card" style="padding:4px 18px">
-    {% for item in CHECKLIST %}
-    <form class="chk" method="post" action="/darbas/{{ job.reservation_id }}/patikra">
-      <input type="hidden" name="item" value="{{ loop.index0 }}">
-      <label class="check"><input type="checkbox" name="on" value="1" {% if loop.index0 in checks %}checked{% endif %}
-        onchange="if(!window.fetch)this.form.submit()">{{ item }}</label>
-    </form>
-    {% endfor %}
-  </div>
   <form method="post" action="/darbas/{{ job.reservation_id }}/nuotrauka" enctype="multipart/form-data" id="nuotraukos">
     <label class="photo">📷 Pridėti nuotrauką <input type="file" name="photo" accept="image/*" multiple data-autosubmit></label>
   </form>

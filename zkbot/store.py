@@ -181,6 +181,8 @@ class Store:
                            ("change_kind", "TEXT NOT NULL DEFAULT 'naujas'")]:
             if name not in cols:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
+        from . import inventory
+        inventory.setup(self.db)
         # Every page query is bounded to a date window; these keep them fast as data grows.
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS jobs_start ON jobs (window_start);

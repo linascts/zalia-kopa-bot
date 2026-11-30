@@ -1,0 +1,46 @@
+{% extends "admin_base.html" %}{% block main %}
+<h1>Inventorius</h1>
+<form class="bar" method="get" action="/admin/inventorius">
+  <select name="regionas" onchange="this.form.submit()"><option value="">Visi miestai</option>
+    {% for r in regions %}<option {% if r == region %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  <select name="objektas" onchange="this.form.submit()"><option value="">Visi objektai</option>
+    {% for p in props %}<option value="{{ p.listing_id }}" {% if p.listing_id == prop %}selected{% endif %}>{{ short(p.listing_name) }}</option>{% endfor %}</select>
+  <label style="font-weight:400"><input type="checkbox" name="visi" value="1" {% if visi %}checked{% endif %} onchange="this.form.submit()"> rodyti ir tai, ko užtenka</label>
+</form>
+
+{% if totals %}
+<div class="panel">
+  <h2>Ką nupirkti / atvežti</h2>
+  <div class="inv-totals">{% for name, n in totals %}<span class="inv-tot">{{ name }} <b>×{{ n }}</b></span>{% endfor %}</div>
+</div>
+{% endif %}
+
+<div class="panel scroll">
+  <h2>{% if visi %}Visos pažymėtos prekės{% else %}Trūksta{% endif %} ({{ rows|length }})</h2>
+  <table class="stack">
+    <thead><tr><th>Būklė</th><th>Prekė</th><th>Objektas</th><th>Kiek</th><th>Kada pažymėta, kas</th></tr></thead>
+    <tbody>{% for i, p in rows %}<tr>
+      <td><span class="ist {{ i.state }}">{{ {'out': 'Baigėsi', 'low': 'Mažai', 'short': 'Trūksta', 'ok': 'Gerai', 'unknown': '—'}[i.state] }}</span></td>
+      <td><b>{{ i.name }}</b><br><span class="note">{{ i.category }}</span></td>
+      <td><a href="/admin/inventorius/{{ p.listing_id }}">{{ short(p.listing_name) }}</a><br><span class="note">{{ p.city }}</span></td>
+      <td class="t">{{ i.label }}{% if i.hint %} <span class="note">· {{ i.hint }}</span>{% endif %}</td>
+      <td>{% if i.updated_at %}{{ i.updated_at.strftime("%m-%d %H:%M") }} · {{ i.who or "administratorius" }}{% endif %}</td>
+    </tr>{% else %}<tr><td colspan="5">{% if checked %}Viskas gerai – niekas nepažymėta kaip trūkstama ✓{% else %}Nėra objektų.{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+
+<div class="panel scroll">
+  <h2>Objektai</h2>
+  <p class="note">Kiekviename objekte galima išjungti tai, ko ten nėra (pvz. šašlykinės anglys), nustatyti, kiek daiktų turi būti, ir pridėti savų prekių.</p>
+  <table class="stack">
+    <thead><tr><th>Objektas</th><th>Paskutinį kartą pažymėta</th><th>Trūksta</th><th>Nepažymėta</th><th></th></tr></thead>
+    <tbody>{% for p in props %}{% if p.listing_id in checked %}{% set ck = checked[p.listing_id] %}<tr>
+      <td><b>{{ short(p.listing_name) }}</b> <span class="note">{{ p.city }}</span></td>
+      <td>{% if ck[0] %}{{ ck[0].strftime("%Y-%m-%d %H:%M") }}{% else %}<span class="note">dar niekada</span>{% endif %}</td>
+      <td>{% if ck[1] %}<b style="color:var(--red)">{{ ck[1] }}</b>{% else %}0{% endif %}</td>
+      <td>{{ ck[2] }} / {{ ck[3] }}</td>
+      <td><a class="btn" href="/admin/inventorius/{{ p.listing_id }}">Nustatymai</a></td>
+    </tr>{% endif %}{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

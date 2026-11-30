@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from ..format_lt import WEEKDAYS
+from .. import inventory as inv
 from ..notify import TZ, message
 
 
@@ -53,6 +54,11 @@ MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis",
 COOKIE = "zk"
 CAL_COOKIE = "zk_cal"
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
+
+
+def _short(n: str) -> str:
+    """Property name as cleaners know it: "Krokuvos 60 (Linas)" -> "Krokuvos 60"."""
+    return " ".join(re.sub(r"\s*\([^)]*\)", "", n or "").split()) or (n or "")
 
 
 def region_of(city: str) -> str:
@@ -295,7 +301,9 @@ def create_app(ctx: Ctx) -> FastAPI:
                       next=day + timedelta(days=1) if day < last else None,
                       first=first, last=last, tab="darbai", done=done, left=len(jobs) - done,
                       next_job=upcoming[0] if upcoming else None, addr=S.addresses(),
-                      team=team_cleanings(c, day, jobs))
+                      team=team_cleanings(c, day, jobs),
+                      inv_short={j.listing_id: n for j in jobs
+                                 if (n := sum(1 for i in inv.items(S.db, S.canonical(j.listing_id)) if i.needs))})
 
     def planned_in_range(cid: int, start: date, end: date) -> dict[date, list[dict]]:
         """Beyond the job horizon: check-outs at her properties, worked out from stored reservations."""
@@ -543,7 +551,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.upsert(job)
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
-        return render("job.html", c=c, job=job, checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
+        return render("job.html", c=c, job=job, inv_groups=inv.grouped(inv.items(S.db, S.canonical(job.listing_id))), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
                       taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id))
@@ -581,6 +589,25 @@ def create_app(ctx: Ctx) -> FastAPI:
         if request.headers.get("x-fetch"):
             return JSONResponse({"ok": True})
         return RedirectResponse(f"/darbas/{rid}#patikra", status_code=303)
+
+    @app.post("/darbas/{rid}/inventorius")
+    def inventory_set(request: Request, rid: str, item: int = Form(...), value: int = Form(...)):
+        c = cleaner_or_redirect(request)
+        if not c:
+            raise HTTPException(401)
+        job = own_job(c, rid)
+        lid = S.canonical(job.listing_id)
+        res = inv.set_value(S.db, lid, item, value, cleaner_id=c["id"], job_id=rid, now=ctx.now())
+        if res is None:
+            raise HTTPException(404)
+        it, alert = res
+        if alert:
+            name = S.display_name(lid) or job.listing_name
+            S.queue(None, f"Trūksta: {it.name}", f"{_short(name)}\n{it.label}", "/admin/inventorius")
+            S.log(rid, c["id"], f"inventorius: trūksta {it.name} ({it.label})")
+        if request.headers.get("x-fetch"):
+            return JSONResponse({"ok": True, "value": it.value, "label": it.label, "state": it.state, "hint": it.hint})
+        return RedirectResponse(f"/darbas/{rid}#inventorius", status_code=303)
 
     async def save_photos(rid: str, files: list[UploadFile], kind: str) -> None:
         for f in files or []:
@@ -932,5 +959,76 @@ def create_app(ctx: Ctx) -> FastAPI:
         if exc.status_code == 303:
             return RedirectResponse(exc.headers["Location"], status_code=303)
         return HTMLResponse(f"<h1>{exc.status_code}</h1>", status_code=exc.status_code)
+
+    # ---- inventory (admin) ---------------------------------------------------------------
+    def inv_props():
+        return [l for l in S.listings()]
+
+    @app.get("/admin/inventorius")
+    def admin_inventory(request: Request, regionas: str = "", objektas: str = "", visi: int = 0):
+        admin_guard(request)
+        props = inv_props()
+        regions = sorted({region_of(p["city"]) for p in props if p["city"]})
+        rows, checked = [], {}
+        for p in props:
+            if regionas and region_of(p["city"]) != regionas:
+                continue
+            if objektas and p["listing_id"] != objektas:
+                continue
+            its = inv.items(S.db, p["listing_id"])
+            stamps = [i.updated_at for i in its if i.updated_at]
+            checked[p["listing_id"]] = (max(stamps) if stamps else None, sum(1 for i in its if i.needs),
+                                        sum(1 for i in its if i.value is None), len(its))
+            rows += [(i, p) for i in its if i.needs or (visi and i.value is not None)]
+        rows.sort(key=lambda r: r[0].urgency)
+        totals: dict[str, int] = {}
+        for i, _ in rows:
+            if i.needs:
+                totals[i.name] = totals.get(i.name, 0) + 1
+        return render("admin_inventory.html", page="inv", rows=rows, props=props, regions=regions, region=regionas,
+                      prop=objektas, totals=sorted(totals.items(), key=lambda kv: -kv[1]), checked=checked,
+                      visi=visi, short=_short)
+
+    @app.get("/admin/inventorius/{lid}")
+    def admin_inventory_prop(request: Request, lid: str, ok: str = ""):
+        admin_guard(request)
+        props = inv_props()
+        p = next((x for x in props if x["listing_id"] == lid), None)
+        if not p:
+            raise HTTPException(404)
+        return render("admin_inventory_prop.html", page="inv", p=p, props=props, ok=ok, short=_short,
+                      groups=inv.grouped(inv.items(S.db, lid, all_items=True)), CATEGORIES=inv.CATEGORIES,
+                      LEVEL=inv.LEVEL)
+
+    @app.post("/admin/inventorius/{lid}")
+    async def admin_inventory_save(request: Request, lid: str):
+        admin_guard(request)
+        form = await request.form()
+        on = set(form.getlist("on"))
+        def num(key, lo, hi):
+            try:
+                return max(lo, min(hi, int(form.get(key, ""))))
+            except ValueError:
+                return None
+        rows = [(i.id, str(i.id) in on, num(f"t{i.id}", 0, 999), num(f"l{i.id}", 0, 100))
+                for i in inv.items(S.db, lid, all_items=True)]
+        inv.save_settings(S.db, lid, rows)
+        return RedirectResponse(f"/admin/inventorius/{lid}?ok=1", status_code=303)
+
+    @app.post("/admin/inventorius/{lid}/nauja")
+    def admin_inventory_add(request: Request, lid: str, name: str = Form(...), category: str = Form(...),
+                            kind: str = Form("level"), target: int = Form(0)):
+        admin_guard(request)
+        if name.strip():
+            inv.add_item(S.db, lid, category.strip()[:40] or "Papildomai", name.strip()[:60], kind, target)
+        return RedirectResponse(f"/admin/inventorius/{lid}?ok=2", status_code=303)
+
+    @app.post("/admin/inventorius/{lid}/kopijuoti")
+    async def admin_inventory_copy(request: Request, lid: str):
+        admin_guard(request)
+        dests = [d for d in (await request.form()).getlist("to") if d]
+        known = {p["listing_id"] for p in inv_props()}
+        inv.copy_settings(S.db, lid, [d for d in dests if d in known])
+        return RedirectResponse(f"/admin/inventorius/{lid}?ok=3", status_code=303)
 
     return app

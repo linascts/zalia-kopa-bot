@@ -1,0 +1,37 @@
+{# Inventory on the job page: tap only what changed; each change saves itself. #}
+{% if inv_groups %}
+{% set nshort = namespace(n=0) %}{% for cat, its in inv_groups %}{% for i in its %}{% if i.needs %}{% set nshort.n = nshort.n + 1 %}{% endif %}{% endfor %}{% endfor %}
+<h2 class="lbl" id="inventorius">Inventorius{% if nshort.n %} · <span class="inv-bad">{{ nshort.n }} trūksta</span>{% endif %}</h2>
+<p class="inv-help">Pažymėkite tik tai, kas pasikeitė. Išsaugoma iškart.</p>
+<div class="inv" data-url="/darbas/{{ job.reservation_id }}/inventorius">
+  {% for cat, its in inv_groups %}
+  {% set bad = its|selectattr("needs")|list|length %}
+  <details class="inv-cat"{% if bad %} open{% endif %}>
+    <summary><span>{{ cat }}</span>{% if bad %}<i class="inv-chip">{{ bad }} trūksta</i>{% else %}<i class="inv-chip ok">{{ its|length }}</i>{% endif %}</summary>
+    {% for i in its %}
+    {% if i.kind == 'level' %}
+    <div class="inv-item lvl st-{{ i.state }}{% if i.state == 'ok' and i.value < 100 %} st-mid{% endif %}" data-item="{{ i.id }}" data-low="{{ i.low }}">
+      <div class="inv-head"><span class="inv-name">{{ i.name }}</span><b class="inv-val">{{ i.label }}</b></div>
+      <input type="range" min="0" max="100" step="25" value="{{ i.value if i.value is not none else 100 }}"
+             style="--p: {{ i.value if i.value is not none else 100 }}%"
+             aria-label="{{ i.name }}: kiek liko" list="inv-steps">
+      <div class="inv-ticks" aria-hidden="true"><span>Baigėsi</span><span>¼</span><span>½</span><span>¾</span><span>Pilna</span></div>
+    </div>
+    {% else %}
+    <div class="inv-item cnt st-{{ i.state }}" data-item="{{ i.id }}" data-target="{{ i.target }}"
+         data-value="{{ i.value if i.value is not none else '' }}">
+      <div class="inv-head"><span class="inv-name">{{ i.name }}</span><span class="inv-hint">{{ i.hint }}</span></div>
+      <div class="inv-count">
+        <button type="button" class="inv-btn" data-d="-1" aria-label="{{ i.name }}: mažiau">−</button>
+        <b class="inv-val">{% if i.value is none %}– / {{ i.target }}{% else %}{{ i.value }} / {{ i.target }}{% endif %}</b>
+        <button type="button" class="inv-btn" data-d="1" aria-label="{{ i.name }}: daugiau">+</button>
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </details>
+  {% endfor %}
+  <datalist id="inv-steps"><option value="0"><option value="25"><option value="50"><option value="75"><option value="100"></datalist>
+</div>
+<div class="inv-toast" id="inv-toast" role="status" aria-live="polite"></div>
+{% endif %}

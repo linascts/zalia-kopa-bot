@@ -10,7 +10,6 @@
   <tr><th>Būsena</th><td><form method="post" action="/admin/darbas/{{ job.reservation_id }}/busena">
     <select name="status" onchange="this.form.submit()">{% for s,l in [('naujas','Laukia'),('priimta','Priimta'),('vyksta','Valoma'),('baigta','Baigta'),('problema','Problema')] %}
     <option value="{{ s }}" {% if s == job.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form></td></tr>
-  <tr><th>Patikra</th><td>{{ checks|length }}/{{ CHECKLIST|length }}: {% for i in checks|sort %}{{ CHECKLIST[i] }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
   {% if job.note %}<tr><th>Pastaba</th><td>{{ job.note }}</td></tr>{% endif %}
 </table></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 16px">{% include "_stays.html" %}</div>

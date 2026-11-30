@@ -1,0 +1,47 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a href="/admin/inventorius">← Inventorius</a></p>
+<h1>{{ short(p.listing_name) }} <span class="note" style="font-size:16px">{{ p.city }}</span></h1>
+{% if ok %}<div class="panel ok">{{ {'1': 'Išsaugota ✓', '2': 'Prekė pridėta ✓', '3': 'Nustatymai nukopijuoti ✓'}.get(ok, 'Išsaugota ✓') }}</div>{% endif %}
+
+<form method="post" action="/admin/inventorius/{{ p.listing_id }}">
+  <p class="note">Nuimkite varnelę prie to, ko šiame objekte nėra – valytoja to nematys. Daiktams nurodykite, kiek jų turi būti svečiams (pvz. 6 šaukštai); jei yra daugiau – likutis rodomas kaip rezervas. Priemonėms – nuo kiek procentų laikoma, kad baigiasi.</p>
+  {% for cat, its in groups %}
+  <div class="panel">
+    <h2>{{ cat }}</h2>
+    <table class="inv-set">
+      <tbody>{% for i in its %}<tr class="{% if not i.enabled %}off{% endif %}">
+        <td style="width:36px"><input type="checkbox" name="on" value="{{ i.id }}" {% if i.enabled %}checked{% endif %} aria-label="{{ i.name }} yra objekte"></td>
+        <td>{{ i.name }}</td>
+        <td style="width:220px">{% if i.kind == LEVEL %}
+          <label class="note">baigiasi, kai ≤ <input type="number" name="l{{ i.id }}" value="{{ i.low }}" min="0" max="100" step="25" style="width:70px"> %</label>
+          {% else %}<label class="note">turi būti <input type="number" name="t{{ i.id }}" value="{{ i.target }}" min="0" max="999" style="width:70px"> vnt.</label>{% endif %}</td>
+        <td class="note" style="width:140px">{{ i.label if i.value is not none else "" }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% endfor %}
+  <div class="bar" style="position:sticky;bottom:0;background:var(--bg);padding:10px 0;margin:0"><button class="btn primary">Išsaugoti</button></div>
+</form>
+
+<details class="panel">
+  <summary><b>Pridėti savo prekę</b></summary>
+  <form method="post" action="/admin/inventorius/{{ p.listing_id }}/nauja" class="bar" style="margin-top:10px">
+    <input type="text" name="name" placeholder="Pavadinimas, pvz. Pagalvėlės sofai" required maxlength="60">
+    <select name="category">{% for c in CATEGORIES %}<option>{{ c }}</option>{% endfor %}</select>
+    <select name="kind"><option value="level">Priemonė (kiek liko %)</option><option value="count">Daiktas (vnt.)</option></select>
+    <label class="note">vnt. <input type="number" name="target" value="0" min="0" max="999" style="width:70px"></label>
+    <button class="btn primary">Pridėti</button>
+  </form>
+  <p class="note">Nauja prekė bus įjungta tik šiame objekte; kituose ją galima įjungti nustatymuose arba nukopijuoti.</p>
+</details>
+
+<details class="panel">
+  <summary><b>Kopijuoti nustatymus į kitus objektus</b></summary>
+  <form method="post" action="/admin/inventorius/{{ p.listing_id }}/kopijuoti" style="margin-top:10px">
+    <p class="note">Kas įjungta / išjungta ir kiekiai bus perkelti. Likučiai nekeičiami.</p>
+    <div style="columns:2 260px">{% for o in props if o.listing_id != p.listing_id %}
+      <label style="display:block;font-weight:400;padding:4px 0"><input type="checkbox" name="to" value="{{ o.listing_id }}"> {{ short(o.listing_name) }} <span class="note">{{ o.city }}</span></label>{% endfor %}</div>
+    <div class="bar" style="margin-top:10px"><button class="btn primary">Kopijuoti</button></div>
+  </form>
+</details>
+{% endblock %}

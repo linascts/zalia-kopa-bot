@@ -59,8 +59,6 @@ def test_cleaner_sees_only_her_jobs_and_flow(env):
 
     c.post("/darbas/A/pradedu")
     assert store.get("A").status == "vyksta"
-    c.post("/darbas/A/patikra", data={"item": "0", "on": "1"}, headers={"x-fetch": "1"})
-    assert store.checks("A") == {0}
     r = c.post("/darbas/A/nuotrauka", files={"photo": ("a.jpg", b"\xff\xd8jpeg", "image/jpeg")})
     assert r.status_code == 200 and len(store.photos("A")) == 1
     pid = store.photos("A")[0]["id"]

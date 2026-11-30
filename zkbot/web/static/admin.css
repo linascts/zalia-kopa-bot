@@ -46,3 +46,9 @@ label{font-weight:700}
 
 header{background:#3d4224;color:#fff;box-shadow:inset 0 -4px 0 var(--brand)}header a{color:#fff}header a.on{border-bottom-color:#fff}
 .brandmark{height:34px;width:auto;display:block}
+/* inventory */
+.inv-totals{display:flex;flex-wrap:wrap;gap:8px}.inv-tot{background:var(--bg);border-radius:99px;padding:5px 12px}
+.ist{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--bg)}
+.ist.out{background:var(--red);color:#fff}.ist.short,.ist.low{background:#fdf0e6;color:var(--orange)}.ist.ok{background:#e7e8d6;color:var(--green)}
+.inv-set td{padding:6px 8px}.inv-set tr.off td{color:var(--soft)}.inv-set tr.off td:nth-child(n+3){opacity:.4}
+input[type=number]{font:inherit;padding:5px 7px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}

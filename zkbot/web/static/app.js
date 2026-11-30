@@ -63,6 +63,60 @@
     });
   });
 
+  // Inventory: each change saves itself (slider on release, counts after a short pause).
+  const inv = document.querySelector('.inv[data-url]');
+  if (inv) {
+    const toast = document.getElementById('inv-toast');
+    let toastT;
+    const say = (text, err) => {
+      toast.textContent = text; toast.classList.toggle('err', !!err); toast.classList.add('on');
+      clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('on'), 1600);
+    };
+    const STEPS = { 0: 'Baigėsi', 25: '¼', 50: '½', 75: '¾', 100: 'Pilna' };
+    const paint = (el, state, value) => {
+      el.className = el.className.replace(/\bst-\S+/g, '').trim() + ' st-' + state +
+        (el.classList.contains('lvl') && state === 'ok' && value < 100 ? ' st-mid' : '');
+    };
+    const save = (el, value) => {
+      const body = new FormData(); body.set('item', el.dataset.item); body.set('value', value);
+      return fetch(inv.dataset.url, { method: 'POST', body, headers: { 'x-fetch': '1' } })
+        .then(r => r.ok ? r.json() : Promise.reject(r))
+        .then(j => {
+          paint(el, j.state, j.value);
+          el.querySelector('.inv-val').textContent = j.label;
+          const h = el.querySelector('.inv-hint'); if (h) h.textContent = j.hint;
+          el.classList.remove('saved'); void el.offsetWidth; el.classList.add('saved');
+          say('Išsaugota ✓');
+        })
+        .catch(() => say('Neišsaugota – patikrinkite internetą', true));
+    };
+    inv.querySelectorAll('.inv-item.lvl').forEach(el => {
+      const r = el.querySelector('input[type=range]'), low = +el.dataset.low;
+      const live = () => {
+        const v = +r.value;
+        r.style.setProperty('--p', v + '%');
+        el.querySelector('.inv-val').textContent = STEPS[v] ?? v + ' %';
+        paint(el, v <= 0 ? 'out' : v <= low ? 'low' : 'ok', v);
+      };
+      r.addEventListener('input', live);
+      r.addEventListener('change', () => { live(); save(el, r.value); });
+    });
+    inv.querySelectorAll('.inv-item.cnt').forEach(el => {
+      let t;
+      const target = +el.dataset.target;
+      el.querySelectorAll('.inv-btn').forEach(b => b.addEventListener('click', () => {
+        const cur = el.dataset.value === '' ? target : +el.dataset.value;
+        const v = Math.max(0, cur + +b.dataset.d);
+        el.dataset.value = v;
+        el.querySelector('.inv-val').textContent = v + ' / ' + target;
+        const d = v - target, h = el.querySelector('.inv-hint');
+        h.textContent = d < 0 ? 'trūksta ' + (-d) : d > 0 ? '+' + d + ' rezerve' : 'be rezervo';
+        paint(el, v <= 0 && target > 0 ? 'out' : v < target ? 'short' : 'ok', v);
+        clearTimeout(t); t = setTimeout(() => save(el, v), 600);
+      }));
+    });
+  }
+
   // Photo inputs submit as soon as a photo is chosen.
   document.querySelectorAll('input[data-autosubmit]').forEach(i =>
     i.addEventListener('change', () => { if (i.files.length) { i.closest('label').firstChild.textContent = '⏳ Įkeliama… '; i.form.submit(); } }));
