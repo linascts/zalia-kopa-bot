@@ -70,8 +70,9 @@ class Push:
 
 
 def message(cleaner_id: int | None, event: str, job: Job, url: str | None = None, tag: str | None = None) -> Push:
-    """Every notification looks the same: fixed title, then event / property / date."""
-    return Push(cleaner_id, TITLE, f"{event}\n{short_name(job)}\n{when(job)}",
+    """Every notification looks the same: the event as the title ("Naujas valymas"), then the
+    property and the date. The phone already shows that it comes from Žalia Kopa."""
+    return Push(cleaner_id, event, f"{short_name(job)}\n{when(job)}",
                 url or f"/darbas/{job.reservation_id}", tag or f"job-{job.reservation_id}-{job.change_kind}")
 
 
@@ -132,7 +133,7 @@ def digest_pushes(store: Store, now: datetime) -> list[Push]:
             continue
         first = jobs[0]
         what = f"Rytoj valymų: {len(jobs)}" if len(jobs) > 1 else "Rytoj valymas"
-        out.append(Push(c["id"], TITLE, f"{what}\n{short_name(first)}{' ir kiti' if len(jobs) > 1 else ''}\n{when(first)}",
+        out.append(Push(c["id"], what, f"{short_name(first)}{' ir kiti' if len(jobs) > 1 else ''}\n{when(first)}",
                         "/?diena=rytoj", f"digest-{local.date().isoformat()}"))
     return out
 

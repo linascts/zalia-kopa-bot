@@ -147,9 +147,9 @@ def test_cleaning_alerts_on_a_merged_apartment_use_its_name_and_cleaner(env):
     sched.do_sync(store, NOW)
     pushes = {job.reservation_id: p for job, p in due_pushes(store, NOW)}
     assert pushes["R3"].cleaner_id == linas
-    assert pushes["R3"].body == "Naujas valymas\nŠatrijos 7-38\nGruodžio 9 d., trečiadienis"
+    assert pushes["R3"].title + "\n" + pushes["R3"].body == "Naujas valymas\nŠatrijos 7-38\nGruodžio 9 d., trečiadienis"
     # the earlier cleaning now has guests arriving later: that's an arrival change, said once
-    assert pushes["R1"].body == "Pakeistas atvykimo laikas\nŠatrijos 7-38\nGruodžio 4 d., penktadienis"
+    assert pushes["R1"].title + "\n" + pushes["R1"].body == "Pakeistas atvykimo laikas\nŠatrijos 7-38\nGruodžio 4 d., penktadienis"
 
 
 def test_merge_needs_two_listings_and_a_name(env):

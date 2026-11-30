@@ -24,7 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from ..format_lt import WEEKDAYS
-from ..notify import TITLE, TZ, message
+from ..notify import TZ, message
 
 
 def test_message() -> dict:
@@ -32,7 +32,7 @@ def test_message() -> dict:
     now = datetime.now(TZ)
     sample = Job("test", "", "Pavyzdys (bandymas)", "", now, now, None, None, "iprastas")
     p = message(None, "Bandomasis pranešimas ✓", sample, url="/", tag=f"test-{now:%H%M%S}")
-    return {"title": TITLE, "body": p.body, "url": "/", "tag": p.tag}
+    return {"title": p.title, "body": p.body, "url": "/", "tag": p.tag}
 from ..store import Job, Store
 from ..sync import BROWSE_DAYS, CALENDAR_PAST_DAYS, JOB_HORIZON_DAYS
 from ..turnovers import guests_text

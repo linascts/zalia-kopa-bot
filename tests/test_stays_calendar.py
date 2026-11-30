@@ -108,10 +108,9 @@ def test_morning_sends_each_cleaning_separately_in_date_order():
     sync(s, [tv("A", 1), tv("C", 6), tv("B", 3)], start=d, end=d + timedelta(days=14), now=night)
     assert collect(s, night) == []                                                      # quiet hours: wait
     items = collect(s, NOW.replace(day=2, hour=7))
-    assert [p.body.split("\n") for p, _ in items] == [
+    assert [[p.title] + p.body.split("\n") for p, _ in items] == [
         ["Naujas valymas", "Dovydaitis 94-1B", "Gruodžio 4 d., penktadienis"],
         ["Naujas valymas", "Dovydaitis 94-1B", "Gruodžio 7 d., pirmadienis"]]
-    assert all(p.title == "Valymas - Žalia Kopa" for p, _ in items)
     assert len({p.tag for p, _ in items}) == 2                                         # nothing collapses
     for _, done in items:
         done()
@@ -126,7 +125,7 @@ def test_cancelled_cleaning_she_was_told_about_is_announced():
     sync(s, [t], start=d, end=d + timedelta(days=14), now=NOW)   # first import: she sees it in the app
     sync(s, [], start=d, end=d + timedelta(days=14), now=NOW)
     [(push, done)] = collect(s, NOW)
-    assert push.body.startswith("Atšauktas valymas\nDovydaitis 94-1B\n") and push.cleaner_id == cid
+    assert (push.title + "\n" + push.body).startswith("Atšauktas valymas\nDovydaitis 94-1B\n") and push.cleaner_id == cid
     done()
 
 

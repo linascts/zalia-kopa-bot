@@ -35,20 +35,20 @@ def test_first_import_is_silent_then_new_jobs_notify_and_escalate():
 
     run_sync(s, [t("A"), t("B", day=2)], now)
     [(job, p)] = due_pushes(s, now)
-    assert p.cleaner_id == cid and p.title == "Valymas - Žalia Kopa"
-    assert p.body == "Naujas valymas\nPaupys Suite\nGruodžio 2 d., trečiadienis"
+    assert p.cleaner_id == cid
+    assert p.title + "\n" + p.body == "Naujas valymas\nPaupys Suite\nGruodžio 2 d., trečiadienis"
     assert p.url == "/darbas/B" and p.tag == "job-B-naujas"
     mark_sent(s, job, p, now)
     assert due_pushes(s, now + timedelta(minutes=10)) == []
 
     later = now + timedelta(minutes=31)
     [(job, p)] = due_pushes(s, later)
-    assert p.body.startswith("Primename: naujas valymas\n")
+    assert (p.title + "\n" + p.body).startswith("Primename: naujas valymas\n")
     mark_sent(s, job, p, later)
 
     later2 = later + timedelta(minutes=31)
     [(job, p)] = due_pushes(s, later2)
-    assert p.cleaner_id is None and p.body.startswith("Asta dar neatidarė valymo")  # admin alert
+    assert p.cleaner_id is None and (p.title + "\n" + p.body).startswith("Asta dar neatidarė valymo")  # admin alert
     mark_sent(s, job, p, later2)
     assert due_pushes(s, later2 + timedelta(hours=3)) == []  # admin alerted once
 
@@ -71,7 +71,7 @@ def test_changed_job_needs_new_acknowledgement_and_says_changed():
     s.set_status("A", "priimta")
     run_sync(s, [t("A", end=13)], now)
     [(job, p)] = due_pushes(s, now)
-    assert p.body.startswith("Pakeistas atvykimo laikas\n")
+    assert (p.title + "\n" + p.body).startswith("Pakeistas atvykimo laikas\n")
     assert s.get("A").status == "priimta"  # progress kept
 
 
@@ -85,7 +85,7 @@ def test_each_kind_of_change_gets_its_own_wording():
     for turnover, wording in cases:
         run_sync(s, [turnover], now)
         [(job, p)] = due_pushes(s, now)
-        assert p.body.split("\n")[0] == wording
+        assert p.title == wording
         mark_sent(s, job, p, now)
         job = s.get("A"); job.acked_at = now; s.upsert(job)  # she opened it
 
@@ -109,7 +109,7 @@ def test_cancelled_after_being_told_says_so_once():
     mark_sent(s, job, p, now)                                # she was told about B
     run_sync(s, [t("A")], now)                               # B cancelled
     [(job, p)] = due_pushes(s, now)
-    assert p.body.startswith("Atšauktas valymas\nPaupys Suite\n") and p.url == "/?d=2026-12-02"
+    assert (p.title + "\n" + p.body).startswith("Atšauktas valymas\nPaupys Suite\n") and p.url == "/?d=2026-12-02"
     mark_sent(s, job, p, now)
     assert due_pushes(s, now + timedelta(hours=2)) == []     # no reminders for a cancellation
 
@@ -130,7 +130,7 @@ def test_new_then_changed_overnight_is_still_just_new():
     run_sync(s, [t("A"), t("B", day=2)], night)
     run_sync(s, [t("A"), t("B", day=2, end=13)], night)
     [(job, p)] = due_pushes(s, DAY0.replace(day=2, hour=7))
-    assert p.body.startswith("Naujas valymas\n")
+    assert (p.title + "\n" + p.body).startswith("Naujas valymas\n")
 
 
 def test_quiet_hours_hold_notifications_until_morning():
@@ -158,6 +158,6 @@ def test_evening_digest_once_per_day():
     run_sync(s, [t("A", day=2), t("B", day=2, start=12)], DAY0)
     evening = DAY0.replace(hour=19, minute=5)
     [p] = digest_pushes(s, evening)
-    assert p.cleaner_id == cid and "Rytoj valymų: 2" in p.body
+    assert p.cleaner_id == cid and p.title == "Rytoj valymų: 2" and p.body.startswith("Paupys Suite ir kiti\n")
     assert digest_pushes(s, evening + timedelta(minutes=30)) == []
     assert digest_pushes(s, DAY0.replace(hour=18)) == []
