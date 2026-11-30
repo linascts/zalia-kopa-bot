@@ -223,7 +223,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         return JSONResponse({
             "name": "Žalia Kopa", "short_name": "Žalia Kopa", "lang": "lt",
             "start_url": "/", "scope": "/", "display": "standalone",
-            "background_color": "#f4f3ea", "theme_color": "#b6b891",
+            "background_color": "#f4f3ea", "theme_color": "#3d4224",
             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
                       {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
                       {"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png",
