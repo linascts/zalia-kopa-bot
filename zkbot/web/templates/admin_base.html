@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 <html lang="lt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/admin.css?v={{ v }}">{% block head %}{% endblock %}<title>Valymai · valdymas</title></head>
+<link rel="stylesheet" href="/static/admin.css?v={{ v }}">{% block head %}{% endblock %}<title>Žalia Kopa · valdymas</title></head>
 <body data-vapid="{{ vapid_public }}">
-<header><b>Žalia Kopa · Valymai</b>
+<header><a href="/admin" aria-label="Žalia Kopa"><img class="brandmark" src="/static/logo-ink.png" alt="Žalia Kopa"></a>
   <a href="/admin" class="{% if page=='board' %}on{% endif %}">Lenta</a>
   <a href="/admin/kalendorius" class="{% if page=='calendar' %}on{% endif %}">Kalendorius</a>
   <a href="/admin/valytojos" class="{% if page=='cleaners' %}on{% endif %}">Valytojos</a>

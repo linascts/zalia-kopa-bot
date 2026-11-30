@@ -2,17 +2,19 @@
    Every touch target is at least 48px; nothing depends on hover. */
 
 :root {
-  --bg: #f4efe3; --paper: #ffffff; --ink: #13241a; --soft: #56675c; --line: #ddd5c2;
-  --green: #1f5e3b; --green2: #2b7a4b; --green-soft: #e3f1e6; --orange: #c4570f; --orange-soft: #fdeee2;
-  --red: #b3261e; --red-soft: #fbe9e7; --shadow: 0 1px 2px rgba(19,36,26,.08), 0 6px 18px rgba(19,36,26,.07);
+  --bg: #f4f3ea; --paper: #ffffff; --ink: #1a1d12; --soft: #5e6352; --line: #dcdac6;
+  --brand: #b6b891; --on-brand: #1a1d12;
+  --green: #3d4224; --green2: #5b6139; --green-soft: #e7e8d6; --orange: #c4570f; --orange-soft: #fdeee2;
+  --red: #b3261e; --red-soft: #fbe9e7; --shadow: 0 1px 2px rgba(26,29,18,.08), 0 6px 18px rgba(26,29,18,.07);
   --r: 20px; --ease: cubic-bezier(.2,.8,.2,1);
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #101a14; --paper: #1a271f; --ink: #eef4ef; --soft: #a7b7ab; --line: #2e4135;
-    --green: #2b7a4b; --green2: #5fb47e; --green-soft: #1d3a29; --orange: #f08a43; --orange-soft: #3a2616;
+    --bg: #121409; --paper: #1b1e12; --ink: #f0f0e6; --soft: #b3b6a0; --line: #34382a;
+    --brand: #b6b891; --on-brand: #1a1d12;
+    --green: #3d4224; --green2: #b6b891; --green-soft: #2a2e1b; --orange: #f08a43; --orange-soft: #3a2616;
     --red: #ff8a80; --red-soft: #3a1d1a; --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
   }
 }
@@ -118,8 +120,8 @@ h1, h2 { margin: 0; line-height: 1.2; }
 .wday.we { background: rgba(0,0,0,.08); }
 .wday.today .wd { font-weight: 700; opacity: 1; }
 .wday.today { box-shadow: inset 0 0 0 2px rgba(255,255,255,.55); }
-.wday.on { background: #fff; color: var(--green); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.18); }
-.wday.on .cnt { background: var(--green); color: #fff; }
+.wday.on { background: var(--brand); color: var(--on-brand); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+.wday.on .cnt { background: var(--on-brand); color: var(--brand); }
 .wday.on .cnt.zero::before { background: var(--line); }
 .wday:active { transform: scale(.95); }
 
@@ -302,3 +304,20 @@ textarea { min-height: 90px; }
 .tc-name { font-weight: 700; color: var(--ink); opacity: .7; }
 .tc-meta { font-size: 15px; }
 .tc.st-baigta { opacity: .6; }
+
+.brandmark { display: block; height: 54px; width: auto; margin: 4px 0 2px; }
+
+/* Brand bar: the logo's sage is the app bar; ink text on it (8:1 contrast) */
+.appbar, .top { background: var(--brand); color: var(--on-brand); }
+.appbar .muted { color: rgba(26,29,18,.7); }
+.back, .top-addr { color: var(--on-brand); }
+.iconbtn, .pill-today.is-today { background: rgba(26,29,18,.1); color: var(--on-brand); }
+.pill-today { background: var(--green); color: #fff; }
+.wday { color: var(--on-brand); background: rgba(255,255,255,.28); }
+.wday.we { background: rgba(26,29,18,.06); }
+.wday.today { box-shadow: inset 0 0 0 2px rgba(26,29,18,.55); }
+.wday .cnt { background: var(--green); color: #fff; }
+.wday .cnt.zero::before { background: rgba(26,29,18,.3); }
+.wday.plan .cnt:not(.zero) { color: var(--on-brand); box-shadow: inset 0 0 0 2px rgba(26,29,18,.6); }
+.wday.on { background: var(--green); color: #fff; }
+.wday.on .cnt { background: #fff; color: var(--green); }

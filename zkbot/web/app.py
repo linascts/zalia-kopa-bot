@@ -221,12 +221,13 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.get("/manifest.webmanifest")
     def manifest():
         return JSONResponse({
-            "name": "Žalia Kopa Valymai", "short_name": "Valymai", "lang": "lt",
+            "name": "Žalia Kopa", "short_name": "Žalia Kopa", "lang": "lt",
             "start_url": "/", "scope": "/", "display": "standalone",
-            "background_color": "#f6f0e2", "theme_color": "#1f5e3b",
+            "background_color": "#f4f3ea", "theme_color": "#b6b891",
             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                      {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png",
-                       "purpose": "any maskable"}],
+                      {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png",
+                       "purpose": "maskable"}],
         }, media_type="application/manifest+json")
 
     # ---- cleaner ----------------------------------------------------------------------------

@@ -22,7 +22,7 @@
 .rbar.cl{border-top-left-radius:0;border-bottom-left-radius:0}.rbar.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .rbar:focus-visible{outline:3px solid var(--orange);outline-offset:1px}
 .ch-airbnb{background:#d9474d}.ch-booking{background:#1f4f9c}.ch-vrbo{background:#4a5fb8}.ch-expedia{background:#b98b0f}
-.ch-direct{background:#2f7a4c}.ch-plain{background:var(--green2)}.ch-other{background:#6b7a70}
+.ch-direct{background:#5b6139}.ch-plain{background:var(--green2)}.ch-other{background:#6b7a70}
 .mk{position:absolute;top:38px;width:28px;height:20px;display:flex;align-items:center;justify-content:center;font-size:12px;border-radius:99px;background:var(--paper);border:2px solid var(--orange);text-decoration:none;z-index:2}
 .mk.st-baigta{border-color:var(--green2);background:#e3f1e6}.mk.st-problema{border-color:var(--red);background:#fbebe9}
 .mk.st-vyksta,.mk.st-priimta{border-color:#d9a21a}
@@ -69,7 +69,7 @@
   font-size:17px;font-weight:700;cursor:pointer;color:#fff;background:transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.7);
   transition:background .25s var(--ease),color .25s,box-shadow .25s,transform .2s var(--ease)}
 .today-btn .arr{display:none}
-.today-btn.away{background:#fff;color:var(--green);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.today-btn.away{background:var(--green);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 .today-btn.away.left .arr-l,.today-btn.away.right .arr-r{display:inline}
 .today-btn.nudge{animation:nudge .9s var(--ease) 2}
 .today-btn:active{transform:scale(.94)}
@@ -129,11 +129,11 @@
 
 /* reservations: thin, quiet bars along the top of the row */
 .c2-bar{position:absolute;top:4px;height:16px;border-radius:6px;background:var(--green-soft);color:var(--green);
-  box-shadow:inset 0 0 0 1px #b9d9c3;font-size:11px;font-weight:700;padding:0 5px;display:flex;align-items:center;
+  box-shadow:inset 0 0 0 1px #cfd1b0;font-size:11px;font-weight:700;padding:0 5px;display:flex;align-items:center;
   white-space:nowrap;overflow:hidden;text-decoration:none;z-index:2}
 .c2-bar.cl{border-top-left-radius:0;border-bottom-left-radius:0}.c2-bar.cr{border-top-right-radius:0;border-bottom-right-radius:0}
 .c2-row.other .c2-bar{opacity:.6}
-@media(prefers-color-scheme:dark){.c2-bar{box-shadow:inset 0 0 0 1px #2f5c40;color:var(--green2)}}
+@media(prefers-color-scheme:dark){.c2-bar{box-shadow:inset 0 0 0 1px #4a5030;color:var(--green2)}}
 
 /* cleanings: an icon tile centred in the day; the whole lower cell is the tap target */
 .c2-mk{position:absolute;top:22px;bottom:0;width:var(--w);display:flex;align-items:center;justify-content:center;
@@ -164,7 +164,7 @@
 /* legend sheet */
 .lg{display:flex;align-items:center;gap:14px;padding:8px 0;font-size:17px}
 .lg .c2-mk.demo{position:relative;top:auto;bottom:auto;width:44px;height:44px;flex:none}
-.lg-bar{display:inline-block;width:44px;height:14px;border-radius:5px;background:var(--green-soft);box-shadow:inset 0 0 0 1px #b9d9c3;flex:none}
+.lg-bar{display:inline-block;width:44px;height:14px;border-radius:5px;background:var(--green-soft);box-shadow:inset 0 0 0 1px #cfd1b0;flex:none}
 
 /* Mano / Visi switch in the grid's top-left corner */
 .c2-corner{padding:6px}
@@ -175,6 +175,11 @@
 .who-filter a:active{transform:scale(.95)}
 
 /* stays: one continuous bar, above the today highlight and month lines */
-.c2-bar{z-index:2;box-shadow:none;border:1px solid #b9d9c3}
+.c2-bar{z-index:2;box-shadow:none;border:1px solid #cfd1b0}
 .c2-bar.cl{border-left:0}
-@media(prefers-color-scheme:dark){.c2-bar{border-color:#2f5c40}}
+@media(prefers-color-scheme:dark){.c2-bar{border-color:#4a5030}}
+
+/* Brand bar in logo sage */
+.calbar{background:var(--brand);color:var(--on-brand)}
+.help{background:rgba(26,29,18,.1);color:var(--on-brand)}
+.today-btn{color:var(--on-brand);box-shadow:inset 0 0 0 2px rgba(26,29,18,.6)}

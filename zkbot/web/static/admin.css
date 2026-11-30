@@ -1,4 +1,4 @@
-:root{--bg:#f4f1ea;--paper:#fff;--ink:#14261c;--soft:#5d6b62;--green:#1f5e3b;--green2:#2f7a4c;--line:#e0dacb;--orange:#d9601a;--red:#b3261e}
+:root{--bg:#f4f3ea;--paper:#fff;--ink:#1a1d12;--soft:#5e6352;--green:#3d4224;--green2:#5b6139;--line:#dcdac6;--brand:#b6b891;--orange:#d9601a;--red:#b3261e}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
 header{background:var(--green);color:#fff;padding:12px max(3vw,14px);display:flex;gap:18px;align-items:center;flex-wrap:wrap}
@@ -18,7 +18,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;
 th{font-size:13px;color:var(--soft);font-weight:700}
 td.t{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}
 .st{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--bg)}
-.st.baigta{background:#e3f1e6;color:var(--green)}.st.vyksta,.st.priimta{background:#fdf0e6;color:var(--orange)}
+.st.baigta{background:#e7e8d6;color:var(--green)}.st.vyksta,.st.priimta{background:#fdf0e6;color:var(--orange)}
 .st.problema{background:#fbebe9;color:var(--red)}.st.atsaukta{text-decoration:line-through;color:var(--soft)}
 .pr-skubu{color:var(--red);font-weight:700}.pr-atvyksta_siandien{color:var(--orange);font-weight:700}
 .seen{font-size:13px;color:var(--soft)}.unseen{font-size:13px;color:var(--orange);font-weight:700}
@@ -43,3 +43,6 @@ select,input[type=text],input[type=password],textarea{font:inherit;padding:7px 9
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0 18px}
 label{font-weight:700}
 [hidden]{display:none!important}
+
+header{background:var(--brand);color:var(--ink)}header a{color:var(--ink)}header a.on{border-bottom-color:var(--ink)}
+.brandmark{height:34px;width:auto;display:block}
