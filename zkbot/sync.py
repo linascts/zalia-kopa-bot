@@ -53,22 +53,47 @@ def sync(store: Store, turnovers: Iterable[Turnover], *, start: datetime, end: d
             res.new.append(job)
         elif old.schedule_key() != job.schedule_key():
             job.status, job.note, job.cleaner_id = old.status, old.note, old.cleaner_id
-            job.change_kind = "pakeistas"
-            job.acked_at, job.notify_count, job.last_notified_at, job.admin_alerted = None, 0, None, False
+            kind = change_kind(old, job)
+            not_told_yet = old.acked_at is None and old.notify_count == 0
+            if kind is None:
+                # Only guest count / priority moved: show it in the app, don't alert.
+                job.change_kind, job.acked_at = old.change_kind, old.acked_at
+                job.notify_count, job.last_notified_at, job.admin_alerted = (
+                    old.notify_count, old.last_notified_at, old.admin_alerted)
+            else:
+                # Not told about it yet (e.g. booked and changed overnight)? It's still just "new".
+                job.change_kind = "naujas" if not_told_yet and old.change_kind == "naujas" else kind
+                job.acked_at, job.notify_count, job.last_notified_at, job.admin_alerted = None, 0, None, False
             store.upsert(job)
-            store.log(rid, None, "pakeistas")
+            store.log(rid, None, f"pakeistas ({kind or 'svečiai'})")
             res.changed.append(job)
 
     for old in store.jobs_between(start, end):
         if old.reservation_id not in fresh and old.status != "baigta":
-            store.set_status(old.reservation_id, "atsaukta")
-            old.status = "atsaukta"
             res.cancelled.append(old)
-            if old.cleaner_id and not res.initial:
-                store.queue(old.cleaner_id, "Valymas atšauktas",
-                            f"{_name(old.listing_name)}, {old.window_start:%m-%d %H:%M}. Šio valymo daryti nereikia.",
-                            f"/?d={old.window_start.date().isoformat()}")
+            store.set_status(old.reservation_id, "atsaukta")
+            job = store.get(old.reservation_id)
+            never_told = old.acked_at is None and old.notify_count == 0 and old.change_kind == "naujas"
+            if res.initial or not old.cleaner_id or never_told:
+                # She never heard about it (new and cancelled before the morning): say nothing.
+                job.change_kind, job.acked_at = "atsauktas", now
+            else:
+                job.change_kind, job.acked_at = "atsauktas", None
+                job.notify_count, job.last_notified_at, job.admin_alerted = 0, None, False
+            store.upsert(job)
+            old.status = "atsaukta"
     return res
+
+
+def change_kind(old: Job, new: Job) -> str | None:
+    """What a cleaner needs to hear about a changed cleaning (None: nothing worth an alert)."""
+    if old.listing_id != new.listing_id or old.window_start.date() != new.window_start.date():
+        return "data"
+    if old.window_start != new.window_start:
+        return "isvykimas"
+    if old.window_end != new.window_end or old.next_reservation_id != new.next_reservation_id:
+        return "atvykimas"
+    return None
 
 
 # ---- reservations -------------------------------------------------------------------
@@ -132,34 +157,8 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
             store.cancel_stay(old.id)
             res.cancelled.append(old)
 
-    if res.initial:
-        return res
-
-    def soon(st: Stay) -> bool:
-        if notify_from and st.check_out.date() < notify_from:
-            return False
-        return not (notify_to and st.check_in.date() > notify_to)
-
-    for st in res.new:
-        if not soon(st):
-            continue
-        _queue_for_property(store, st, "Nauja rezervacija",
-                            f"{_name(store.display_name(st.listing_id) or st.listing_name)}: {_dates(st)}, {_guests(st)}")
-    for old, st in res.changed:
-        if not (soon(st) or soon(old)):
-            continue
-        what = []
-        if (old.check_in, old.check_out) != (st.check_in, st.check_out):
-            what.append(f"buvo {_dates(old)}")
-        if (old.adults, old.children, old.infants, old.pets) != (st.adults, st.children, st.infants, st.pets):
-            what.append(f"buvo {_guests(old)}")
-        body = (f"{_name(store.display_name(st.listing_id) or st.listing_name)}: {_dates(st)}, {_guests(st)}"
-                + (f" ({'; '.join(what)})" if what else ""))
-        _queue_for_property(store, st, "Pakeista rezervacija", body)
-    for st in res.cancelled:
-        if soon(st):
-            _queue_for_property(store, st, "Atšaukta rezervacija",
-                                f"{_name(store.display_name(st.listing_id) or st.listing_name)}: {_dates(st)}")
+    # Cleaners hear about cleanings, not bookings: a new or changed booking reaches them as
+    # "Naujas valymas" / "Pakeistas atvykimo laikas" etc. on the cleaning it affects.
     return res
 
 

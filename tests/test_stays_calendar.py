@@ -77,24 +77,16 @@ def setup_store():
     return s, cid
 
 
-def test_first_stays_import_is_silent_then_new_changed_cancelled_are_queued():
+def test_stays_sync_tracks_new_changed_cancelled_but_sends_no_booking_alerts():
+    """Cleaners hear about cleanings, not bookings: the stays table stays silent."""
     s, cid = setup_store()
     r = window(s, [stay("A"), stay("X", listing="L2")])
     assert r.initial and s.pending() == []
-
     r = window(s, [stay("A", children=1), stay("B", ci=3, co=6), stay("X", listing="L2")])
     assert [x.id for x in r.new] == ["B"] and [n.id for _, n in r.changed] == ["A"]
-    msgs = [(m["cleaner_id"], m["title"], m["body"]) for m in s.pending()]
-    assert (cid, "Nauja rezervacija", "Dovydaitis 94-1B: 12-04 → 12-07, 2 suaugę") in msgs
-    changed = [m for m in msgs if m[1] == "Pakeista rezervacija"][0]
-    assert "2 suaugę, 1 vaikas" in changed[2] and "buvo 2 suaugę" in changed[2]
-
     r = window(s, [stay("A", children=1), stay("X", listing="L2")])
-    assert [x.id for x in r.cancelled] == ["B"]
-    assert s.get_stay("B").status == "canceled"
-    assert any(m["title"] == "Atšaukta rezervacija" for m in s.pending())
-    # L2 has no cleaner: nothing queued for it
-    assert all(m["cleaner_id"] == cid for m in s.pending())
+    assert [x.id for x in r.cancelled] == ["B"] and s.get_stay("B").status == "canceled"
+    assert s.pending() == []
 
 
 def test_stay_outside_the_fetched_window_is_not_cancelled():
@@ -104,29 +96,37 @@ def test_stay_outside_the_fetched_window_is_not_cancelled():
     assert r.cancelled == [] and s.get_stay("LONG").status == "confirmed"
 
 
-def test_notifications_are_grouped_per_cleaner_and_held_in_quiet_hours():
+def test_morning_sends_each_cleaning_separately_in_date_order():
+    from zkbot.turnovers import Turnover
     s, cid = setup_store()
-    window(s, [stay("A")])
-    window(s, [stay("A"), stay("B", ci=3, co=6), stay("C", ci=8, co=9)])
-    assert len(s.pending()) == 2
-    assert collect(s, NOW.replace(hour=23)) == []  # quiet hours: wait
+    d = datetime.combine(D0, datetime.min.time(), tzinfo=TZ)
+    def tv(rid, day):
+        return Turnover(rid, "L1", "Dovydaitis 94-1B (Aiste)", "Kaunas", d + timedelta(days=day, hours=11),
+                        d + timedelta(days=day, hours=15), None, None, "iprastas")
+    night = NOW.replace(hour=23)
+    sync(s, [tv("A", 1)], start=d, end=d + timedelta(days=14), now=night)                # first import
+    sync(s, [tv("A", 1), tv("C", 6), tv("B", 3)], start=d, end=d + timedelta(days=14), now=night)
+    assert collect(s, night) == []                                                      # quiet hours: wait
+    items = collect(s, NOW.replace(day=2, hour=7))
+    assert [p.body.split("\n") for p, _ in items] == [
+        ["Naujas valymas", "Dovydaitis 94-1B", "Gruodžio 4 d., penktadienis"],
+        ["Naujas valymas", "Dovydaitis 94-1B", "Gruodžio 7 d., pirmadienis"]]
+    assert all(p.title == "Valymas - Žalia Kopa" for p, _ in items)
+    assert len({p.tag for p, _ in items}) == 2                                         # nothing collapses
+    for _, done in items:
+        done()
+    assert collect(s, NOW.replace(day=2, hour=7, minute=5)) == []
 
-    [(push, done)] = collect(s, NOW)
-    assert push.cleaner_id == cid and push.title == "Naujienos (2)"
-    assert push.body.count("• Nauja rezervacija") == 2
-    done()
-    assert s.pending() == [] and collect(s, NOW) == []
 
-
-def test_single_item_is_sent_as_is_and_job_cancellation_goes_through_the_queue():
+def test_cancelled_cleaning_she_was_told_about_is_announced():
     s, cid = setup_store()
     d = datetime.combine(D0, datetime.min.time(), tzinfo=TZ)
     from zkbot.turnovers import Turnover
     t = Turnover("A", "L1", "Dovydaitis 94-1B", "Kaunas", d.replace(hour=11), d.replace(hour=15), None, None, "iprastas")
-    sync(s, [t], start=d, end=d + timedelta(days=14), now=NOW)
+    sync(s, [t], start=d, end=d + timedelta(days=14), now=NOW)   # first import: she sees it in the app
     sync(s, [], start=d, end=d + timedelta(days=14), now=NOW)
     [(push, done)] = collect(s, NOW)
-    assert push.title == "Valymas atšauktas" and push.cleaner_id == cid
+    assert push.body.startswith("Atšauktas valymas\nDovydaitis 94-1B\n") and push.cleaner_id == cid
     done()
 
 
@@ -238,15 +238,13 @@ def test_owner_tag_is_kept_when_names_would_clash():
     assert sorted(r.name for r in rows) == ["Genio 9E-2", "Lazunai 4-8 (Aiste)", "Lazunai 4-8 (Aiste-2)"]
 
 
-def test_wide_sync_finds_old_and_far_bookings_quietly():
+def test_wide_sync_stores_old_and_far_bookings_for_the_calendar():
     s, cid = setup_store()
     window(s, [stay("A")])  # first import
-    far = stay("FAR", ci=90, co=93)
-    old = stay("OLD", ci=-30, co=-27)
-    near = stay("NEAR", ci=10, co=12)
+    far, old, near = stay("FAR", ci=90, co=93), stay("OLD", ci=-30, co=-27), stay("NEAR", ci=10, co=12)
     sync_stays(s, [stay("A"), far, old, near], checkout_from=D0 - timedelta(days=60),
                checkout_to=D0 + timedelta(days=180), checkin_from=D0 - timedelta(days=60),
                checkin_to=D0 + timedelta(days=180), notify_from=D0, notify_to=D0 + timedelta(days=45))
-    bodies = [m["body"] for m in s.pending()]
-    assert len(bodies) == 1 and "12-11" in bodies[0]  # only the near one
-    assert s.get_stay("FAR") and s.get_stay("OLD")  # but all are stored for the calendar
+    assert s.pending() == []
+    assert s.get_stay("FAR") and s.get_stay("OLD") and s.get_stay("NEAR")
+

@@ -24,7 +24,15 @@ from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from ..format_lt import WEEKDAYS
-from ..notify import TZ
+from ..notify import TITLE, TZ, message
+
+
+def test_message() -> dict:
+    """A test notification in the real format, so cleaners see what a cleaning alert looks like."""
+    now = datetime.now(TZ)
+    sample = Job("test", "", "Pavyzdys (bandymas)", "", now, now, None, None, "iprastas")
+    p = message(None, "Bandomasis pranešimas ✓", sample, url="/", tag=f"test-{now:%H%M%S}")
+    return {"title": TITLE, "body": p.body, "url": "/", "tag": p.tag}
 from ..store import Job, Store
 from ..sync import BROWSE_DAYS, CALENDAR_PAST_DAYS, JOB_HORIZON_DAYS
 from ..turnovers import guests_text
@@ -396,13 +404,11 @@ def create_app(ctx: Ctx) -> FastAPI:
         job.notify_count, job.last_notified_at, job.admin_alerted = 0, None, False
         S.upsert(job)  # status, checklist and notes are kept
         S.log(rid, c["id"], f"perėmė {c['name']} (buvo: {prev_name})")
-        when_ = f"{job.window_start:%m-%d %H:%M}"
-        name = " ".join(job.listing_name.split())
         if prev:
-            S.queue(prev, "Valymą perėmė kolegė", f"{c['name']} perėmė jūsų valymą: {name}, {when_}.",
-                    f"/?d={job.window_start.date().isoformat()}")
-        S.queue(None, "Valymas perimtas", f"{c['name']} perėmė: {name}, {when_} (buvo: {prev_name}).",
-                f"/admin/darbas/{rid}")
+            p = message(prev, f"Valymą perėmė {c['name']}", job)
+            S.queue(prev, p.title, p.body, f"/?d={job.window_start.date().isoformat()}")
+        p = message(None, f"{c['name']} perėmė valymą (buvo: {prev_name})", job)
+        S.queue(None, p.title, p.body, f"/admin/darbas/{rid}")
         return RedirectResponse(f"/darbas/{rid}?perimta=1", status_code=303)
 
     def unit_stays(stays):
@@ -549,8 +555,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if isinstance(c, Response):
             return c
         job = S.get(rid)
-        ctx.send_push(None, {"title": "Valymas baigtas", "body": f"{c['name']}: {job.listing_name}",
-                             "url": "/admin", "tag": f"done-{rid}"})
+        ctx.send_push(None, message(None, f"Baigta ✓ ({c['name']})", job, url="/admin", tag=f"done-{rid}").__dict__)
         return render("done.html", title="Valymas baigtas", text="Ačiū! Butas pažymėtas kaip paruoštas.")
 
     @app.post("/darbas/{rid}/patikra")
@@ -607,8 +612,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         note = kind + (f": {text}" if text else "")
         S.set_status(rid, "problema", c["id"], note=note)
         await save_photos(rid, form.getlist("photo"), "problem")
-        ctx.send_push(None, {"title": f"Problema: {job.listing_name}", "body": f"{c['name']}: {note}",
-                             "url": f"/admin/darbas/{rid}", "tag": f"problem-{rid}"})
+        p = message(None, f"Problema ({c['name']}): {note}", job, url=f"/admin/darbas/{rid}", tag=f"problem-{rid}")
+        ctx.send_push(None, p.__dict__)
         return render("done.html", title="Pranešta", text="Linas gavo jūsų žinutę ir susisieks.",
                       back=f"/darbas/{rid}")
 
@@ -642,8 +647,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         s = session(request)
         if not s:
             raise HTTPException(401)
-        n = ctx.send_push(s["cleaner_id"], {"title": "Bandomasis pranešimas",
-                                            "body": "Pranešimai veikia ✓", "url": "/", "tag": "test"})
+        n = ctx.send_push(s["cleaner_id"], test_message())
         return {"sent": n}
 
     # ---- admin -----------------------------------------------------------------------------------
@@ -846,8 +850,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.post("/admin/valytojos/{cid}/bandymas")
     def admin_test_push(request: Request, cid: int):
         admin_guard(request)
-        ctx.send_push(cid, {"title": "Bandomasis pranešimas", "body": "Jei matote šį pranešimą, viskas veikia ✓",
-                            "url": "/", "tag": "test"})
+        ctx.send_push(cid, test_message())
         return RedirectResponse("/admin/valytojos", status_code=303)
 
     @app.get("/admin/objektai")

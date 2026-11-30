@@ -77,7 +77,8 @@ def test_problem_report(env):
     c.post("/darbas/A/problema", data={"kind": "Kažkas sugedo", "note": "Neveikia virdulys"})
     j = store.get("A")
     assert j.status == "problema" and "Neveikia virdulys" in j.note
-    assert pushes[-1][0] is None and "Problema" in pushes[-1][1]["title"]
+    assert pushes[-1][0] is None and pushes[-1][1]["title"] == "Valymas - Žalia Kopa"
+    assert pushes[-1][1]["body"].startswith("Problema (Asta)")
 
 
 def test_other_cleaner_cannot_see_photo(env):

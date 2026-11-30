@@ -15,7 +15,7 @@ made late at night still reaches the cleaner hours before the job.
 
 from __future__ import annotations
 
-from collections import OrderedDict
+import re
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Callable
@@ -35,13 +35,29 @@ def is_quiet(now: datetime) -> bool:
     return t >= QUIET_START or t < QUIET_END
 
 
+TITLE = "Valymas - Žalia Kopa"
+MONTHS_GEN = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "liepos", "rugpjūčio",
+              "rugsėjo", "spalio", "lapkričio", "gruodžio"]
+# What changed about a cleaning -> the first line of the notification.
+EVENT = {
+    "naujas": "Naujas valymas",
+    "atsauktas": "Atšauktas valymas",
+    "data": "Pakeista valymo data",
+    "atvykimas": "Pakeistas atvykimo laikas",
+    "isvykimas": "Pakeistas išvykimo laikas",
+    "pakeistas": "Pakeistas valymas",  # older rows, before the kind was tracked in detail
+}
+
+
 def when(job: Job) -> str:
-    d = job.window_start
-    return f"{WEEKDAYS[d.weekday()]} {d:%m-%d} {d:%H:%M}"
+    """'Gruodžio 2 d., trečiadienis': the cleaning date, no time."""
+    d = job.window_start.astimezone(TZ) if job.window_start.tzinfo else job.window_start
+    return f"{MONTHS_GEN[d.month - 1].capitalize()} {d.day} d., {WEEKDAYS[d.weekday()]}"
 
 
 def short_name(job: Job) -> str:
-    return " ".join(job.listing_name.split())
+    """The property as cleaners know it: no "(Owner)" / "(Owner-2)" tag."""
+    return " ".join(re.sub(r"\s*\([^)]*\)", "", job.listing_name or "").split()) or job.listing_name
 
 
 @dataclass
@@ -53,35 +69,41 @@ class Push:
     tag: str
 
 
+def message(cleaner_id: int | None, event: str, job: Job, url: str | None = None, tag: str | None = None) -> Push:
+    """Every notification looks the same: fixed title, then event / property / date."""
+    return Push(cleaner_id, TITLE, f"{event}\n{short_name(job)}\n{when(job)}",
+                url or f"/darbas/{job.reservation_id}", tag or f"job-{job.reservation_id}-{job.change_kind}")
+
+
 def job_message(job: Job, kind: str) -> Push:
-    title = {"naujas": "Naujas valymas", "pakeistas": "Pakeistas valymas",
-             "priminimas": "Primename: naujas valymas", "atsauktas": "Valymas atšauktas"}[kind]
-    body = f"{short_name(job)}, {when(job)}"
-    if kind == "atsauktas":
-        body += ". Šio valymo daryti nereikia."
-    elif job.next_reservation_id and job.window_end.date() == job.window_start.date():
-        body += f". Svečiai atvyksta {job.window_end:%H:%M}."
-    return Push(job.cleaner_id, title, body, f"/darbas/{job.reservation_id}", f"job-{job.reservation_id}")
+    if kind == "priminimas":
+        return message(job.cleaner_id, f"Primename: {EVENT.get(job.change_kind, 'valymas').lower()}", job)
+    url = f"/?d={job.window_start.date().isoformat()}" if kind == "atsauktas" else None
+    return message(job.cleaner_id, EVENT.get(kind, "Pakeistas valymas"), job, url=url)
 
 
 def due_pushes(store: Store, now: datetime) -> list[tuple[Job, Push]]:
-    """Notifications and admin alerts that are due now. Caller sends them and
-    then calls `mark_sent`."""
+    """Notifications and admin alerts that are due now, earliest cleaning first.
+    Caller sends them one by one and calls `mark_sent` after each.
+
+    One notification per cleaning at a time: if a cleaning changed several times
+    overnight, only its latest state is sent in the morning."""
     if is_quiet(now):
         return []
     out: list[tuple[Job, Push]] = []
-    for job in store.unacked_jobs():
+    for job in sorted(store.unacked_jobs(), key=lambda j: j.window_start):
         last = job.last_notified_at
         if job.notify_count == 0:
             out.append((job, job_message(job, job.change_kind)))
+        elif job.change_kind == "atsauktas":
+            continue  # a cancellation is said once, no reminders
         elif job.notify_count == 1 and last and now - last >= REMIND_AFTER:
             out.append((job, job_message(job, "priminimas")))
         elif job.notify_count >= 2 and last and now - last >= REMIND_AFTER and not job.admin_alerted:
             cleaner = store.cleaner(job.cleaner_id)
             who = cleaner["name"] if cleaner else "Valytoja"
-            out.append((job, Push(None, "Nepatvirtintas valymas",
-                                  f"{who} dar neatidarė: {short_name(job)}, {when(job)}",
-                                  "/admin", f"admin-{job.reservation_id}")))
+            out.append((job, message(None, f"{who} dar neatidarė valymo", job, url="/admin",
+                                     tag=f"admin-{job.reservation_id}")))
     return out
 
 
@@ -91,11 +113,13 @@ def mark_sent(store: Store, job: Job, push: Push, now: datetime) -> None:
     else:
         job.notify_count += 1
         job.last_notified_at = now
+        if job.change_kind == "atsauktas":
+            job.acked_at = now  # nothing to confirm for a cancelled cleaning
     store.upsert(job)
 
 
 def digest_pushes(store: Store, now: datetime) -> list[Push]:
-    """Once a day at 19:00: tomorrow's jobs for each cleaner."""
+    """Once a day at 19:00: tomorrow's cleanings for each cleaner."""
     local = now.astimezone(TZ)
     if local.time() < DIGEST_AT or is_quiet(now) or store.meta("digest_date") == local.date().isoformat():
         return []
@@ -107,18 +131,16 @@ def digest_pushes(store: Store, now: datetime) -> list[Push]:
         if not jobs:
             continue
         first = jobs[0]
-        body = (f"Rytoj valymų: {len(jobs)}. Pirmas {first.window_start:%H:%M} {short_name(first)}."
-                if len(jobs) > 1 else f"Rytoj {first.window_start:%H:%M} {short_name(first)}.")
-        out.append(Push(c["id"], "Rytojaus valymai", body, "/?diena=rytoj", "digest"))
+        what = f"Rytoj valymų: {len(jobs)}" if len(jobs) > 1 else "Rytoj valymas"
+        out.append(Push(c["id"], TITLE, f"{what}\n{short_name(first)}{' ir kiti' if len(jobs) > 1 else ''}\n{when(first)}",
+                        "/?diena=rytoj", f"digest-{local.date().isoformat()}"))
     return out
 
 
 def collect(store: Store, now: datetime) -> list[tuple[Push, Callable[[], None]]]:
-    """Everything due now, grouped so each person gets at most one notification per tick.
-
-    Returns (push, on_sent) pairs; call on_sent() after sending. During quiet hours
-    nothing is due: queued messages wait for the morning.
-    """
+    """Everything due now, each as its own notification (cleanings in date order, then other
+    queued messages). Returns (push, on_sent) pairs; call on_sent() after sending. During quiet
+    hours nothing is due: everything waits for 07:00 and then goes out one by one."""
     if is_quiet(now):
         return []
     items: list[tuple[Push, Callable[[], None]]] = []
@@ -127,18 +149,4 @@ def collect(store: Store, now: datetime) -> list[tuple[Push, Callable[[], None]]
     for row in store.pending():
         p = Push(row["cleaner_id"], row["title"], row["body"], row["url"], f"q-{row['id']}")
         items.append((p, lambda i=row["id"]: store.mark_queued_sent([i])))
-
-    groups: "OrderedDict[int | None, list[tuple[Push, Callable[[], None]]]]" = OrderedDict()
-    for p, done in items:
-        groups.setdefault(p.cleaner_id, []).append((p, done))
-    out = []
-    for cid, group in groups.items():
-        if len(group) == 1:
-            out.append(group[0])
-            continue
-        body = "\n".join(f"• {p.title}: {p.body}" for p, _ in group)
-        callbacks = [d for _, d in group]
-        merged = Push(cid, f"Naujienos ({len(group)})", body, "/" if cid is not None else "/admin",
-                      f"news-{now:%Y%m%d%H%M}")
-        out.append((merged, lambda cbs=callbacks: [cb() for cb in cbs]))
-    return out
+    return items

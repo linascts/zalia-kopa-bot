@@ -81,7 +81,9 @@ class Scheduler(threading.Thread):
                 self.do_sync(store, now)
                 self.next_sync = time.monotonic() + SYNC_EVERY
             try:
-                for push, on_sent in collect(store, now):
+                for i, (push, on_sent) in enumerate(collect(store, now)):
+                    if i:
+                        time.sleep(0.4)  # separate notifications, kept in order on the phone
                     self.pusher(push.cleaner_id, push.__dict__)
                     on_sent()
                 for push in digest_pushes(store, now):

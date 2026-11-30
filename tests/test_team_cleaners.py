@@ -236,7 +236,7 @@ def test_take_over_flow_moves_access_and_notifies(env):
     assert rasa_phone.get("/darbas/R1").status_code == 404  # previous cleaner lost access
 
     msgs = [(m["cleaner_id"], m["title"], m["body"]) for m in store.pending()]
-    assert (ids["rasa"], "Valymą perėmė kolegė", "Asta perėmė jūsų valymą: Kontininku 5A Vila, 12-03 11:00.") in msgs
+    assert (ids["rasa"], "Valymas - Žalia Kopa", "Valymą perėmė Asta\nKontininku 5A Vila\nGruodžio 3 d., ketvirtadienis") in msgs
     assert any(cid is None and "Asta perėmė" in body and "buvo: Rasa" in body for cid, _, body in msgs)
     log = [r["event"] for r in store.db.execute("SELECT event FROM log WHERE reservation_id='R1'")]
     assert "perėmė Asta (buvo: Rasa)" in log

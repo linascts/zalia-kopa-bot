@@ -340,8 +340,8 @@ class Store:
 
     def unacked_jobs(self) -> list[Job]:
         rows = self.db.execute(
-            """SELECT * FROM jobs WHERE cleaner_id IS NOT NULL AND acked_at IS NULL
-               AND status NOT IN ('atsaukta', 'baigta')""")
+            """SELECT * FROM jobs WHERE cleaner_id IS NOT NULL AND acked_at IS NULL AND status != 'baigta'
+               AND (status != 'atsaukta' OR change_kind = 'atsauktas')""")
         return [self._row_to_job(r) for r in rows]
 
     # ---- checklist & photos -----------------------------------------------------------

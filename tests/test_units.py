@@ -134,16 +134,22 @@ def test_admin_merges_a_suggestion_and_cleaner_sees_one_apartment(env):
     assert store.units() == [] and store.canonical("SB") == "SB"
 
 
-def test_reservation_alerts_on_a_merged_listing_reach_the_units_cleaner(env):
+def test_cleaning_alerts_on_a_merged_apartment_use_its_name_and_cleaner(env):
+    from zkbot.notify import due_pushes
+    from zkbot.web.server import Scheduler
     c, store, _, linas = env
     store.merge_listings(["SA", "SB"], "Šatrijos 7-38")
     store.set_property("SA", linas)
-    sync_stays(store, [stay("R1", "SA", -1, 3), stay("R2", "SB", 3, 5), stay("R3", "SB", 6, 8)],
-               checkout_from=NOW.date(), checkout_to=NOW.date() + timedelta(days=45),
-               checkin_from=NOW.date(), checkin_to=NOW.date() + timedelta(days=45),
-               notify_from=NOW.date(), notify_to=NOW.date() + timedelta(days=45))
-    [m] = store.pending()
-    assert m["cleaner_id"] == linas and m["body"].startswith("Šatrijos 7-38:")
+    g = FakeGuesty([res("R1", "SA", -1, 3)])
+    sched = Scheduler(":memory:", make_fetcher(g), pusher=lambda cid, msg: 1)
+    sched.do_sync(store, NOW)                                  # quiet after the merge
+    g.reservations.append(res("R3", "SB", 6, 8))              # new booking on the second listing
+    sched.do_sync(store, NOW)
+    pushes = {job.reservation_id: p for job, p in due_pushes(store, NOW)}
+    assert pushes["R3"].cleaner_id == linas
+    assert pushes["R3"].body == "Naujas valymas\nŠatrijos 7-38\nGruodžio 9 d., trečiadienis"
+    # the earlier cleaning now has guests arriving later: that's an arrival change, said once
+    assert pushes["R1"].body == "Pakeistas atvykimo laikas\nŠatrijos 7-38\nGruodžio 4 d., penktadienis"
 
 
 def test_merge_needs_two_listings_and_a_name(env):
