@@ -49,10 +49,12 @@ def note_field_ids(defs: list[dict], names: str) -> set[str]:
 
 
 def with_cleaner_notes(reservations: list[dict], field_ids: set[str]) -> list[dict]:
-    """Copy only the cleaner-note field's text onto each reservation; nothing else is kept."""
+    """The note cleaners see: Guesty's built-in "Notes for cleaner", plus the optional custom field.
+    Nothing else (general notes, special requests, other fields) is kept."""
     for r in reservations:
         cf = r.get("customFields") or {}
-        r["cleaner_note"] = "\n".join(str(cf[f]).strip() for f in field_ids if cf.get(f) not in (None, ""))
+        parts = [r.get("notes_cleaner") or ""] + [str(cf[f]).strip() for f in field_ids if cf.get(f) not in (None, "")]
+        r["cleaner_note"] = "\n".join(dict.fromkeys(p for p in parts if p))
     return reservations
 
 

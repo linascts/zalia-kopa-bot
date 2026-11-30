@@ -180,6 +180,15 @@ class GuestyClient:
                 return out
 
 
+def _cleaning_note(notes: Any) -> str:
+    if not isinstance(notes, dict):
+        return ""
+    for key, value in notes.items():
+        if "clean" in key.lower() and isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
 def _count(seg: dict[str, Any], key: str) -> int:
     try:
         return int((seg.get("numberOfGuests") or {}).get(key) or 0)
@@ -219,6 +228,9 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "children": _count(seg, "numberOfChildren"),
             "infants": _count(seg, "numberOfInfants"),
             "pets": _count(seg, "numberOfPets"),
+            # Guesty's own "Notes for cleaner" (reservation notes; the key holds "clean").
+            # General notes and special requests are deliberately not read.
+            "notes_cleaner": _cleaning_note(r.get("notes")),
             # Custom field values (fieldId -> value); only the cleaner-note field is ever shown.
             "customFields": {c.get("fieldId"): c.get("value") for c in (r.get("customFields") or [])
                              if isinstance(c, dict) and c.get("fieldId")},

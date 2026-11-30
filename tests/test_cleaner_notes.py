@@ -91,3 +91,14 @@ def test_without_the_field_in_guesty_nothing_breaks():
             raise RuntimeError("403")
     snap = make_fetcher(NoFields([res("R1", 0, 2, note="x")]))(NOW.date(), NOW.date() + timedelta(days=13))
     assert snap.stays[0].cleaner_note == ""
+
+
+def test_guestys_own_notes_for_cleaner_is_used_and_general_notes_are_not():
+    raw = {"reservationId": "R9", "status": "confirmed",
+           "notes": {"other": "Aistė pasiims grynus", "specialRequests": "late check-in", "cleaning": "Reikia lovelės"},
+           "stay": [{"listingId": "L1", "checkIn": "2026-12-03T15:00:00Z", "checkOut": "2026-12-05T11:00:00Z",
+                     "checkInDateLocalized": "2026-12-03", "checkOutDateLocalized": "2026-12-05"}]}
+    [rec] = normalise_v3(raw)
+    [out] = with_cleaner_notes([rec], set())
+    assert out["cleaner_note"] == "Reikia lovelės"
+    assert "grynus" not in out["cleaner_note"] and "late" not in out["cleaner_note"]
