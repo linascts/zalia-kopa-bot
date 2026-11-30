@@ -63,6 +63,21 @@
     });
   });
 
+
+  // ---- motion helpers: entry animation plays once; quick dim when leaving a page ----
+  const root = document.documentElement;
+  setTimeout(() => root.classList.add('settled'), 700);
+  window.addEventListener('pageshow', e => { root.classList.remove('leaving'); if (e.persisted) root.classList.add('settled'); });
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute('download')) return;
+    if (a.dataset.day || a.dataset.dir) return;                 // Darbai swaps days in place
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || (u.pathname === location.pathname && u.search === location.search)) return;
+    root.classList.add('leaving');
+    setTimeout(() => root.classList.remove('leaving'), 2500);    // never stay dimmed
+  });
+
   // Inventory: each change saves itself (slider on release, counts after a short pause).
   const inv = document.querySelector('.inv[data-url]');
   if (inv) {
@@ -108,7 +123,10 @@
         const cur = el.dataset.value === '' ? target : +el.dataset.value;
         const v = Math.max(0, cur + +b.dataset.d);
         el.dataset.value = v;
-        el.querySelector('.inv-val').textContent = v + ' / ' + target;
+        const vEl = el.querySelector('.inv-val');
+        vEl.textContent = v + ' / ' + target;
+        vEl.classList.remove('flip-up', 'flip-down'); void vEl.offsetWidth;
+        vEl.classList.add(+b.dataset.d > 0 ? 'flip-up' : 'flip-down');
         const d = v - target, h = el.querySelector('.inv-hint');
         h.textContent = d < 0 ? 'trūksta ' + (-d) : d > 0 ? '+' + d + ' rezerve' : 'be rezervo';
         paint(el, v <= 0 && target > 0 ? 'out' : v < target ? 'short' : 'ok', v);
@@ -159,6 +177,7 @@
     const fresh = doc.getElementById('daypane');
     if (!fresh) { location.href = '/?d=' + day; return; }
     fresh.classList.add('slide-' + dir);
+    root.classList.add('settled');  // the swapped-in day uses its slide, not the entry stagger
     pane.replaceWith(fresh);
     history.replaceState({ day }, '', '/?d=' + day);
     // header state: selected chip, month, Šiandien pill
@@ -264,6 +283,7 @@
   if (pin) {
     const dots = document.querySelectorAll('.dots i');
     const show = () => dots.forEach((d, i) => d.classList.toggle('on', i < pin.value.length));
+    if (document.querySelector('.err')) document.querySelector('.dots').classList.add('shake');
     document.querySelectorAll('.keys button').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.k;
       if (k === 'del') pin.value = pin.value.slice(0, -1);

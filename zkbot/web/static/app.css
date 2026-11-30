@@ -394,3 +394,75 @@ textarea { min-height: 90px; }
 .inv-prop .inv-chip.good { background: var(--green-soft); color: var(--green2); }
 .inv-prop::after { content: ""; width: 10px; height: 10px; border-right: 3px solid var(--soft); border-top: 3px solid var(--soft); transform: rotate(45deg); }
 a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-decoration: none; }
+
+/* =====================================================================================
+   Motion. Only opacity/transform, 150–300 ms, one easing. Headers and the tab bar never
+   animate on load (iOS). Everything is off under prefers-reduced-motion (rule above).
+   ===================================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  /* page entry: content rises in, cards staggered; once per load (html.settled stops it
+     replaying when the Darbai day is swapped in place) */
+  html:not(.settled) :is(.daypane, body > main, .calmain) > * { animation: rise .28s var(--ease) both; }
+  html:not(.settled) :is(.daypane, body > main, .calmain) > :nth-child(2) { animation-delay: 30ms; }
+  html:not(.settled) :is(.daypane, body > main, .calmain) > :nth-child(3) { animation-delay: 60ms; }
+  html:not(.settled) :is(.daypane, body > main, .calmain) > :nth-child(4) { animation-delay: 90ms; }
+  html:not(.settled) :is(.daypane, body > main, .calmain) > :nth-child(5) { animation-delay: 120ms; }
+  html:not(.settled) :is(.daypane, body > main, .calmain) > :nth-child(n+6) { animation-delay: 150ms; }
+  html:not(.settled) .inv-list > * { animation: rise .28s var(--ease) both; }
+  html:not(.settled) .inv-list > :nth-child(2) { animation-delay: 40ms; }
+  html:not(.settled) .inv-list > :nth-child(3) { animation-delay: 80ms; }
+  html:not(.settled) .inv-list > :nth-child(n+4) { animation-delay: 110ms; }
+
+  /* leaving a page: a quick dim so the tap feels answered (reset on pageshow) */
+  html.leaving :is(.daypane, body > main, .calmain) { opacity: .55; transition: opacity .12s; }
+
+  /* pressed states */
+  .jc, .inv-prop, .tc, .big, .roundbtn, .wday, .pill-today, .take, .iconbtn, .inv-btn, .keys button
+    { transition: transform .15s var(--ease), box-shadow .2s, background-color .2s, opacity .2s; }
+  .inv-prop:active, .tc:active, .take:active, .roundbtn:active, .wday:active, .iconbtn:active { transform: scale(.97); }
+
+  /* tab bar: icon bounces on tap; the active marker grows in */
+  .tabs a:active svg { transform: scale(.85); }
+  .tabs a.on svg { animation: tabpop .35s var(--ease); }
+  .tabs a { position: relative; }
+  .tabs a.on { box-shadow: none; }
+  .tabs a::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px;
+    background: var(--green2); transform: scaleX(0); transition: transform .25s var(--ease); }
+  .tabs a.on::before { transform: scaleX(1); }
+
+  /* progress bar fills from the left on arrival */
+  .bar i { animation: grow .6s .15s var(--ease) both; transform-origin: left; }
+  html:not(.settled) :is(.pill, .inv-chip, .flag) { animation: pop .3s .12s var(--ease) both; }
+
+  /* accordions (inventory categories) */
+  .inv-cat[open] > .inv-item { animation: rise .22s var(--ease) both; }
+  .inv-cat > summary { transition: background-color .2s; }
+  .inv-cat > summary:active { background: var(--bg); }
+
+  /* inventory: colour glides, number flips, toast slides */
+  .inv-item input[type=range]::-webkit-slider-thumb { transition: border-color .25s, transform .15s var(--ease); }
+  .inv-item input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
+  .inv-val, .inv-hint { transition: color .25s; }
+  .inv-val.flip-up { animation: flipup .2s var(--ease); }
+  .inv-val.flip-down { animation: flipdown .2s var(--ease); }
+
+  /* done page: the tick draws itself */
+  .okay svg circle { animation: pop .35s var(--ease) both; }
+  .okay svg path { stroke-dasharray: 70; stroke-dashoffset: 70; animation: draw .4s .25s var(--ease) forwards; }
+
+  /* login: dots pulse when filled, shake on a wrong PIN */
+  .dots i.on { animation: pop .2s var(--ease); }
+  .dots.shake { animation: shake .4s var(--ease); }
+  .keys button:active { transform: scale(.92); }
+
+  /* banners slide down */
+  .banner, .banner-wrap > * { animation: drop .3s var(--ease) both; }
+}
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes pop { 0% { transform: scale(.85); opacity: 0; } 70% { transform: scale(1.04); opacity: 1; } 100% { transform: none; } }
+@keyframes tabpop { 0% { transform: scale(.8); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+@keyframes flipup { from { transform: translateY(40%); opacity: 0; } }
+@keyframes flipdown { from { transform: translateY(-40%); opacity: 0; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
