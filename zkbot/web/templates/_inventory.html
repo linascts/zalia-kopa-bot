@@ -5,12 +5,12 @@
   {% for cat, its in inv_groups %}
   {% set bad = its|selectattr("needs")|list|length %}
   <details class="inv-cat"{% if bad %} open{% endif %}>
-    <summary><span class="inv-cat-ic" aria-hidden="true">{{ CAT_ICONS.get(cat, "📦") }}</span><span class="inv-cat-n">{{ cat }}</span>
+    <summary><span class="inv-cat-ic" aria-hidden="true">{{ icon(CAT_ICONS.get(cat, "package")) }}</span><span class="inv-cat-n">{{ cat }}</span>
       {% if bad %}<i class="inv-chip">{{ bad }} trūksta</i>{% else %}<i class="inv-chip ok">viskas gerai</i>{% endif %}</summary>
     {% for i in its %}
     {% if i.kind == 'level' %}
     <div class="inv-item lvl st-{{ i.state }}{% if i.state == 'ok' and i.value < 100 %} st-mid{% endif %}" data-item="{{ i.id }}" data-low="{{ i.low }}">
-      <span class="inv-ic" aria-hidden="true">{{ i.icon }}</span>
+      <span class="inv-ic" aria-hidden="true">{{ icon(i.icon) }}</span>
       <span class="inv-txt"><span class="inv-name">{{ i.name }}</span><b class="inv-val">{{ i.label }}</b></span>
       <span class="seg" role="radiogroup" aria-label="{{ i.name }}: kiek liko">
         {% for v, t, l in [(0, "0", "Baigėsi"), (25, "¼", "Ketvirtis"), (50, "½", "Pusė"), (75, "¾", "Trys ketvirčiai"), (100, "✓", "Pilna")] %}
@@ -20,7 +20,7 @@
     </div>
     {% else %}
     <div class="inv-item cnt st-{{ i.state }}" data-item="{{ i.id }}" data-target="{{ i.target }}" data-value="{{ i.value }}">
-      <span class="inv-ic" aria-hidden="true">{{ i.icon }}</span>
+      <span class="inv-ic" aria-hidden="true">{{ icon(i.icon) }}</span>
       <span class="inv-txt"><span class="inv-name">{{ i.name }}</span><span class="inv-hint">{% if i.needs or (i.value or 0) > i.target %}{{ i.hint }}{% endif %}</span></span>
       <span class="inv-count">
         <button type="button" class="inv-btn" data-d="-1" aria-label="{{ i.name }}: mažiau">−</button>

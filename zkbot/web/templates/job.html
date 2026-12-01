@@ -7,10 +7,10 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
   <div class="hi">{{ job.listing_name|short }}</div>
   <div class="date">{{ lt_date(job.window_start.date()) }} · {{ job.window_start.strftime("%H:%M") }}</div>
-  {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">📍 {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
+  {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">{{ icon("pin") }} {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
 </div>
 {% set _cov = cover(inv_lid, 390, 170) %}
-{% if _cov %}<a class="job-cover" href="/butas/{{ inv_lid }}" aria-label="Buto nuotraukos ir atmintinė"><img src="{{ _cov }}" alt="" decoding="async"><span>📷 Nuotraukos ›</span></a>{% endif %}
+{% if _cov %}<a class="job-cover" href="/butas/{{ inv_lid }}" aria-label="Buto nuotraukos ir atmintinė"><img src="{{ _cov }}" alt="" decoding="async"><span>{{ icon("image") }} Nuotraukos ›</span></a>{% endif %}
 <main>
   {% if taken %}<div class="banner ok" role="status">✓ Valymas perimtas – dabar jis jūsų.</div>{% endif %}
   <ol class="stepper big-stepper" aria-label="Eiga">
@@ -21,7 +21,7 @@
   {% include "_stays.html" %}
 
   {% if access %}
-  <details class="card access"><summary class="big light" style="margin:0">🔑 Rodyti durų kodą ir patekimą</summary>
+  <details class="card access"><summary class="big light" style="margin:0">{{ icon("key") }} Rodyti durų kodą ir patekimą</summary>
     <div class="code">{{ access }}</div></details>
   {% endif %}
 
@@ -33,12 +33,12 @@
     <div class="ok-line" style="font-size:22px">Baigta ✓</div>
   {% endif %}
 
-  <a class="big light inv-link" href="/butas/{{ inv_lid }}"><span>📖 Buto atmintinė</span><span>›</span></a>
-  <a class="big light inv-link" href="/inventorius/{{ inv_lid }}"><span>📦 Inventorius</span>{% if inv_short %}<span class="inv-chip">{{ inv_short }} trūksta</span>{% else %}<span>›</span>{% endif %}</a>
+  <a class="big light inv-link" href="/butas/{{ inv_lid }}"><span>{{ icon("book") }} Buto atmintinė</span><span>›</span></a>
+  <a class="big light inv-link" href="/inventorius/{{ inv_lid }}"><span>{{ icon("package") }} Inventorius</span>{% if inv_short %}<span class="inv-chip">{{ inv_short }} trūksta</span>{% else %}<span>›</span>{% endif %}</a>
 
   {% if job.status in ('vyksta', 'problema', 'baigta') %}
   <form method="post" action="/darbas/{{ job.reservation_id }}/nuotrauka" enctype="multipart/form-data" id="nuotraukos">
-    <label class="photo">📷 Pridėti nuotrauką <input type="file" name="photo" accept="image/*" multiple data-autosubmit></label>
+    <label class="photo">{{ icon("camera") }}<span>Pridėti nuotrauką</span> <input type="file" name="photo" accept="image/*" multiple data-autosubmit></label>
   </form>
   {% endif %}
   {% if photos %}<div class="thumbs">{% for p in photos %}<img src="/nuotrauka/{{ p.id }}" alt="Nuotrauka" loading="lazy">{% endfor %}</div>{% endif %}
@@ -47,6 +47,6 @@
   {% include "_chat.html" %}
 
   {% if job.note %}<div class="card" style="margin-top:14px"><b>Pastaba:</b> {{ job.note }}</div>{% endif %}
-  {% if job.status != 'baigta' %}<a class="big sec" href="/darbas/{{ job.reservation_id }}/problema">⚠ Yra problema</a>{% endif %}
+  {% if job.status != 'baigta' %}<a class="big sec" href="/darbas/{{ job.reservation_id }}/problema">{{ icon("alert") }} Yra problema</a>{% endif %}
 </main>
 {% endblock %}

@@ -13,8 +13,8 @@
     <td>{{ c.last_seen[:16].replace('T',' ') if c.last_seen else 'niekada' }}</td>
     <td>{{ r.count }}</td>
     <td style="white-space:nowrap">
-      <a class="btn" href="/admin/valytojos/{{ c.id }}">✏️ Redaguoti</a>
-      <form method="post" action="/admin/valytojos/{{ c.id }}/bandymas" style="display:inline"><button class="btn">🔔 Bandymas</button></form>
+      <a class="btn" href="/admin/valytojos/{{ c.id }}">{{ icon("pencil") }} Redaguoti</a>
+      <form method="post" action="/admin/valytojos/{{ c.id }}/bandymas" style="display:inline"><button class="btn">{{ icon("bell") }} Bandymas</button></form>
     </td></tr>{% else %}<tr><td colspan="7">Valytojų dar nėra. Pridėkite žemiau.</td></tr>{% endfor %}</tbody></table></div>
 <form method="post" class="panel bar"><h2 style="margin:0 10px 0 0">Pridėti valytoją</h2>
   <input type="text" name="name" placeholder="Vardas" required>
@@ -24,6 +24,6 @@
   <p>Įjunkite pranešimus šiame įrenginyje, kad gautumėte įspėjimus apie problemas ir nepatvirtintus valymus.
   {% if admin_subs %}Įjungta įrenginių: {{ admin_subs|length }}.{% endif %}</p>
   {% include "_push_banner.html" %}
-  <form method="post" action="/api/push/test" onsubmit="fetch(this.action,{method:'POST'});return false"><button class="btn">🔔 Siųsti man bandomąjį</button></form>
+  <form method="post" action="/api/push/test" onsubmit="fetch(this.action,{method:'POST'});return false"><button class="btn">{{ icon("bell") }} Siųsti man bandomąjį</button></form>
 </div>
 {% endblock %}

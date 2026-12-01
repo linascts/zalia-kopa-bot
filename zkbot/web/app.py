@@ -26,6 +26,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from ..format_lt import WEEKDAYS
 from .. import inventory as inv
+from . import icons
 from .. import report
 from .. import timeoff
 from .. import guide as guides
@@ -186,7 +187,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         words = [w for w in re.sub(r"\s*\([^)]*\)", "", name or "").split() if w[:1].isalpha()]
         return (words[0][:1] + (words[1][:1] if len(words) > 1 else "")).upper() if words else "Ž"
 
-    env.globals.update(cover=cover, initials=initials, CAT_ICONS=inv.CATEGORY_ICONS)
+    env.globals.update(cover=cover, initials=initials, CAT_ICONS=inv.CATEGORY_ICONS, icon=icons.svg)
 
     def render(name: str, **kw) -> HTMLResponse:
         if name.startswith("admin_") and name != "admin_login.html":  # unread chat badge in the menu
@@ -866,7 +867,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not text and not photo:
             raise HTTPException(400)
         chat.add(S.db, rid, c["id"], text, photo, ctx.now())
-        notify_now(None, f"💬 {c['name']} · {_short(job.listing_name)}", text or "📷 Nuotrauka",
+        notify_now(None, f"Žinutė: {c['name']} · {_short(job.listing_name)}", text or "Nuotrauka",
                    f"/admin/darbas/{rid}#pokalbis", f"chat-{rid}")
         if request.headers.get("x-fetch"):
             return chat_feed(rid, int(form.get("after") or 0), by_admin=False)
@@ -890,7 +891,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(400)
         chat.add(S.db, rid, None, text, photo, ctx.now())
         if job.cleaner_id:
-            notify_now(job.cleaner_id, f"Žinutė · {_short(job.listing_name)}", text or "📷 Nuotrauka",
+            notify_now(job.cleaner_id, f"Žinutė · {_short(job.listing_name)}", text or "Nuotrauka",
                        f"/darbas/{rid}#pokalbis", f"chat-{rid}")
         if request.headers.get("x-fetch"):
             return chat_feed(rid, int(form.get("after") or 0), by_admin=True)
@@ -1307,7 +1308,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not p:
             raise HTTPException(404)
         return render("admin_inventory_prop.html", page="inv", p=p, props=props, ok=ok, short=_short,
-                      groups=inv.grouped(inv.items(S.db, lid, all_items=True)), CATEGORIES=inv.CATEGORIES, ICON_CHOICES=inv.ICON_CHOICES,
+                      groups=inv.grouped(inv.items(S.db, lid, all_items=True)), CATEGORIES=inv.CATEGORIES, ICON_CHOICES=icons.CHOICES,
                       LEVEL=inv.LEVEL)
 
     @app.post("/admin/inventorius/{lid}")

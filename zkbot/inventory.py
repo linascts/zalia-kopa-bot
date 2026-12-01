@@ -16,27 +16,29 @@ LEVEL, COUNT = "level", "count"
 DEFAULT_LOW = 25          # a level at or under this % counts as "running low"
 LEVEL_STEPS = {0: "Baigėsi", 25: "¼", 50: "½", 75: "¾", 100: "Pilna"}
 
-# One emoji per item: big, colourful and the same on every phone. Custom items pick one.
+# One line icon per item (keys of zkbot/web/icons.py). Custom items pick one in admin.
 ICONS = {
-    "Kava (malta / pupelės)": "🫘", "Kavos kapsulės": "☕", "Arbata": "🍵", "Cukrus": "🍬", "Druska": "🧂",
-    "Pipirai": "🌶️", "Aliejus": "🫒", "Indų ploviklis": "🧴", "Indaplovės tabletės": "🫧", "Kempinės": "🧽",
-    "Popieriniai rankšluosčiai": "🧻", "Šiukšlių maišai": "🗑️", "Servetėlės": "🍽️",
-    "Tualetinis popierius": "🧻", "Rankų muilas": "🧼", "Šampūnas": "🧴", "Dušo želė": "🚿", "Kondicionierius": "💆",
-    "Vatos diskeliai / ausų krapštukai": "☁️",
-    "Skalbimo priemonė": "🧺", "Paviršių valiklis": "✨", "Stiklų valiklis": "🪟", "Grindų ploviklis": "🪣",
-    "WC valiklis": "🚽", "Guminės pirštinės": "🧤",
-    "Patalynės komplektai": "🛏️", "Dideli rankšluosčiai": "🛁", "Maži rankšluosčiai": "🧖", "Virtuvės rankšluosčiai": "🍳",
-    "Vonios kilimėliai": "👣", "Pagalvės": "☁️", "Antklodės": "🛌",
-    "Šaukštai": "🥄", "Šakutės": "🍴", "Peiliai": "🔪", "Arbatiniai šaukšteliai": "🥄", "Lėkštės didelės": "🍽️",
-    "Lėkštės mažos": "🍽️", "Dubenėliai": "🥣", "Puodeliai": "☕", "Taurės vynui": "🍷", "Stiklinės": "🥛",
-    "Keptuvės": "🍳", "Puodai": "🍲", "Pjaustymo lentelės": "🪵", "Pakabos": "👕",
-    "Šašlykinės anglys": "🔥", "Malkos": "🪵", "Uždegimo skystis": "🧯", "Degtukai": "🔥", "Lemputės": "💡",
-    "Elementai": "🔋", "Vaistinėlė": "🩹",
+    "Kava (malta / pupelės)": "beans", "Kavos kapsulės": "capsule", "Arbata": "tea", "Cukrus": "sugar", "Druska": "salt",
+    "Pipirai": "grinder", "Aliejus": "oil", "Indų ploviklis": "bottle", "Indaplovės tabletės": "tablets", "Kempinės": "sponge",
+    "Popieriniai rankšluosčiai": "towel-roll", "Šiukšlių maišai": "trash-bag", "Servetėlės": "napkin",
+    "Tualetinis popierius": "roll", "Rankų muilas": "soap", "Šampūnas": "bottle", "Dušo želė": "shower",
+    "Kondicionierius": "bottle", "Vatos diskeliai / ausų krapštukai": "cotton",
+    "Skalbimo priemonė": "washer", "Paviršių valiklis": "spray", "Stiklų valiklis": "window", "Grindų ploviklis": "bucket",
+    "WC valiklis": "toilet", "Guminės pirštinės": "gloves",
+    "Patalynės komplektai": "bed", "Dideli rankšluosčiai": "towel", "Maži rankšluosčiai": "towel-small",
+    "Virtuvės rankšluosčiai": "towel-small", "Vonios kilimėliai": "mat", "Pagalvės": "pillow", "Antklodės": "blanket",
+    "Šaukštai": "spoon", "Šakutės": "fork", "Peiliai": "knife", "Arbatiniai šaukšteliai": "spoon", "Lėkštės didelės": "plate",
+    "Lėkštės mažos": "plate", "Dubenėliai": "bowl", "Puodeliai": "mug", "Taurės vynui": "wine", "Stiklinės": "glass",
+    "Keptuvės": "pan", "Puodai": "pot", "Pjaustymo lentelės": "board", "Pakabos": "hanger",
+    "Šašlykinės anglys": "flame", "Malkos": "log", "Uždegimo skystis": "flame", "Degtukai": "match", "Lemputės": "bulb",
+    "Elementai": "battery", "Vaistinėlė": "first-aid",
 }
-CATEGORY_ICONS = {"Virtuvė": "🍳", "Vonia": "🛁", "Valymo priemonės": "🧽", "Patalynė ir tekstilė": "🛏️",
-                  "Indai ir įranga": "🍽️", "Papildomai": "📦"}
-ICON_CHOICES = ["📦", "🧴", "🧼", "🧽", "🧻", "🧺", "🪣", "🧹", "🍽️", "🥄", "🍴", "🍳", "☕", "🍵", "🍷", "🥛",
-                "🛏️", "🛁", "🧖", "🪑", "📺", "💡", "🔋", "🔥", "🪵", "🧯", "🩹", "🔑", "🧸", "🌿"]
+CATEGORY_ICONS = {"Virtuvė": "pot", "Vonia": "shower", "Valymo priemonės": "spray", "Patalynė ir tekstilė": "bed",
+                  "Indai ir įranga": "utensils", "Papildomai": "package"}
+ICON_CHOICES = ["package", "bottle", "spray", "sponge", "roll", "soap", "washer", "bucket", "sparkles", "coffee", "tea",
+                "mug", "plate", "utensils", "pan", "pot", "glass", "wine", "bed", "pillow", "blanket", "towel", "mat",
+                "hanger", "bulb", "battery", "flame", "log", "first-aid", "key"]
+_KEYS = set(ICONS.values()) | set(ICON_CHOICES) | set(CATEGORY_ICONS.values())
 
 CATEGORIES = ["Virtuvė", "Vonia", "Valymo priemonės", "Patalynė ir tekstilė", "Indai ir įranga", "Papildomai"]
 
@@ -119,8 +121,12 @@ def setup(db: sqlite3.Connection) -> None:
                 sort += 10
                 db.execute("INSERT INTO inv_items (category, name, kind, target, default_on, sort) VALUES (?,?,?,?,?,?)",
                            (cat, n, kind, TARGETS.get(n, target), int(on), sort))
+    # Icons are keys of the line-icon set; anything else (older emoji) is replaced.
     for name, ic in ICONS.items():
-        db.execute("UPDATE inv_items SET icon=? WHERE name=? AND icon=''", (ic, name))
+        db.execute("UPDATE inv_items SET icon=? WHERE name=?", (ic, name))
+    for (iid, ic) in db.execute("SELECT id, icon FROM inv_items").fetchall():
+        if ic and ic not in _KEYS:
+            db.execute("UPDATE inv_items SET icon='package' WHERE id=?", (iid,))
     db.commit()
 
 
@@ -199,7 +205,7 @@ def items(db: sqlite3.Connection, listing_id: str, *, all_items: bool = False) -
                                                                    (r["target"] if r["s_target"] is None else r["s_target"])),
                         datetime.fromisoformat(r["updated_at"]) if r["updated_at"] else None,
                         r["cleaner_id"], r["who"], r["sort"],
-                        r["icon"] or CATEGORY_ICONS.get(r["category"], "📦")))
+                        r["icon"] or CATEGORY_ICONS.get(r["category"], "package")))
     return out
 
 

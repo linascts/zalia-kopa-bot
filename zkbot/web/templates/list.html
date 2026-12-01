@@ -62,7 +62,7 @@
     {% endif %}
   </section>
 
-  {% if day_off %}<div class="dayoff">🌴 Šią dieną pažymėjote, kad nedirbate.{% if jobs %} Šiuos valymus gali perimti kitos – arba Linas perduos.{% endif %}</div>{% endif %}
+  {% if day_off %}<div class="dayoff">{{ icon("sun") }} Šią dieną pažymėjote, kad nedirbate.{% if jobs %} Šiuos valymus gali perimti kitos – arba Linas perduos.{% endif %}</div>{% endif %}
   {% for j in jobs %}
   {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
   {% set n = nxt.get(j.reservation_id) %}
@@ -71,7 +71,7 @@
     <div class="jc-head">{% with lid=j.listing_id, name=j.listing_name, px=64 %}{% include "_thumb.html" %}{% endwith %}<div class="jc-hb">
     <div class="jc-top">
       <span class="jc-time">{{ j.window_start.strftime("%H:%M") }}{% if same %}<small>–{{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</span>
-      <span class="jc-pills">{% if unread.get(j.reservation_id) %}<span class="pill p-chat" aria-label="Nauja žinutė">💬 {{ unread[j.reservation_id] }}</span>{% endif %}
+      <span class="jc-pills">{% if unread.get(j.reservation_id) %}<span class="pill p-chat" aria-label="Nauja žinutė">{{ icon("chat") }} {{ unread[j.reservation_id] }}</span>{% endif %}
       <span class="pill p-{{ j.status }}">{{ STATUS[j.status] }}{% if j.status == 'baigta' %} ✓{% endif %}</span></span>
     </div>
     <div class="jc-name">{{ j.listing_name|short }}</div>

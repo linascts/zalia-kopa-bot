@@ -9,8 +9,8 @@
     {% endfor %}
     <div class="lbl">Galite parašyti daugiau (nebūtina)</div>
     <textarea name="note" placeholder="Pvz.: neveikia virdulys"></textarea>
-    <label class="photo">📷 Pridėti nuotrauką <input type="file" name="photo" accept="image/*" multiple
-      onchange="this.parentNode.firstChild.textContent='📷 Nuotrauka pridėta ✓ '"></label>
+    <label class="photo">{{ icon("camera") }}<span>Pridėti nuotrauką</span> <input type="file" name="photo" accept="image/*" multiple
+      onchange="this.parentNode.querySelector('span').textContent='Nuotrauka pridėta'"></label>
     <button class="big">Siųsti Linui</button>
   </form>
 </main>

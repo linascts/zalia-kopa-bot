@@ -51,7 +51,7 @@ class Bar:
     check_in_text: str
     check_out_text: str
     job_url: str | None
-    job_label: str = "🧹 Valymas po išvykimo"
+    job_label: str = "Valymas po išvykimo"
 
 
 @dataclass
@@ -103,7 +103,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
           marker_label: Callable[[Job], str] | None = None,
           planned_from: date | None = None, planned_url: Callable[[Stay], str | None] | None = None,
           clip_right: bool = True) -> tuple[list[Col], list[Row]]:
-    """`listings` rows need listing_id, listing_name, city. Jobs give the 🧹 markers.
+    """`listings` rows need listing_id, listing_name, city. Jobs give the broom markers.
 
     With `mine_ids`, rows for those listings come first (mine=True) and every other
     row is marked mine=False, so the page can show them as a quieter second section.
@@ -152,7 +152,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             guests_text(st.adults, st.children, st.infants, st.pets),
             nights_text(st.nights), when_text(st.check_in), when_text(st.check_out),
             job_url(job) if job and job.status != "atsaukta" else None,
-            "🧹 Valymas po išvykimo" if row.mine else "🧹 Valymas po išvykimo · perimti",
+            "Valymas po išvykimo" if row.mine else "Valymas po išvykimo · perimti",
         ))
     # Beyond the job horizon there are no jobs yet: every check-out is a planned cleaning.
     if planned_from is not None:

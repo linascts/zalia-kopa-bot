@@ -7,7 +7,7 @@
   <a class="btn {% if not region %}on{% endif %}" href="/admin?diena={{ day.isoformat() }}">Visi</a>
   {% for r in regions %}<a class="btn {% if r == region %}on{% endif %}" href="/admin?diena={{ day.isoformat() }}&regionas={{ r }}">{{ r }}</a>{% endfor %}
   <span style="flex:1"></span>
-  <form method="post" action="/admin/sinchronizuoti"><button class="btn">🔄 Atnaujinti iš Guesty</button></form>
+  <form method="post" action="/admin/sinchronizuoti"><button class="btn">{{ icon("refresh") }} Atnaujinti iš Guesty</button></form>
 </div>
 <h1>{{ lt_date(day) }}</h1>
 <div class="stats">

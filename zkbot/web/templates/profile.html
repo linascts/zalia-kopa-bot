@@ -52,7 +52,7 @@
   <h2 class="lbl">Pranešimai</h2>
   <section class="card" id="push-card">
     <p class="push-state" id="push-state">Tikrinama…</p>
-    <button type="button" class="big" id="push-enable" hidden>🔔 Įjungti pranešimus</button>
+    <button type="button" class="big" id="push-enable" hidden>{{ icon("bell") }} Įjungti pranešimus</button>
     <button type="button" class="big light" id="push-test" hidden>Siųsti bandomąjį pranešimą</button>
     <p class="muted small">Įrenginių su pranešimais: {{ devices }}</p>
   </section>
@@ -65,7 +65,7 @@
 
   <h2 class="lbl">Mano objektai ({{ props|length }})</h2>
   <section class="card">
-    {% for p in props %}<a class="row rowlink" href="/butas/{{ p.listing_id }}"><span>📖 {{ p.name|short }}</span><b>{{ p.city }} ›</b></a>
+    {% for p in props %}<a class="row rowlink" href="/butas/{{ p.listing_id }}"><span>{{ icon("book", "muted-ic") }} {{ p.name|short }}</span><b>{{ p.city }} ›</b></a>
     {% else %}<p class="muted">Kol kas nepriskirta. Paklauskite Lino.</p>{% endfor %}
   </section>
 

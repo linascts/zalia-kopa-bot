@@ -8,7 +8,7 @@ def test_chat_between_cleaner_and_admin(env):
     r = c.post("/darbas/A/pokalbis", data={"text": "Raktų nėra"}, headers={"x-fetch": "1"}).json()
     assert r["messages"][-1]["text"] == "Raktų nėra" and not r["messages"][-1]["admin"]
     # NOW is 09:00: daytime, so the admin is pushed at once
-    assert any(cid is None and m["title"].startswith("💬 Asta") and m["body"] == "Raktų nėra" for cid, m in pushes)
+    assert any(cid is None and m["title"].startswith("Žinutė: Asta") and m["body"] == "Raktų nėra" for cid, m in pushes)
     assert c.post("/darbas/B/pokalbis", data={"text": "x"}).status_code == 404  # not her job
     r = c.post("/darbas/A/pokalbis", files={"photo": ("a.jpg", b"\xff\xd8jpeg", "image/jpeg")}, data={"text": ""},
                headers={"x-fetch": "1"}).json()
@@ -30,10 +30,10 @@ def test_chat_between_cleaner_and_admin(env):
 
     login(c, "4821")
     home = c.get("/").text
-    assert "💬 1" in home and 'class="tab-badge"' in home
+    assert "class=\"pill p-chat\"" in home and 'class="tab-badge"' in home
     feed = c.get("/darbas/A/pokalbis?after=0").json()["messages"]
     assert feed[-1]["text"] == "Raktai pas kaimyną" and feed[-1]["admin"] and feed[-1]["who"] == "Linas"
-    assert "💬 1" not in c.get("/").text
+    assert "class=\"pill p-chat\"" not in c.get("/").text
     c.get("/atsijungti")
     login(c, "1937")
     assert c.get(photo).status_code == 404

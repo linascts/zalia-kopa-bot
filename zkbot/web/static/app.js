@@ -198,7 +198,7 @@
 
   // Photo inputs submit as soon as a photo is chosen.
   document.querySelectorAll('input[data-autosubmit]').forEach(i =>
-    i.addEventListener('change', () => { if (i.files.length) { i.closest('label').firstChild.textContent = '⏳ Įkeliama… '; i.form.submit(); } }));
+    i.addEventListener('change', () => { if (i.files.length) { (i.closest('label').querySelector('span') || i.closest('label')).textContent = 'Įkeliama…'; i.form.submit(); } }));
 
   // ---- Darbai: change days in place. Only the content under the header is swapped and
   // slides; the header and the strip never re-render. Plain links still work without JS.

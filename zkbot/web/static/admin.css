@@ -73,3 +73,12 @@ header a{transition:opacity .2s}header a:hover{opacity:1}
 .chat.has-photo .chat-photo{outline:2px solid var(--green2)}
 .chat-send{width:42px;height:42px;border-radius:10px;border:0;background:var(--green);color:#fff;cursor:pointer;display:grid;place-items:center}
 .chat-send svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;flex:none}
+.btn .ic{margin-right:6px}
+.icon-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;border:0;padding:0;margin:8px 0 0}
+.icon-pick input{position:absolute;opacity:0}
+.icon-pick span{display:grid;justify-items:center;gap:2px;padding:8px 4px;border:1px solid var(--line);border-radius:10px;cursor:pointer;color:var(--green)}
+.icon-pick span .ic{width:24px;height:24px}
+.icon-pick small{font-size:11px;color:var(--soft)}
+.icon-pick input:checked+span{border:2px solid var(--green);background:#eef0e2}
+.icon-pick input:focus-visible+span{outline:2px solid var(--orange)}

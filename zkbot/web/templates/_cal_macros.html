@@ -31,7 +31,7 @@
      {% if m.label %}title="Valo: {{ m.label }}"{% endif %}
      aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, valo: {{ m.label }}{% endif %}">
     <span class="chip">{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% else %}{% include "_broom.svg" %}{% endif %}
-      {%- if m.fast %}<i class="zap" aria-hidden="true">⚡</i>{% endif %}
+      {%- if m.fast %}<i class="zap" aria-hidden="true">{{ icon("zap") }}</i>{% endif %}
       {%- if m.label %}<i class="who{% if m.label == 'nepriskirta' %} free{% endif %}" aria-hidden="true">{% if m.label == 'nepriskirta' %}?{% else %}{{ m.label[:1] }}{% endif %}</i>{% endif %}</span>
   </{{ 'a' if m.url else 'span' }}>
   {%- endfor %}

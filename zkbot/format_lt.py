@@ -10,9 +10,9 @@ WEEKDAYS = ["pirmadienis", "antradienis", "trečiadienis", "ketvirtadienis",
             "penktadienis", "šeštadienis", "sekmadienis"]
 
 PRIORITY = {
-    "skubu": "🔴 SKUBU",
-    "atvyksta_siandien": "🟠 atvyksta šiandien",
-    "iprastas": "🟢",
+    "skubu": "SKUBU",
+    "atvyksta_siandien": "atvyksta šiandien",
+    "iprastas": "",
 }
 
 

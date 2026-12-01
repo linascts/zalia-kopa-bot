@@ -43,6 +43,6 @@ def test_bell_list_open_and_mark_read(env):
     c.get("/atsijungti")
     c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
     notifs.record(store.db, None, "Nedirbs: Asta", "12-05", "/admin/nedirba", "", NOW)
-    assert "🔔" in c.get("/admin").text and "Nedirbs: Asta" in c.get("/admin/pranesimai").text
+    assert "/admin/pranesimai" in c.get("/admin").text and "Nedirbs: Asta" in c.get("/admin/pranesimai").text
     c.post("/pranesimai/visi")
     assert notifs.unread(store.db, None) == 0

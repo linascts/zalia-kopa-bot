@@ -5,7 +5,7 @@
   <a class="back" href="{{ back }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
   <div class="hi">{{ pname|short }}</div>
   <div class="date">Buto atmintinė</div>
-  {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">📍 {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
+  {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">{{ icon("pin") }} {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
 </div>
 <main class="guide">
   {% if g.pictures %}
@@ -20,7 +20,7 @@
   <h2 class="lbl">Kaip patekti</h2>
   <section class="card guide-card">
     {% if g.checkin_type_lt %}<div class="row"><span>Būdas</span><b>{{ g.checkin_type_lt }}{% if g.checkin_alt_lt %} · {{ g.checkin_alt_lt }}{% endif %}</b></div>{% endif %}
-    {% if access %}<div class="guide-code"><span>🔑 Kodas / raktai</span><b>{{ access }}</b></div>{% endif %}
+    {% if access %}<div class="guide-code"><span>{{ icon("key") }} Kodas / raktai</span><b>{{ access }}</b></div>{% endif %}
     {% if g.checkin_notes %}<div class="guide-text">{{ g.checkin_notes }}</div>
     {% elif not access %}<p class="muted">Patekimo instrukcijų Guesty dar nėra.</p>{% endif %}
     {% for u in g.checkin_pics %}<img class="guide-pic" src="{{ u }}" alt="Patekimo nuotrauka" loading="lazy">{% endfor %}
@@ -34,7 +34,7 @@
   </section>
   {% endif %}
 
-  <a class="big light inv-link" href="/inventorius/{{ lid }}"><span>📦 Inventorius</span><span>›</span></a>
+  <a class="big light inv-link" href="/inventorius/{{ lid }}"><span>{{ icon("package") }} Inventorius</span><span>›</span></a>
 </main>
 <script>
   (function () {

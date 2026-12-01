@@ -500,7 +500,7 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .off-reasons input:checked + span { background: var(--green2); border-color: var(--green2); color: #fff; }
 .off-reasons input:focus-visible + span { outline: 3px solid var(--orange); outline-offset: 2px; }
 .wday.off b { text-decoration: line-through; opacity: .6; }
-.wday.off::after { content: "🌴"; position: absolute; top: 2px; right: 3px; font-size: 11px; }
+.wday.off::after { content: ""; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: #e9c46a; }
 .wday { position: relative; }
 .dayoff { background: var(--green-soft); color: var(--green2); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; font-weight: 700; font-size: 17px; }
 .tc.help { border-left: 4px solid var(--orange); }
@@ -631,3 +631,25 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 
 /* iOS home-screen app: the status bar area is always solid, content scrolls beneath it */
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--bar, #3d4224); z-index: 200; pointer-events: none; }
+
+/* ---- line icons (zkbot/web/icons.py): one style everywhere ---- */
+.ic { width: 1.2em; height: 1.2em; flex: none; vertical-align: -0.22em; stroke-width: 1.75; }
+.big .ic, .inv-link .ic { width: 22px; height: 22px; margin-right: 6px; }
+.inv-link > span:first-child { display: inline-flex; align-items: center; }
+.inv-ic { color: var(--green2); background: var(--bg); }
+.inv-ic .ic { width: 22px; height: 22px; }
+.inv-item.st-out .inv-ic, .inv-item.st-short .inv-ic { color: var(--red); }
+.inv-item.st-low .inv-ic { color: var(--orange); }
+.inv-cat > summary .inv-cat-ic { color: var(--green2); display: grid; place-items: center; }
+.inv-cat > summary .inv-cat-ic .ic { width: 24px; height: 24px; }
+.chat-h .ic { color: var(--green2); }
+.chat-photo .ic { width: 24px; height: 24px; color: var(--green2); }
+.photo .ic { width: 22px; height: 22px; margin-right: 6px; }
+.photo { display: inline-flex; align-items: center; }
+.row > span .ic { color: var(--soft); margin-right: 4px; }
+.dayoff .ic { color: #b08a1c; margin-right: 4px; }
+.p-chat .ic { width: 15px; height: 15px; margin-right: 2px; }
+.guide-code span .ic, .top-addr .ic, .job-cover .ic { width: 16px; height: 16px; }
+.zap .ic { width: 12px; height: 12px; }
+.muted-ic { color: var(--soft); }
+.banner .ic { margin-right: 6px; }

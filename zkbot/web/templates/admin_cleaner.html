@@ -14,7 +14,7 @@
   <form method="post" action="/admin/valytojos/{{ c.id }}/pin" class="bar" style="margin-top:10px">
     <input type="text" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 skaitmenys" aria-label="Naujas PIN" style="width:130px;font-size:20px;letter-spacing:4px">
     <button class="btn primary">Nustatyti šį PIN</button></form>
-  <form method="post" action="/admin/valytojos/{{ c.id }}/pin" style="margin-top:6px"><button class="btn">🎲 Sugeneruoti naują PIN</button></form>
+  <form method="post" action="/admin/valytojos/{{ c.id }}/pin" style="margin-top:6px"><button class="btn">{{ icon("shuffle") }} Sugeneruoti naują PIN</button></form>
   <p class="note">Paprasti kodai (0000, 1111, 1234, 9876…) neleidžiami. Pakeitus PIN, valytoja turės prisijungti iš naujo.</p>
 </div>
 
@@ -46,6 +46,6 @@
 </form>
 
 <div class="panel"><h2>Kiti veiksmai</h2><div class="bar">
-  <form method="post" action="/admin/valytojos/{{ c.id }}/aktyvi"><button class="btn">{{ '⏸ Laikinai išjungti' if c.active else '▶ Vėl įjungti' }}</button></form>
-  <a class="btn danger" href="/admin/valytojos/{{ c.id }}/istrinti">🗑 Ištrinti valytoją…</a></div></div>
+  <form method="post" action="/admin/valytojos/{{ c.id }}/aktyvi"><button class="btn">{{ 'Laikinai išjungti' if c.active else 'Vėl įjungti' }}</button></form>
+  <a class="btn danger" href="/admin/valytojos/{{ c.id }}/istrinti">{{ icon("trash") }} Ištrinti valytoją…</a></div></div>
 {% endblock %}

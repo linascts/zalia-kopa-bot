@@ -225,7 +225,7 @@ def guests_text(adults: int, children: int, infants: int, pets: int = 0, *, shor
         if infants:
             s += f"+{infants} kūd."
         if pets:
-            s += " 🐾"
+            s += "+gyv."
         return s
     def lt(n, one, few, many):
         if n % 10 == 1 and n % 100 != 11:

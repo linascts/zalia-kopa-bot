@@ -7,7 +7,7 @@
 {% if suggestions %}
 <div class="panel" style="border:2px solid var(--orange)">
   <h2>Siūlomi sujungimai: tas pats butas, keli Guesty skelbimai</h2>
-  <p class="note">Sujungus valytojos matys vieną butą, o valymai bus skaičiuojami iš visų skelbimų kartu (pvz., išvyksta iš vieno skelbimo, atvyksta į kitą tą pačią dieną – vienas skubus valymas ⚡). Guesty niekas nekeičiama, sujungimą galima atšaukti.</p>
+  <p class="note">Sujungus valytojos matys vieną butą, o valymai bus skaičiuojami iš visų skelbimų kartu (pvz., išvyksta iš vieno skelbimo, atvyksta į kitą tą pačią dieną – vienas skubus valymas). Guesty niekas nekeičiama, sujungimą galima atšaukti.</p>
   <table class="stack">
     <thead><tr><th>Butas</th><th>Skelbimai Guesty</th><th>Kodėl</th><th>Pavadinimas valytojoms</th><th></th></tr></thead>
     <tbody>{% for g in suggestions %}<tr>
@@ -16,7 +16,7 @@
       <td>{% for n in g.names %}{{ n }} <span class="note">({{ g.stays[loop.index0] }} rez.)</span>{% if not loop.last %}<br>{% endif %}{% endfor %}
         {% for i in g.ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}</td>
       <td>{{ g.reasons|join(", ") }}<br>
-        {% if g.overlaps %}<span style="color:var(--red);font-weight:700">⚠ rezervacijos persidengia {{ g.overlaps }} k. – greičiausiai skirtingi butai</span>
+        {% if g.overlaps %}<span style="color:var(--red);font-weight:700">{{ icon("alert") }} rezervacijos persidengia {{ g.overlaps }} k. – greičiausiai skirtingi butai</span>
         {% else %}<span style="color:var(--green2);font-weight:700">✓ rezervacijos niekada nepersidengia</span>{% endif %}</td>
       <td><input type="text" name="name" value="{{ g.name }}" required maxlength="80"></td>
       <td><button class="btn {% if not g.overlaps %}primary{% endif %}">Sujungti</button></td>

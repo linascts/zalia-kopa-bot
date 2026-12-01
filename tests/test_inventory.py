@@ -25,7 +25,7 @@ def test_job_page_shows_inventory_not_checklist(env):
     assert 'href="/inventorius/L1"' in lst and "Dovydaitis 94-1B" in lst and "Dar nepažymėta" in lst
     assert "/inventorius/L2" not in lst
     page = c.get("/inventorius/L1").text
-    assert "Kavos kapsulės" in page and "6/6" in page and "☕" in page and "viskas gerai" in page and 'data-url="/inventorius/L1"' in page
+    assert "Kavos kapsulės" in page and "6/6" in page and "<svg class=\"ic\"" in page and "☕" not in page and "viskas gerai" in page and 'data-url="/inventorius/L1"' in page
     assert c.get("/inventorius/L2").status_code == 404
 
 
