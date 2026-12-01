@@ -24,10 +24,10 @@
     {% for s in strip %}
     <a href="/?d={{ s.day.isoformat() }}" class="wday{% if s.on %} on{% endif %}{% if s.today %} today{% endif %}{% if s.plan %} plan{% endif %}{% if s.day.weekday() >= 5 %} we{% endif %}{% if s.off %} off{% endif %}"
        data-month="{{ MONTHS_NOM[s.day.month - 1] }} {{ s.day.year }}" data-date="{{ s.day.isoformat() }}" data-day="{{ s.day.isoformat() }}"
-       {% if s.on %}aria-current="date"{% endif %} aria-label="{{ lt_date(s.day) }}: {% if s.n %}{{ s.n }} valym.{% else %}valymų nėra{% endif %}">
+       {% if s.on %}aria-current="date"{% endif %} aria-label="{{ lt_date(s.day) }}: jūsų valymų {{ s.n }}{% if s.team %}, komandos {{ s.team }}{% endif %}">
       <span class="wd">{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][s.day.weekday()] }}</span>
       <b>{{ s.day.day }}</b>
-      <i class="cnt{% if not s.n %} zero{% endif %}">{% if s.n %}{{ s.n }}{% endif %}</i>
+      <span class="cnts" aria-hidden="true">{% if s.n or not s.team %}<i class="cnt{% if not s.n %} zero{% endif %}">{% if s.n %}{{ s.n }}{% endif %}</i>{% endif %}{% if s.team %}<i class="tcnt">{{ s.team }}</i>{% endif %}</span>
     </a>
     {% endfor %}
   </nav>
@@ -53,12 +53,12 @@
   <section class="summary-line" aria-label="Dienos suvestinė">
     {% if jobs %}
       <div class="sum-text"><b>{{ jobs|length }} {% if jobs|length == 1 %}valymas{% elif jobs|length < 10 %}valymai{% else %}valymų{% endif %}</b>
-        {% if left %} · liko {{ left }} · baigta {{ done }}{% else %} · visi baigti ✓{% endif %}</div>
+        {% if left %} · liko {{ left }} · baigta {{ done }}{% else %} · visi baigti ✓{% endif %}{% if team_n %} · <span class="sum-team">komandos {{ team_n }}</span>{% endif %}</div>
       <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ jobs|length }}" aria-valuenow="{{ done }}"><i style="width:{{ (100 * done / jobs|length)|round|int }}%"></i></div>
     {% elif planned %}
       <div class="sum-text"><b>{{ planned|length }} planuojam{% if planned|length == 1 %}as{% else %}i{% endif %}</b> · detalės atsiras likus 2 savaitėms</div>
     {% else %}
-      <div class="sum-text muted">Valymų nėra</div>
+      <div class="sum-text muted">{% if team_n %}Jūsų valymų nėra · <span class="sum-team">komandos {{ team_n }}</span>{% else %}Valymų nėra{% endif %}</div>
     {% endif %}
   </section>
 

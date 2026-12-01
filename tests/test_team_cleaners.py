@@ -491,3 +491,16 @@ def test_no_cross_page_view_transitions_left():
     css = (web / "static" / "app.css").read_text()
     base = (web / "templates" / "base.html").read_text()
     assert "@view-transition" not in css and "pagereveal" not in base
+
+
+def test_day_strip_counts_team_cleanings_too(env):
+    """Darbai's day strip shows her own count and, quieter, how many the team has that day."""
+    c, store, ctx, ids = env
+    as_cleaner(c, "4821")                                      # Asta, Pajūris
+    day = (D0 + timedelta(days=2)).date().isoformat()
+    page = c.get(f"/?d={day}").text
+    chip = page.split(f'data-date="{day}"')[1].split("</a>")[0]
+    assert 'class="cnt">1<' in chip and 'class="tcnt">1<' in chip   # her A1, Rasa's R1
+    assert "komandos 1" in page                                 # summary line
+    store.update_cleaner(ids["asta"], see_team=0)
+    assert 'class="tcnt"' not in c.get(f"/?d={day}").text      # not allowed to see the team

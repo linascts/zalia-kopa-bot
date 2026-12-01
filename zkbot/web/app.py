@@ -315,13 +315,21 @@ def create_app(ctx: Ctx) -> FastAPI:
         counts: dict[date, int] = {}
         for j in S.jobs_for_cleaner(c["id"], lo, hi):
             counts[j.window_start.date()] = counts.get(j.window_start.date(), 0) + 1
+        # Team cleanings she may see (same rule as "Kiti komandos valymai"): per day, for the strip
+        team_counts: dict[date, int] = {}
+        if c["see_team"]:
+            regs = cleaner_regions(c) | {region_of(j.city) for j in S.jobs_for_cleaner(c["id"], lo, hi)}
+            for j in S.jobs_between(lo, hi):
+                if j.cleaner_id != c["id"] and region_of(j.city) in regs:
+                    team_counts[j.window_start.date()] = team_counts.get(j.window_start.date(), 0) + 1
         offs = timeoff.off_days(S.db, c["id"], first, last)
         strip = []
         for i in range((last - first).days + 1):
             d_ = first + timedelta(days=i)
             plan = d_ >= horizon
             strip.append({"day": d_, "n": len(planned_by_day.get(d_, [])) if plan else counts.get(d_, 0),
-                          "plan": plan, "today": d_ == today, "on": d_ == day, "off": d_ in offs})
+                          "plan": plan, "today": d_ == today, "on": d_ == day, "off": d_ in offs,
+                          "team": team_counts.get(d_, 0)})
 
         done = sum(1 for j in jobs if j.status == "baigta")
         upcoming = [j for j in jobs if j.status != "baigta" and (day != today or j.window_end >= now)]
@@ -331,6 +339,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                       first=first, last=last, tab="darbai", done=done, left=len(jobs) - done,
                       next_job=upcoming[0] if upcoming else None, addr=S.addresses(),
                       team=(team := team_cleanings(c, day, jobs)), day_off=day in offs,
+                      team_n=team_counts.get(day, 0),
                       help_ids={j.reservation_id for _, items in team for j, _, _ in items
                                 if timeoff.is_off(S.db, j.cleaner_id, day)},
                       unread=chat.unread_for_cleaner(S.db, [j.reservation_id for j in jobs]),
