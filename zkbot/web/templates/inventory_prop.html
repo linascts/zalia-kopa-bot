@@ -4,7 +4,7 @@
 <div class="top">
   <a class="back" href="{{ back }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
   <div class="hi">{{ pname|short }}</div>
-  <div class="date">Inventorius{% if nshort %} · {{ nshort }} trūksta{% endif %}</div>
+  <div class="date" id="inv-head">Inventorius{% if nshort %} · {{ nshort }} trūksta{% endif %}</div>
 </div>
 <main>
   {% include "_inventory.html" %}

@@ -146,10 +146,24 @@
       clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('on'), 1600);
     };
     const STEPS = { 0: 'Baigėsi', 25: '¼', 50: '½', 75: '¾', 100: 'Pilna' };
+    const BAD = '.st-out, .st-low, .st-short';
+    const tally = () => {  // category chips and the header follow every change at once
+      let all = 0;
+      inv.querySelectorAll('.inv-cat').forEach(cat => {
+        const n = cat.querySelectorAll('.inv-item:is(' + BAD + ')').length, chip = cat.querySelector('summary .inv-chip');
+        all += n;
+        if (chip) { chip.textContent = n ? n + ' trūksta' : 'viskas gerai'; chip.classList.toggle('ok', !n); }
+      });
+      const hd = document.getElementById('inv-head');
+      if (hd) hd.textContent = 'Inventorius' + (all ? ' · ' + all + ' trūksta' : '');
+    };
     const paint = (el, state, value) => {
       el.className = el.className.replace(/\bst-\S+/g, '').trim() + ' st-' + state +
         (el.classList.contains('lvl') && state === 'ok' && value < 100 ? ' st-mid' : '');
+      tally();
     };
+    // Back to a page restored from the browser cache: reload so counts are fresh.
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
     const save = (el, value) => {
       const body = new FormData(); body.set('item', el.dataset.item); body.set('value', value);
       return fetch(inv.dataset.url, { method: 'POST', body, headers: { 'x-fetch': '1' } })
