@@ -599,3 +599,35 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .notif.unread .notif-main b { font-weight: 700; color: var(--ink); }
 .notif-body { font-size: 16px; white-space: pre-line; }
 .notif time { flex: none; font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+/* ---- inventory: compact rows (icon · name · control) ---- */
+.inv-cat > summary { gap: 10px; min-height: 58px; }
+.inv-cat > summary .inv-cat-ic { flex: none; font-size: 22px; }
+.inv-cat-n { flex: 1; }
+.inv-chip.ok { background: var(--green-soft); color: var(--green2); }
+.inv-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 14px; min-height: 60px; }
+.inv-ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; font-size: 22px; border-radius: 10px; background: var(--bg); }
+.inv-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.inv-item .inv-name { font-size: 16px; line-height: 1.2; }
+.inv-item .inv-val { font-size: 13px; font-weight: 700; color: var(--soft); }
+.inv-item .inv-hint { font-size: 13px; }
+.inv-item.cnt .inv-val { font-size: 18px; color: var(--ink); min-width: 46px; text-align: center; }
+.inv-item.st-out, .inv-item.st-short { background: rgba(179, 38, 30, .07); }
+.inv-item.st-low { background: rgba(217, 96, 26, .08); }
+.inv-item.st-out .inv-ic, .inv-item.st-short .inv-ic { background: var(--red-soft); }
+.inv-count { flex: none; display: flex; align-items: center; gap: 4px; margin: 0; }
+.inv-btn { width: 44px; height: 44px; border-radius: 12px; font-size: 24px; }
+/* 5-step level: 0 ¼ ½ ¾ ✓ */
+.seg { flex: none; display: flex; gap: 3px; }
+.seg button { width: 34px; height: 44px; border: 0; border-radius: 8px; background: var(--bg); color: var(--soft); font: inherit;
+  font-size: 15px; font-weight: 700; cursor: pointer; padding: 0; transition: background-color .15s, color .15s, transform .1s; touch-action: manipulation; }
+.seg button:active { transform: scale(.92); }
+.seg button.fill { background: rgba(182, 184, 145, .45); color: var(--ink); }
+.seg button.cur { background: var(--green2); color: #fff; }
+.inv-item.st-mid .seg button.cur { background: #d9a21a; color: #fff; }
+.inv-item.st-low .seg button.cur, .inv-item.st-out .seg button.cur { background: var(--red); color: #fff; }
+.inv-item.st-low .seg button.fill:not(.cur) { background: rgba(179, 38, 30, .15); }
+@media (max-width: 360px) { .seg button { width: 30px; } .inv-ic { display: none; } }
+
+/* iOS home-screen app: the status bar area is always solid, content scrolls beneath it */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--bar, #3d4224); z-index: 200; pointer-events: none; }

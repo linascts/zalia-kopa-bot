@@ -156,23 +156,26 @@
         .then(r => r.ok ? r.json() : Promise.reject(r))
         .then(j => {
           paint(el, j.state, j.value);
-          el.querySelector('.inv-val').textContent = j.label;
-          const h = el.querySelector('.inv-hint'); if (h) h.textContent = j.hint;
+          el.querySelector('.inv-val').textContent = j.label.replace(' / ', '/');
+          const h = el.querySelector('.inv-hint'); if (h) h.textContent = j.hint === 'be rezervo' ? '' : j.hint;
           el.classList.remove('saved'); void el.offsetWidth; el.classList.add('saved');
           say('Išsaugota ✓');
         })
         .catch(() => say('Neišsaugota – patikrinkite internetą', true));
     };
     inv.querySelectorAll('.inv-item.lvl').forEach(el => {
-      const r = el.querySelector('input[type=range]'), low = +el.dataset.low;
-      const live = () => {
-        const v = +r.value;
-        r.style.setProperty('--p', v + '%');
-        el.querySelector('.inv-val').textContent = STEPS[v] ?? v + ' %';
+      const low = +el.dataset.low, val = el.querySelector('.inv-val');
+      el.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+        const v = +b.dataset.v;
+        el.querySelectorAll('.seg button').forEach(x => {
+          x.classList.toggle('fill', +x.dataset.v <= v);
+          x.classList.toggle('cur', x === b);
+          x.setAttribute('aria-checked', x === b ? 'true' : 'false');
+        });
+        val.textContent = STEPS[v];
         paint(el, v <= 0 ? 'out' : v <= low ? 'low' : 'ok', v);
-      };
-      r.addEventListener('input', live);
-      r.addEventListener('change', () => { live(); save(el, r.value); });
+        save(el, v);
+      }));
     });
     inv.querySelectorAll('.inv-item.cnt').forEach(el => {
       let t;
@@ -182,11 +185,11 @@
         const v = Math.max(0, cur + +b.dataset.d);
         el.dataset.value = v;
         const vEl = el.querySelector('.inv-val');
-        vEl.textContent = v + ' / ' + target;
+        vEl.textContent = v + '/' + target;
         vEl.classList.remove('flip-up', 'flip-down'); void vEl.offsetWidth;
         vEl.classList.add(+b.dataset.d > 0 ? 'flip-up' : 'flip-down');
         const d = v - target, h = el.querySelector('.inv-hint');
-        h.textContent = d < 0 ? 'trūksta ' + (-d) : d > 0 ? '+' + d + ' rezerve' : 'be rezervo';
+        h.textContent = d < 0 ? 'trūksta ' + (-d) : d > 0 ? '+' + d + ' rezerve' : '';
         paint(el, v <= 0 && target > 0 ? 'out' : v < target ? 'short' : 'ok', v);
         clearTimeout(t); t = setTimeout(() => save(el, v), 600);
       }));

@@ -1,36 +1,37 @@
-{# Inventory on the job page: tap only what changed; each change saves itself. #}
+{# Inventory of one apartment: compact rows (icon · name · control); each change saves itself. #}
 {% if inv_groups %}
-{% set nshort = namespace(n=0) %}{% for cat, its in inv_groups %}{% for i in its %}{% if i.needs %}{% set nshort.n = nshort.n + 1 %}{% endif %}{% endfor %}{% endfor %}
 <p class="inv-help" style="margin-top:14px">Pažymėkite tik tai, kas pasikeitė. Išsaugoma iškart.</p>
 <div class="inv" data-url="{{ inv_url }}">
   {% for cat, its in inv_groups %}
   {% set bad = its|selectattr("needs")|list|length %}
   <details class="inv-cat"{% if bad %} open{% endif %}>
-    <summary><span>{{ cat }}</span>{% if bad %}<i class="inv-chip">{{ bad }} trūksta</i>{% else %}<i class="inv-chip ok">{{ its|length }}</i>{% endif %}</summary>
+    <summary><span class="inv-cat-ic" aria-hidden="true">{{ CAT_ICONS.get(cat, "📦") }}</span><span class="inv-cat-n">{{ cat }}</span>
+      {% if bad %}<i class="inv-chip">{{ bad }} trūksta</i>{% else %}<i class="inv-chip ok">viskas gerai</i>{% endif %}</summary>
     {% for i in its %}
     {% if i.kind == 'level' %}
     <div class="inv-item lvl st-{{ i.state }}{% if i.state == 'ok' and i.value < 100 %} st-mid{% endif %}" data-item="{{ i.id }}" data-low="{{ i.low }}">
-      <div class="inv-head"><span class="inv-name">{{ i.name }}</span><b class="inv-val">{{ i.label }}</b></div>
-      <input type="range" min="0" max="100" step="25" value="{{ i.value if i.value is not none else 100 }}"
-             style="--p: {{ i.value if i.value is not none else 100 }}%"
-             aria-label="{{ i.name }}: kiek liko" list="inv-steps">
-      <div class="inv-ticks" aria-hidden="true"><span>Baigėsi</span><span>¼</span><span>½</span><span>¾</span><span>Pilna</span></div>
+      <span class="inv-ic" aria-hidden="true">{{ i.icon }}</span>
+      <span class="inv-txt"><span class="inv-name">{{ i.name }}</span><b class="inv-val">{{ i.label }}</b></span>
+      <span class="seg" role="radiogroup" aria-label="{{ i.name }}: kiek liko">
+        {% for v, t, l in [(0, "0", "Baigėsi"), (25, "¼", "Ketvirtis"), (50, "½", "Pusė"), (75, "¾", "Trys ketvirčiai"), (100, "✓", "Pilna")] %}
+        <button type="button" data-v="{{ v }}" role="radio" aria-checked="{{ 'true' if i.value == v else 'false' }}" aria-label="{{ l }}"
+          class="{% if v <= i.value %}fill{% endif %}{% if v == i.value %} cur{% endif %}">{{ t }}</button>{% endfor %}
+      </span>
     </div>
     {% else %}
-    <div class="inv-item cnt st-{{ i.state }}" data-item="{{ i.id }}" data-target="{{ i.target }}"
-         data-value="{{ i.value if i.value is not none else '' }}">
-      <div class="inv-head"><span class="inv-name">{{ i.name }}</span><span class="inv-hint">{{ i.hint }}</span></div>
-      <div class="inv-count">
+    <div class="inv-item cnt st-{{ i.state }}" data-item="{{ i.id }}" data-target="{{ i.target }}" data-value="{{ i.value }}">
+      <span class="inv-ic" aria-hidden="true">{{ i.icon }}</span>
+      <span class="inv-txt"><span class="inv-name">{{ i.name }}</span><span class="inv-hint">{% if i.needs or (i.value or 0) > i.target %}{{ i.hint }}{% endif %}</span></span>
+      <span class="inv-count">
         <button type="button" class="inv-btn" data-d="-1" aria-label="{{ i.name }}: mažiau">−</button>
-        <b class="inv-val">{% if i.value is none %}– / {{ i.target }}{% else %}{{ i.value }} / {{ i.target }}{% endif %}</b>
+        <b class="inv-val">{{ i.value }}/{{ i.target }}</b>
         <button type="button" class="inv-btn" data-d="1" aria-label="{{ i.name }}: daugiau">+</button>
-      </div>
+      </span>
     </div>
     {% endif %}
     {% endfor %}
   </details>
   {% endfor %}
-  <datalist id="inv-steps"><option value="0"><option value="25"><option value="50"><option value="75"><option value="100"></datalist>
 </div>
 <div class="inv-toast" id="inv-toast" role="status" aria-live="polite"></div>
 {% endif %}

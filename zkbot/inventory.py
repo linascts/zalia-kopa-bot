@@ -16,6 +16,28 @@ LEVEL, COUNT = "level", "count"
 DEFAULT_LOW = 25          # a level at or under this % counts as "running low"
 LEVEL_STEPS = {0: "Baigėsi", 25: "¼", 50: "½", 75: "¾", 100: "Pilna"}
 
+# One emoji per item: big, colourful and the same on every phone. Custom items pick one.
+ICONS = {
+    "Kava (malta / pupelės)": "🫘", "Kavos kapsulės": "☕", "Arbata": "🍵", "Cukrus": "🍬", "Druska": "🧂",
+    "Pipirai": "🌶️", "Aliejus": "🫒", "Indų ploviklis": "🧴", "Indaplovės tabletės": "🫧", "Kempinės": "🧽",
+    "Popieriniai rankšluosčiai": "🧻", "Šiukšlių maišai": "🗑️", "Servetėlės": "🍽️",
+    "Tualetinis popierius": "🧻", "Rankų muilas": "🧼", "Šampūnas": "🧴", "Dušo želė": "🚿", "Kondicionierius": "💆",
+    "Vatos diskeliai / ausų krapštukai": "☁️",
+    "Skalbimo priemonė": "🧺", "Paviršių valiklis": "✨", "Stiklų valiklis": "🪟", "Grindų ploviklis": "🪣",
+    "WC valiklis": "🚽", "Guminės pirštinės": "🧤",
+    "Patalynės komplektai": "🛏️", "Dideli rankšluosčiai": "🛁", "Maži rankšluosčiai": "🧖", "Virtuvės rankšluosčiai": "🍳",
+    "Vonios kilimėliai": "👣", "Pagalvės": "☁️", "Antklodės": "🛌",
+    "Šaukštai": "🥄", "Šakutės": "🍴", "Peiliai": "🔪", "Arbatiniai šaukšteliai": "🥄", "Lėkštės didelės": "🍽️",
+    "Lėkštės mažos": "🍽️", "Dubenėliai": "🥣", "Puodeliai": "☕", "Taurės vynui": "🍷", "Stiklinės": "🥛",
+    "Keptuvės": "🍳", "Puodai": "🍲", "Pjaustymo lentelės": "🪵", "Pakabos": "👕",
+    "Šašlykinės anglys": "🔥", "Malkos": "🪵", "Uždegimo skystis": "🧯", "Degtukai": "🔥", "Lemputės": "💡",
+    "Elementai": "🔋", "Vaistinėlė": "🩹",
+}
+CATEGORY_ICONS = {"Virtuvė": "🍳", "Vonia": "🛁", "Valymo priemonės": "🧽", "Patalynė ir tekstilė": "🛏️",
+                  "Indai ir įranga": "🍽️", "Papildomai": "📦"}
+ICON_CHOICES = ["📦", "🧴", "🧼", "🧽", "🧻", "🧺", "🪣", "🧹", "🍽️", "🥄", "🍴", "🍳", "☕", "🍵", "🍷", "🥛",
+                "🛏️", "🛁", "🧖", "🪑", "📺", "💡", "🔋", "🔥", "🪵", "🧯", "🩹", "🔑", "🧸", "🌿"]
+
 CATEGORIES = ["Virtuvė", "Vonia", "Valymo priemonės", "Patalynė ir tekstilė", "Indai ir įranga", "Papildomai"]
 
 # (category, kind, default target, on by default, names)
@@ -53,7 +75,8 @@ CREATE TABLE IF NOT EXISTS inv_items (
     kind TEXT NOT NULL,                 -- level | count
     target INTEGER NOT NULL DEFAULT 0,  -- count items: how many guests should have
     default_on INTEGER NOT NULL DEFAULT 1,
-    sort INTEGER NOT NULL DEFAULT 0
+    sort INTEGER NOT NULL DEFAULT 0,
+    icon TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS inv_settings (  -- per apartment overrides of the catalogue
     listing_id TEXT NOT NULL,
@@ -87,6 +110,8 @@ CREATE TABLE IF NOT EXISTS inv_log (
 
 def setup(db: sqlite3.Connection) -> None:
     db.executescript(SCHEMA)
+    if "icon" not in {r[1] for r in db.execute("PRAGMA table_info(inv_items)")}:
+        db.execute("ALTER TABLE inv_items ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
     if not db.execute("SELECT 1 FROM inv_items LIMIT 1").fetchone():
         sort = 0
         for cat, kind, target, on, names in CATALOGUE:
@@ -94,6 +119,8 @@ def setup(db: sqlite3.Connection) -> None:
                 sort += 10
                 db.execute("INSERT INTO inv_items (category, name, kind, target, default_on, sort) VALUES (?,?,?,?,?,?)",
                            (cat, n, kind, TARGETS.get(n, target), int(on), sort))
+    for name, ic in ICONS.items():
+        db.execute("UPDATE inv_items SET icon=? WHERE name=? AND icon=''", (ic, name))
     db.commit()
 
 
@@ -146,6 +173,7 @@ class Item:
         return (rank, frac, self.sort_key)
 
     sort_key: int = 0
+    icon: str = ""
 
 
 def items(db: sqlite3.Connection, listing_id: str, *, all_items: bool = False) -> list[Item]:
@@ -170,7 +198,8 @@ def items(db: sqlite3.Connection, listing_id: str, *, all_items: bool = False) -
                         r["value"] if r["value"] is not None else (100 if r["kind"] == LEVEL else
                                                                    (r["target"] if r["s_target"] is None else r["s_target"])),
                         datetime.fromisoformat(r["updated_at"]) if r["updated_at"] else None,
-                        r["cleaner_id"], r["who"], r["sort"]))
+                        r["cleaner_id"], r["who"], r["sort"],
+                        r["icon"] or CATEGORY_ICONS.get(r["category"], "📦")))
     return out
 
 
@@ -222,12 +251,14 @@ def save_settings(db: sqlite3.Connection, listing_id: str, rows: list[tuple[int,
     db.commit()
 
 
-def add_item(db: sqlite3.Connection, listing_id: str, category: str, name: str, kind: str, target: int) -> int:
+def add_item(db: sqlite3.Connection, listing_id: str, category: str, name: str, kind: str, target: int,
+             icon: str = "") -> int:
     """A custom item: added to the catalogue switched off, and switched on for this apartment."""
     sort = (db.execute("SELECT MAX(sort) FROM inv_items WHERE category=?", (category,)).fetchone()[0]
             or db.execute("SELECT COALESCE(MAX(sort), 0) FROM inv_items").fetchone()[0]) + 1
-    cur = db.execute("INSERT INTO inv_items (category, name, kind, target, default_on, sort) VALUES (?,?,?,?,0,?)",
-                     (category, name, kind if kind in (LEVEL, COUNT) else LEVEL, max(0, target), sort))
+    cur = db.execute("INSERT INTO inv_items (category, name, kind, target, default_on, sort, icon) VALUES (?,?,?,?,0,?,?)",
+                     (category, name, kind if kind in (LEVEL, COUNT) else LEVEL, max(0, target), sort,
+                      icon if icon in ICON_CHOICES else ""))
     save_settings(db, listing_id, [(cur.lastrowid, True, None, None)])
     return cur.lastrowid
 

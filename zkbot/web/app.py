@@ -186,7 +186,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         words = [w for w in re.sub(r"\s*\([^)]*\)", "", name or "").split() if w[:1].isalpha()]
         return (words[0][:1] + (words[1][:1] if len(words) > 1 else "")).upper() if words else "Ž"
 
-    env.globals.update(cover=cover, initials=initials)
+    env.globals.update(cover=cover, initials=initials, CAT_ICONS=inv.CATEGORY_ICONS)
 
     def render(name: str, **kw) -> HTMLResponse:
         if name.startswith("admin_") and name != "admin_login.html":  # unread chat badge in the menu
@@ -1307,7 +1307,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not p:
             raise HTTPException(404)
         return render("admin_inventory_prop.html", page="inv", p=p, props=props, ok=ok, short=_short,
-                      groups=inv.grouped(inv.items(S.db, lid, all_items=True)), CATEGORIES=inv.CATEGORIES,
+                      groups=inv.grouped(inv.items(S.db, lid, all_items=True)), CATEGORIES=inv.CATEGORIES, ICON_CHOICES=inv.ICON_CHOICES,
                       LEVEL=inv.LEVEL)
 
     @app.post("/admin/inventorius/{lid}")
@@ -1327,10 +1327,10 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     @app.post("/admin/inventorius/{lid}/nauja")
     def admin_inventory_add(request: Request, lid: str, name: str = Form(...), category: str = Form(...),
-                            kind: str = Form("level"), target: int = Form(0)):
+                            kind: str = Form("level"), target: int = Form(0), icon: str = Form("")):
         admin_guard(request)
         if name.strip():
-            inv.add_item(S.db, lid, category.strip()[:40] or "Papildomai", name.strip()[:60], kind, target)
+            inv.add_item(S.db, lid, category.strip()[:40] or "Papildomai", name.strip()[:60], kind, target, icon)
         return RedirectResponse(f"/admin/inventorius/{lid}?ok=2", status_code=303)
 
     @app.post("/admin/inventorius/{lid}/kopijuoti")
