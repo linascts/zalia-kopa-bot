@@ -16,7 +16,7 @@
         </label>
         <noscript><button class="iconbtn">Rodyti</button></noscript>
       </form>
-      <a class="pill-today {% if day == today %}is-today{% endif %}" id="pill-today" href="/?d={{ today.isoformat() }}" data-day="{{ today.isoformat() }}">Šiandien</a>
+      <a class="pill-today {% if day == today %}is-today{% endif %}" id="pill-today" href="/?d={{ today.isoformat() }}" data-day="{{ today.isoformat() }}" aria-label="Grįžti į šiandieną"><span class="arr-l" aria-hidden="true"{% if day < today %} hidden{% endif %}>←</span>Šiandien<span class="arr-r" aria-hidden="true"{% if day >= today %} hidden{% endif %}>→</span></a>
       {% include "_bell.html" %}
     </div>
   </div>
@@ -25,7 +25,7 @@
     <a href="/?d={{ s.day.isoformat() }}" class="wday{% if s.on %} on{% endif %}{% if s.today %} today{% endif %}{% if s.plan %} plan{% endif %}{% if s.day.weekday() >= 5 %} we{% endif %}{% if s.off %} off{% endif %}"
        data-month="{{ MONTHS_NOM[s.day.month - 1] }} {{ s.day.year }}" data-date="{{ s.day.isoformat() }}" data-day="{{ s.day.isoformat() }}"
        {% if s.on %}aria-current="date"{% endif %} aria-label="{{ lt_date(s.day) }}: {% if s.plan %}planuojama {{ s.n }}{% elif s.n %}jūsų liko {{ s.left }} iš {{ s.n }}{% else %}jūsų valymų nėra{% endif %}{% if s.team %}, komandos {{ s.team }}{% endif %}">
-      <span class="wd">{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][s.day.weekday()] }}</span>
+      <span class="wd">{% if s.today %}Šiand.{% else %}{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][s.day.weekday()] }}{% endif %}</span>
       <b>{{ s.day.day }}</b>
       <span class="cnts" aria-hidden="true">
         {%- if s.plan and s.n %}<i class="cnt">{{ s.n }}</i>

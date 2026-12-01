@@ -77,7 +77,7 @@ def test_strip_scrolls_from_last_week_to_six_weeks_ahead_and_marks_the_day(env):
     assert 'href="/?d=2026-12-02" data-day="2026-12-02" data-dir="next"' in page and 'data-dir="prev"' in page
     page = c.get("/?d=2026-12-10").text
     assert re.search(r'class="wday on[^"]*"[^>]*data-date="2026-12-10"', page)
-    assert "Gruodis 2026" in page and "Šiandien</a>" in page
+    assert "Gruodis 2026" in page and 'id="pill-today"' in page and "Šiand." in page
 
 
 def test_planned_cleanings_beyond_job_horizon_come_from_reservations(env):

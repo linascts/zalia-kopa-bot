@@ -678,3 +678,15 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .wday.on .tdots i { background: rgba(26,29,18,.45); }
 .wday.on .tdots b { color: rgba(26,29,18,.6); }
 .sum-team { color: var(--soft); font-weight: 400; }
+
+/* today is unmistakable: its chip says "Šiand." with a bright ring; the Šiandien button only
+   appears when you're looking at another day, with an arrow pointing back to today */
+.pill-today.is-today { display: none; }
+.pill-today { gap: 4px; }
+.pill-today [hidden] { display: none; }
+.wday.today { box-shadow: inset 0 0 0 2.5px var(--brand); }
+.wday.today .wd { font-weight: 700; color: var(--brand); opacity: 1; font-size: 12px; }
+.wday.today.on { box-shadow: 0 4px 12px rgba(0,0,0,.18), inset 0 0 0 2.5px #fff; }
+.wday.today.on .wd { color: var(--on-brand); }
+/* nothing that day: leave it empty */
+.wday .cnt.zero { display: none; }

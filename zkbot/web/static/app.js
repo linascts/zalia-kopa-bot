@@ -265,7 +265,11 @@
     }
     if (month) month.textContent = window.zkMonth ? zkMonth(fresh.dataset.month) : fresh.dataset.month;
     const pill = document.getElementById('pill-today');
-    if (pill) pill.classList.toggle('is-today', pill.dataset.day === day);
+    if (pill) {
+      pill.classList.toggle('is-today', pill.dataset.day === day);
+      pill.querySelector('.arr-l').hidden = day < pill.dataset.day;   // the arrow points back to today
+      pill.querySelector('.arr-r').hidden = day >= pill.dataset.day;
+    }
     const pick = document.querySelector('.pick input[type=date]');
     if (pick) { pick.value = day; pick.dataset.orig = day; }
     window.scrollTo({ top: 0 });

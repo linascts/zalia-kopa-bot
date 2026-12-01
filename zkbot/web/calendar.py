@@ -51,7 +51,7 @@ class Bar:
     check_in_text: str
     check_out_text: str
     job_url: str | None
-    job_label: str = "Valymas po išvykimo"
+    job_label: str = "Valyti"
 
 
 @dataclass
@@ -152,7 +152,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             guests_text(st.adults, st.children, st.infants, st.pets),
             nights_text(st.nights), when_text(st.check_in), when_text(st.check_out),
             job_url(job) if job and job.status != "atsaukta" else None,
-            "Valymas po išvykimo" if row.mine else "Valymas po išvykimo · perimti",
+            "Valyti" if row.mine else "Valyti · perimti",
         ))
     # Beyond the job horizon there are no jobs yet: every check-out is a planned cleaning.
     if planned_from is not None:
