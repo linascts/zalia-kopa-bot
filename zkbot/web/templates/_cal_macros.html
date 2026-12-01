@@ -6,7 +6,7 @@
        data-date="{{ c.day.isoformat() }}" data-month="{{ MONTHS_NOM[c.day.month - 1] }} {{ c.day.year }}"
        aria-label="{{ c.day.isoformat() }}{% if c.count %}: {{ c.count }} valym.{% endif %}">
     {%- if c.day.day == 1 %}<span class="mpill">{{ MONTHS_NOM[c.day.month - 1]|upper }}{% if c.day.month == 1 %} {{ c.day.year }}{% endif %}</span>{% endif %}
-    <b>{{ c.num }}</b><span class="wd">{% if c.today %}Šiand.{% else %}{{ c.wd }}{% endif %}</span>
+    <b>{{ c.num }}</b><span class="wd">{{ c.wd }}</span>
     {%- if c.count %}<i class="n">{{ c.count }}</i>{% endif %}
   </div>
   {%- endfor %}
