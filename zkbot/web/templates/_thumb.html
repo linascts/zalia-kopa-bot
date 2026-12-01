@@ -1,0 +1,3 @@
+{# Apartment photo thumbnail. Needs lid, name, px (and optional cls). #}
+{% set _u = cover(lid, px) %}
+<span class="thumb {{ cls or '' }}" style="--t:{{ px }}px" aria-hidden="true">{% if _u %}<img src="{{ _u }}" alt="" loading="{{ 'eager' if px >= 64 else 'lazy' }}" decoding="async" width="{{ px }}" height="{{ px }}">{% else %}<i>{{ initials(name) }}</i>{% endif %}</span>

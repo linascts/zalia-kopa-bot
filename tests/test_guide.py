@@ -32,3 +32,14 @@ def test_guide_page_access_and_admin_text(env):
     c.get("/atsijungti")
     login(c, "1937")
     assert c.get("/butas/L1").status_code == 404
+
+
+def test_cover_thumbnails_on_cards_and_calendar(env):
+    c, store, _ = env
+    guide.save_from_guesty(store.db, {"L1": guide_of({"pictures": [
+        {"original": "https://assets.guesty.com/image/upload/v1/p/a.jpg"}]})}, NOW)
+    login(c, "4821")
+    home = c.get("/").text
+    assert "/image/upload/c_fill,g_auto,w_128,h_128,q_auto,f_auto/v1/p/a.jpg" in home
+    assert 'class="job-cover"' in c.get("/darbas/A").text
+    assert "/image/upload/c_fill" in c.get("/kalendorius").text

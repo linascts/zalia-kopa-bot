@@ -173,6 +173,20 @@ def create_app(ctx: Ctx) -> FastAPI:
                        MONTHS_NOM=MONTHS_NOM)
     S = ctx.store
 
+    # Apartment cover photos (from Guesty) for cards and the calendar; refreshed every minute.
+    _covers = {"at": 0.0, "map": {}}
+
+    def cover(listing_id: str | None, px: int = 64, h: int | None = None) -> str | None:
+        if time.monotonic() - _covers["at"] > 60:
+            _covers["map"], _covers["at"] = guides.covers(S.db), time.monotonic()
+        return guides.sized(_covers["map"].get(listing_id or ""), px * 2, (h or px) * 2)
+
+    def initials(name: str | None) -> str:
+        words = [w for w in re.sub(r"\s*\([^)]*\)", "", name or "").split() if w[:1].isalpha()]
+        return (words[0][:1] + (words[1][:1] if len(words) > 1 else "")).upper() if words else "Ž"
+
+    env.globals.update(cover=cover, initials=initials)
+
     def render(name: str, **kw) -> HTMLResponse:
         if name.startswith("admin_") and name != "admin_login.html":  # unread chat badge in the menu
             kw.setdefault("chat_unread", chat.unread_admin_total(S.db))

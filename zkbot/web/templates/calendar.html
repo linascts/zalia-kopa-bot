@@ -32,7 +32,7 @@
         {% if r.mine != ns.mine and show_all %}{% set ns.mine = r.mine %}
         <div class="c2-group{% if not r.mine %} quiet{% endif %}"><span>{% if r.mine %}Mano objektai{% else %}Kiti objektai{% if other_regions %} · {{ other_regions }}{% endif %}{% endif %}</span></div>{% endif %}
         <div class="c2-row{% if not r.mine %} other{% endif %}" data-row="{{ r.listing_id }}">
-          <div class="c2-name" title="{{ r.name }}"><b>{{ r.name }}</b><small>{{ r.city }}</small></div>
+          <div class="c2-name" title="{{ r.name }}">{% with lid=r.listing_id, name=r.name, px=40, cls="c2-thumb" %}{% include "_thumb.html" %}{% endwith %}<span class="c2-nt"><b>{{ r.name }}</b><small>{{ r.city }}</small></span></div>
           <div class="c2-tracks">{% for ch in chunks %}{{ row_chunk(ch.by_id[r.listing_id], ch, today) }}{% endfor %}</div>
         </div>
       {% else %}

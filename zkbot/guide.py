@@ -66,3 +66,30 @@ def get(db: sqlite3.Connection, listing_ids: list[str]) -> dict:
     out["checkin_type_lt"] = type_lt(out["checkin_type"])
     out["checkin_alt_lt"] = type_lt(out["checkin_alt"])
     return out
+
+
+def covers(db: sqlite3.Connection) -> dict[str, str]:
+    """listing_id -> its cover photo (first Guesty picture). Merged units: the primary's cover,
+    else any member's, filed under every listing of the unit."""
+    own = {}
+    for lid, pics in db.execute("SELECT listing_id, pictures FROM guides"):
+        p = json.loads(pics or "[]")
+        if p and p[0].get("src"):
+            own[lid] = p[0]["src"]
+    out = dict(own)
+    for u in db.execute("SELECT id, primary_listing_id FROM units"):
+        members = [r[0] for r in db.execute("SELECT listing_id FROM listings WHERE unit_id=?", (u["id"],))]
+        src = own.get(u["primary_listing_id"]) or next((own[m] for m in members if m in own), None)
+        if src:
+            for m in members + [u["primary_listing_id"]]:
+                out[m] = src
+    return out
+
+
+def sized(src: str | None, px: int, h: int | None = None) -> str | None:
+    """A small version of a Guesty (Cloudinary) image, so phones don't download full photos."""
+    if not src:
+        return None
+    if "/image/upload/" in src:
+        return src.replace("/image/upload/", f"/image/upload/c_fill,g_auto,w_{px},h_{h or px},q_auto,f_auto/", 1)
+    return src

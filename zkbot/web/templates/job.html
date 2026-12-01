@@ -9,6 +9,8 @@
   <div class="date">{{ lt_date(job.window_start.date()) }} · {{ job.window_start.strftime("%H:%M") }}</div>
   {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">📍 {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
 </div>
+{% set _cov = cover(inv_lid, 390, 170) %}
+{% if _cov %}<a class="job-cover" href="/butas/{{ inv_lid }}" aria-label="Buto nuotraukos ir atmintinė"><img src="{{ _cov }}" alt="" decoding="async"><span>📷 Nuotraukos ›</span></a>{% endif %}
 <main>
   {% if taken %}<div class="banner ok" role="status">✓ Valymas perimtas – dabar jis jūsų.</div>{% endif %}
   <ol class="stepper big-stepper" aria-label="Eiga">

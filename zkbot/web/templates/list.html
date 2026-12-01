@@ -67,12 +67,14 @@
   {% set n = nxt.get(j.reservation_id) %}
   {% set step = STEP[j.status] %}
   <a class="jc st-{{ j.status }}{% if not j.acked_at and j.status != 'baigta' %} unseen{% endif %}{% if same and j.status != 'baigta' %} hot{% endif %}" href="/darbas/{{ j.reservation_id }}">
+    <div class="jc-head">{% with lid=j.listing_id, name=j.listing_name, px=64 %}{% include "_thumb.html" %}{% endwith %}<div class="jc-hb">
     <div class="jc-top">
       <span class="jc-time">{{ j.window_start.strftime("%H:%M") }}{% if same %}<small>–{{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</span>
       <span class="jc-pills">{% if unread.get(j.reservation_id) %}<span class="pill p-chat" aria-label="Nauja žinutė">💬 {{ unread[j.reservation_id] }}</span>{% endif %}
       <span class="pill p-{{ j.status }}">{{ STATUS[j.status] }}{% if j.status == 'baigta' %} ✓{% endif %}</span></span>
     </div>
     <div class="jc-name">{{ j.listing_name|short }}</div>
+    </div></div>
     {% set o = outs.get(j.reservation_id) %}
     {% if n and n.cleaner_note %}<div class="jc-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h6"/></svg><span><b class="who">Atvykstantys</b>{{ n.cleaner_note }}</span></div>{% endif %}
     {% if o and o.cleaner_note %}<div class="jc-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h6"/></svg><span><b class="who">Išvykstantys</b>{{ o.cleaner_note }}</span></div>{% endif %}
@@ -92,9 +94,11 @@
 
   {% for p in planned %}{% set st = p.stay %}{% set n = p.next %}
   <div class="jc plan">
+    <div class="jc-head">{% with lid=st.listing_id, name=st.listing_name, px=64 %}{% include "_thumb.html" %}{% endwith %}<div class="jc-hb">
     <div class="jc-top"><span class="jc-time">{{ st.check_out.strftime("%H:%M") }}{% if p.same_day %}<small>–{{ n.check_in.strftime("%H:%M") }}</small>{% endif %}</span>
       <span class="pill p-plan">Planuojamas</span></div>
     <div class="jc-name">{{ st.listing_name|short }}</div>
+    </div></div>
     {% if n and n.cleaner_note %}<div class="jc-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h6"/></svg><span><b class="who">Atvykstantys</b>{{ n.cleaner_note }}</span></div>{% endif %}
     {% if n %}<div class="jc-guests"><span>Atvyksta {% if p.same_day %}{{ n.check_in.strftime("%H:%M") }}{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b> · {{ nights_text(n.nights) }}</span></div>{% endif %}
   </div>
@@ -105,6 +109,7 @@
     <h2 class="team-h">Kiti komandos valymai · {% for reg, items in team %}{{ reg }}{% if not loop.last %}, {% endif %}{% endfor %}</h2>
     {% for reg, items in team %}{% for j, who, can in items %}
     <div class="tc st-{{ j.status }}{% if j.reservation_id in help_ids %} help{% endif %}">
+      {% with lid=j.listing_id, name=j.listing_name, px=44 %}{% include "_thumb.html" %}{% endwith %}
       <div class="tc-main">
         <span class="tc-time">{{ j.window_start.strftime("%H:%M") }}</span>
         <span class="tc-name">{{ j.listing_name|short }}</span>

@@ -559,3 +559,19 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .card.stay .row { padding: 10px 0; line-height: 1.3; align-items: baseline; }
 .card.stay .row > span { flex: none; font-size: 16px; }
 .card.stay .row > b { font-size: 17px; font-weight: 700; }
+
+/* ---- apartment photos ---- */
+.thumb { flex: none; width: var(--t); height: var(--t); border-radius: calc(var(--t) / 4.5); overflow: hidden; display: grid; place-items: center;
+  background: var(--brand); color: var(--bar, #3d4224); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb i { font-style: normal; font-weight: 700; font-size: calc(var(--t) * .36); letter-spacing: .02em; }
+.jc-head { display: flex; gap: 12px; align-items: center; }
+.jc-hb { flex: 1; min-width: 0; }
+.jc-head .jc-name { margin-top: 2px; }
+.jc.plan .thumb { opacity: .75; }
+.tc .thumb { opacity: .85; }
+.tc.st-baigta .thumb, .tc.st-atsaukta .thumb { opacity: .5; }
+.job-cover { position: relative; display: block; margin: 0; height: 170px; overflow: hidden; background: var(--brand); }
+.job-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.job-cover span { position: absolute; right: 12px; bottom: 10px; background: rgba(26,29,18,.7); color: #fff; font-weight: 700; font-size: 15px;
+  padding: 6px 12px; border-radius: 99px; }
