@@ -1,18 +1,29 @@
+# Every push to main: run the tests, then deploy to Fly.io (one machine).
+# Needs the repository secret FLY_API_TOKEN (a Fly deploy token). Without it the
+# tests still run and the deploy step is skipped.
 # See https://fly.io/docs/app-guides/continuous-deployment-with-github-actions/
 
-name: Fly Deploy
+name: Test and deploy
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
 jobs:
   deploy:
-    name: Deploy app
+    name: Test and deploy
     runs-on: ubuntu-latest
-    concurrency: deploy-group    # optional: ensure only one action runs at a time
+    concurrency: deploy-group
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: flyctl deploy --remote-only
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        if: env.FLY_API_TOKEN != ''
+      - run: flyctl deploy --remote-only --ha=false
+        if: env.FLY_API_TOKEN != ''

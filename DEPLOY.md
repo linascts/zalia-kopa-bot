@@ -42,3 +42,16 @@ Fly snapshots the volume daily (kept 5 days). `fly ssh console -C "sqlite3 /data
 ```bash
 fly logs
 ```
+
+## Automatic deploys from GitHub (no Mac needed)
+
+Every push to `main` runs the tests and deploys to Fly.io (`.github/workflows/fly-deploy.yml`,
+`flyctl deploy --remote-only --ha=false`, one machine). One-time setup:
+
+1. Fly.io → app **zalia-kopa-valymai** → *Tokens* → create a **deploy token**.
+2. GitHub → this repository → *Settings → Secrets and variables → Actions* → *New repository
+   secret*: name `FLY_API_TOKEN`, value = that token. Never paste it into chat or a file.
+
+Without the secret the workflow still runs the tests and skips the deploy. With it, changes made
+from a Claude Code cloud session (claude.ai/code, connected to this GitHub repository) go live
+as soon as they are merged into `main`.
