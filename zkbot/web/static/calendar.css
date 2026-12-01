@@ -145,6 +145,8 @@
 .c2-mk:active .chip{transform:scale(.88);filter:brightness(.92)}
 .c2-mk .zap{position:absolute;top:-8px;right:-8px;width:18px;height:18px;border-radius:50%;background:#fff;font-style:normal;
   font-size:11px;line-height:18px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.c2-mk .zap{display:flex;align-items:center;justify-content:center;color:#c98a00}
+.c2-mk .zap .ic{width:12px;height:12px;fill:currentColor;stroke:currentColor;stroke-width:1.5}
 .c2-mk .who{position:absolute;bottom:-6px;right:-8px;min-width:18px;height:18px;border-radius:50%;background:var(--paper);
   color:var(--ink);font-style:normal;font-size:11px;font-weight:700;line-height:18px;text-align:center;
   box-shadow:0 0 0 2px var(--paper),0 1px 3px rgba(0,0,0,.35)}
