@@ -192,3 +192,18 @@ def test_changes_are_not_reminded():
     [(job, p)] = due_pushes(s, now)
     mark_sent(s, job, p, now)
     assert due_pushes(s, now + timedelta(hours=2)) == []   # no "Primename: pakeistas …"
+
+
+def test_new_booking_next_to_an_existing_cleaning_gives_one_push():
+    """A new booking arrives on the day of an existing cleaning (A) and leaves two days later
+    (new cleaning N). The cleaner gets just "Naujas valymas"; A's new arrival time is in the
+    app and in the notification list, without a second push."""
+    from zkbot import notifs
+    s, cid = setup()
+    now = DAY0.replace(hour=9)
+    run_sync(s, [later("A", 3, 10, "X")], now)                   # first import (silent)
+    run_sync(s, [t("A", day=3), later("N", 5, 10, "X")], now)    # booking N: arrives day 3, leaves day 5
+    pushes = due_pushes(s, now)
+    assert [(j.reservation_id, p.title) for j, p in pushes] == [("N", "Naujas valymas")]
+    assert [r["title"] for r in notifs.listing(s.db, cid)] == ["Pakeistas atvykimo laikas"]
+    assert s.get("A").window_end.day == 3                        # the app shows the rush job

@@ -82,7 +82,34 @@ def sync(store: Store, turnovers: Iterable[Turnover], *, start: datetime, end: d
                 job.notify_count, job.last_notified_at, job.admin_alerted = 0, None, False
             store.upsert(job)
             old.status = "atsaukta"
+    if not res.initial:
+        one_push_per_apartment(store, res, now)
     return res
+
+
+def one_push_per_apartment(store: Store, res: SyncResult, now: datetime) -> None:
+    """One Guesty change often touches two cleanings of the same apartment (a new booking is
+    also the next guests of the cleaning before it). A cleaner gets one push per apartment per
+    sync about it: the new or cancelled cleaning. The arrival change it causes on the other
+    cleaning is updated in the app and listed in "Pranešimai" without a push."""
+    from . import notifs
+    from .notify import job_message
+    groups: dict[tuple, list[Job]] = {}
+    for j in res.new + res.changed + res.cancelled:
+        cur = store.get(j.reservation_id)
+        if cur and cur.cleaner_id and cur.acked_at is None and cur.notify_count == 0:
+            groups.setdefault((cur.cleaner_id, cur.listing_id), []).append(cur)
+    for jobs in groups.values():
+        jobs = list({j.reservation_id: j for j in jobs}.values())
+        if not any(j.change_kind in ("naujas", "atsauktas") for j in jobs):
+            continue
+        # The arrival moved because of that new or cancelled booking: one push is enough.
+        # (Two separate new cleanings are both announced.)
+        for j in [j for j in jobs if j.change_kind == "atvykimas"]:
+            p = job_message(j, j.change_kind)
+            notifs.record(store.db, j.cleaner_id, p.title, p.body, p.url, "", now)
+            j.acked_at = now  # folded into the other push
+            store.upsert(j)
 
 
 def change_kind(old: Job, new: Job) -> str | None:
