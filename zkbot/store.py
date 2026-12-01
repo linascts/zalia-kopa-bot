@@ -185,7 +185,8 @@ class Store:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
                 if name == "finished_at":
                     self._backfill_times()
-        from . import chat, guide, inventory, report, timeoff
+        from . import chat, guide, inventory, notifs, report, timeoff
+        notifs.setup(self.db)
         chat.setup(self.db)
         guide.setup(self.db)
         inventory.setup(self.db)
@@ -608,9 +609,13 @@ class Store:
 
     # ---- outbox ----------------------------------------------------------------------------
     def queue(self, cleaner_id: int | None, title: str, body: str, url: str) -> None:
+        """A notification to send as soon as it's not quiet hours. It shows in the in-app list
+        right away (the push itself, tagged q-…, is not recorded a second time)."""
+        from . import notifs
         self.db.execute("INSERT INTO outbox (cleaner_id, title, body, url, created_at) VALUES (?,?,?,?,?)",
                         (cleaner_id, title, body, url, self._now()))
         self.db.commit()
+        notifs.record(self.db, cleaner_id, title, body, url, "", datetime.now().astimezone())
 
     def pending(self) -> list[sqlite3.Row]:
         return list(self.db.execute("SELECT * FROM outbox WHERE sent_at IS NULL ORDER BY id"))

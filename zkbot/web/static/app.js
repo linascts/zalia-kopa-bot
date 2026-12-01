@@ -64,6 +64,12 @@
   });
 
 
+  // ---- app icon badge = unread notifications (fails silently where unsupported) ----
+  const un = document.body.dataset.unread;
+  if (un !== undefined && 'setAppBadge' in navigator) {
+    try { (+un ? navigator.setAppBadge(+un) : navigator.clearAppBadge()).catch(() => {}); } catch (e) {}
+  }
+
   // ---- motion helpers: entry animation plays once; quick dim when leaving a page ----
   const root = document.documentElement;
   setTimeout(() => root.classList.add('settled'), 700);

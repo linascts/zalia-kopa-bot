@@ -194,3 +194,5 @@
 .c2-row.other .c2-name .thumb{opacity:.7}
 @media(min-width:800px){.c2-name .thumb{--t:48px !important}}
 @media(max-width:799px){.c2-name .c2-nt small{display:none}.c2-name .c2-nt b{-webkit-line-clamp:3;font-size:13.5px}}
+.calbar .bell{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);flex:none}
+.calbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}@media(max-width:420px){.calbar h1{font-size:19px}}

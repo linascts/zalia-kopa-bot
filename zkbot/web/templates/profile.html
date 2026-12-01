@@ -2,7 +2,7 @@
 {% block title %}Profilis{% endblock %}
 {% block bodyclass %}has-tabs{% endblock %}
 {% block body %}
-<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Profilis</h1></div></header>
+<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Profilis</h1>{% include "_bell.html" %}</div></header>
 <main class="daypane">
   <section class="card profile-card">
     <div class="avatar" aria-hidden="true">{{ c.name[:1] }}</div>

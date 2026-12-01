@@ -16,7 +16,7 @@
 {% block head %}{% endblock %}
 <title>{% block title %}Žalia Kopa{% endblock %}</title>
 </head>
-<body data-vapid="{{ vapid_public }}" class="{% block bodyclass %}{% endblock %}">
+<body data-vapid="{{ vapid_public }}"{% if notif_unread is defined %} data-unread="{{ notif_unread }}"{% endif %} class="{% block bodyclass %}{% endblock %}">
 {% block body %}{% endblock %}
 <script src="/static/datepicker.js?v={{ v }}" defer></script>
 <script src="/static/app.js?v={{ v }}" defer></script>

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Pranešimai{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
+  <div class="hi">Pranešimai</div>
+  <div class="date">{% if notif_unread %}{{ notif_unread }} neperskaityti{% else %}Viskas perskaityta ✓{% endif %}</div>
+</div>
+<main class="notifs">
+  {% if notif_unread %}<form method="post" action="/pranesimai/visi"><button class="big light">✓ Pažymėti visus perskaitytais</button></form>{% endif %}
+  {% for label, rows in groups %}
+  <h2 class="lbl">{{ label }}</h2>
+  <div class="card notif-list">
+    {% for n in rows %}
+    <a class="notif{% if not n.read_at %} unread{% endif %}" href="/pranesimai/{{ n.id }}">
+      <span class="notif-dot" aria-hidden="true"></span>
+      <span class="notif-main"><b>{{ n.title }}</b>{% if n.body %}<span class="notif-body">{{ n.body }}</span>{% endif %}</span>
+      <time>{{ n.created_at[11:16] }}</time>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted" style="margin-top:20px;font-size:18px">Pranešimų dar nėra. Čia matysite visus pranešimus apie valymus ir žinutes.</p>
+  {% endfor %}
+</main>
+{% endblock %}

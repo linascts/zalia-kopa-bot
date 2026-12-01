@@ -30,6 +30,7 @@ from .. import report
 from .. import timeoff
 from .. import guide as guides
 from .. import chat
+from .. import notifs
 from ..notify import is_quiet
 from ..notify import TZ, message
 
@@ -190,8 +191,11 @@ def create_app(ctx: Ctx) -> FastAPI:
     def render(name: str, **kw) -> HTMLResponse:
         if name.startswith("admin_") and name != "admin_login.html":  # unread chat badge in the menu
             kw.setdefault("chat_unread", chat.unread_admin_total(S.db))
-        elif kw.get("c") is not None and "tab" in kw:
-            kw.setdefault("chat_unread", chat.unread_cleaner_total(S.db, kw["c"]["id"]))
+            kw.setdefault("notif_unread", notifs.unread(S.db, None))
+        elif kw.get("c") is not None:
+            if "tab" in kw:
+                kw.setdefault("chat_unread", chat.unread_cleaner_total(S.db, kw["c"]["id"]))
+            kw.setdefault("notif_unread", notifs.unread(S.db, kw["c"]["id"]))
         return HTMLResponse(env.get_template(name).render(vapid_public=ctx.vapid_public, **kw))
 
     # ---- auth helpers ---------------------------------------------------------------
@@ -434,6 +438,55 @@ def create_app(ctx: Ctx) -> FastAPI:
         S.queue(None, f"Vis dėlto dirbs: {c['name']}", f"{row['start'][5:]}–{row['end'][5:]}", "/admin/nedirba")
         return RedirectResponse("/profilis#nedirbsiu", status_code=303)
 
+    # ---- notification list ------------------------------------------------------------------
+    def notif_groups(rows) -> list[tuple[str, list]]:
+        today = ctx.now().date()
+        groups: dict[str, list] = {}
+        for r in rows:
+            d = datetime.fromisoformat(r["created_at"]).date()
+            key = "Šiandien" if d == today else "Vakar" if d == today - timedelta(days=1) else lt_date(d)
+            groups.setdefault(key, []).append(r)
+        return list(groups.items())
+
+    def notif_who(request: Request):
+        """(allowed, cleaner_id or None for admin)"""
+        c = cleaner_or_redirect(request)
+        if c:
+            return True, c["id"], c
+        return is_admin(request), None, None
+
+    @app.get("/pranesimai")
+    def notif_list(request: Request):
+        ok, cid, c = notif_who(request)
+        if not ok:
+            return RedirectResponse("/prisijungti", status_code=303)
+        if c is None:
+            return RedirectResponse("/admin/pranesimai", status_code=303)
+        return render("notifications.html", c=c, groups=notif_groups(notifs.listing(S.db, cid)), admin=False)
+
+    @app.get("/admin/pranesimai")
+    def admin_notif_list(request: Request):
+        admin_guard(request)
+        return render("admin_notifications.html", page="notif", groups=notif_groups(notifs.listing(S.db, None)))
+
+    @app.get("/pranesimai/{nid}")
+    def notif_open(request: Request, nid: int):
+        ok, cid, _ = notif_who(request)
+        n = notifs.get(S.db, nid)
+        if not ok or not n or n["cleaner_id"] != cid:
+            raise HTTPException(404)
+        notifs.mark_read(S.db, cid, ctx.now(), nid=nid)
+        url = n["url"] if n["url"].startswith("/") and not n["url"].startswith("//") else "/"
+        return RedirectResponse(url, status_code=303)
+
+    @app.post("/pranesimai/visi")
+    def notif_all_read(request: Request):
+        ok, cid, _ = notif_who(request)
+        if not ok:
+            raise HTTPException(401)
+        notifs.mark_read(S.db, cid, ctx.now())
+        return RedirectResponse("/admin/pranesimai" if cid is None else "/pranesimai", status_code=303)
+
     @app.get("/offline")
     def offline():
         return render("offline.html")
@@ -641,6 +694,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         job = own_job(c, rid)
+        notifs.mark_read(S.db, c["id"], ctx.now(), url_prefix=f"/darbas/{rid}")
         if job.acked_at is None:
             job.acked_at = ctx.now()
             S.upsert(job)
@@ -1006,6 +1060,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not job:
             raise HTTPException(404)
         log = list(S.db.execute("SELECT * FROM log WHERE reservation_id=? ORDER BY at DESC", (rid,)))
+        notifs.mark_read(S.db, None, ctx.now(), url_prefix=f"/admin/darbas/{rid}")
         return render("admin_job.html", job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
                       cleaners={c["id"]: c for c in S.cleaners(include_inactive=True, include_deleted=True)},

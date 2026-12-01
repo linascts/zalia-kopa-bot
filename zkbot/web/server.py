@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi.responses import RedirectResponse
 
-from .. import webpush
+from .. import notifs, webpush
 from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
@@ -44,6 +44,11 @@ class Pusher:
 
     def __call__(self, cleaner_id: int | None, message: dict) -> int:
         store, sent = self._store(), 0
+        tag = str(message.get("tag") or "")
+        if not tag.startswith(("q-", "test")):  # queued ones were listed when queued
+            notifs.record(store.db, cleaner_id, message.get("title") or "", message.get("body") or "",
+                          message.get("url") or "/", tag, datetime.now(TZ))
+        message = dict(message, unread=notifs.unread(store.db, cleaner_id))  # app icon badge
         for sub in store.subs_for(cleaner_id):
             info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
             try:

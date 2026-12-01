@@ -6,6 +6,7 @@
 {% block body %}
 <header class="calbar" id="appbar">
   <h1><span id="cal-month" aria-live="polite">{{ MONTHS_NOM[today.month - 1] }} {{ today.year }}</span></h1>
+  {% include "_bell.html" %}
   <a class="help" href="#legend" data-sheet="legend" aria-label="Ką reiškia ženklai?">?</a>
   <button type="button" class="today-btn" id="go-today" aria-label="Grįžti į šiandieną">
     <span class="arr arr-l" aria-hidden="true">←</span><span>Šiandien</span><span class="arr arr-r" aria-hidden="true">→</span>

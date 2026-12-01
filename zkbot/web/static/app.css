@@ -576,3 +576,26 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .job-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .job-cover span { position: absolute; right: 12px; bottom: 10px; background: rgba(26,29,18,.7); color: #fff; font-weight: 700; font-size: 15px;
   padding: 6px 12px; border-radius: 99px; }
+
+/* ---- notification bell and list ---- */
+.bell { position: relative; color: #fff; text-decoration: none; }
+.bell svg { width: 23px; height: 23px; }
+.bell-n { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px;
+  background: var(--red); color: #fff; font-style: normal; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center;
+  box-shadow: 0 0 0 2px var(--bar, #3d4224); }
+.bell.has svg { animation: ring 1.2s .4s var(--ease) 1; transform-origin: 50% 10%; }
+@keyframes ring { 0%, 100% { transform: none; } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-4deg); } }
+.appbar.simple .appbar-row { justify-content: space-between; }
+.notifs form { margin-bottom: 4px; }
+.notif-list { padding: 0; overflow: hidden; }
+.notif { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; text-decoration: none; color: var(--soft);
+  border-bottom: 1px solid var(--line); min-height: 64px; }
+.notif:last-child { border-bottom: 0; }
+.notif:active { background: var(--bg); }
+.notif-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 8px; background: transparent; }
+.notif.unread .notif-dot { background: var(--red); }
+.notif-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.notif-main b { font-size: 18px; font-weight: 400; color: var(--soft); }
+.notif.unread .notif-main b { font-weight: 700; color: var(--ink); }
+.notif-body { font-size: 16px; white-space: pre-line; }
+.notif time { flex: none; font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 2px; }

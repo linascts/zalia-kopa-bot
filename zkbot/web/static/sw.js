@@ -61,6 +61,8 @@ self.addEventListener('push', event => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
   const title = data.title || 'Žalia Kopa';
+  // Unread count on the app icon (iOS 16.4+ home-screen app, Android launchers that support it)
+  try { if (typeof data.unread === 'number' && self.navigator.setAppBadge) self.navigator.setAppBadge(data.unread).catch(() => {}); } catch (e) {}
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     tag: data.tag || undefined,
