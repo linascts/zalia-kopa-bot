@@ -653,3 +653,4 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .zap .ic { width: 12px; height: 12px; }
 .muted-ic { color: var(--soft); }
 .banner .ic { margin-right: 6px; }
+.zap .ic { fill: #f4b43a; stroke: #c25a12; }
