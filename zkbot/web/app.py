@@ -176,7 +176,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     S = ctx.store
 
     # Apartment cover photos (from Guesty) for cards and the calendar; refreshed every minute.
-    _covers = {"at": 0.0, "map": {}}
+    _covers = {"at": float("-inf"), "map": {}}  # -inf: a freshly booted machine has a small monotonic clock
 
     def cover(listing_id: str | None, px: int = 64, h: int | None = None) -> str | None:
         if time.monotonic() - _covers["at"] > 60:
