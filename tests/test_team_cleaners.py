@@ -500,7 +500,12 @@ def test_day_strip_counts_team_cleanings_too(env):
     day = (D0 + timedelta(days=2)).date().isoformat()
     page = c.get(f"/?d={day}").text
     chip = page.split(f'data-date="{day}"')[1].split("</a>")[0]
-    assert 'class="cnt">1<' in chip and 'class="tcnt">1<' in chip   # her A1, Rasa's R1
+    assert 'class="cnt">1<' in chip and '<span class="tdots" aria-hidden="true"><i></i></span>' in chip  # her A1, Rasa's R1
+    assert "jūsų liko 1 iš 1, komandos 1" in chip
     assert "komandos 1" in page                                 # summary line
     store.update_cleaner(ids["asta"], see_team=0)
-    assert 'class="tcnt"' not in c.get(f"/?d={day}").text      # not allowed to see the team
+    assert '<span class="tdots" aria-hidden="true"><i>' not in c.get(f"/?d={day}").text  # not allowed to see the team
+    # finishing her cleaning: the chip shows a check instead of a number
+    store.set_status("A1", "baigta")
+    chip = c.get(f"/?d={day}").text.split(f'data-date="{day}"')[1].split("</a>")[0]
+    assert 'class="cnt done"' in chip and "Visi baigti" in c.get(f"/?d={day}").text

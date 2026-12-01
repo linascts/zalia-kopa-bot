@@ -217,6 +217,8 @@
   // ---- Darbai: change days in place. Only the content under the header is swapped and
   // slides; the header and the strip never re-render. Plain links still work without JS.
   const pane0 = document.getElementById('daypane');
+  // Back from a job (browser cache): reload so the day counts are current
+  if (document.getElementById('wstrip')) window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   const strip = document.getElementById('wstrip');
   const month = document.getElementById('month-label');
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -261,7 +263,7 @@
       const chip = strip.querySelector('.wday[data-day="' + day + '"]');
       if (chip) { chip.classList.add('on'); chip.setAttribute('aria-current', 'date'); centre(chip, true); }
     }
-    if (month) month.textContent = fresh.dataset.month;
+    if (month) month.textContent = window.zkMonth ? zkMonth(fresh.dataset.month) : fresh.dataset.month;
     const pill = document.getElementById('pill-today');
     if (pill) pill.classList.toggle('is-today', pill.dataset.day === day);
     const pick = document.querySelector('.pick input[type=date]');
@@ -301,7 +303,8 @@
           const c = d.offsetLeft - strip.offsetLeft + d.clientWidth / 2, x = Math.abs(c - mid);
           if (x < dist) { dist = x; best = d; }
         }
-        if (best && month && month.textContent !== best.dataset.month) month.textContent = best.dataset.month;
+        const ml = best && (window.zkMonth ? zkMonth(best.dataset.month) : best.dataset.month);
+        if (best && month && month.textContent !== ml) month.textContent = ml;
       });
     }, { passive: true });
     prefetchAround(pane0);

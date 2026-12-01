@@ -13,6 +13,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css?v={{ v }}">
+<script>
+  // Month names short enough for the header on narrow phones (the year never gets cut off).
+  window.zkMonth = function (s) {
+    if (window.innerWidth >= 400) return s;
+    var S = {"Sausis":"Saus.","Vasaris":"Vas.","Balandis":"Bal.","Gegužė":"Geg.","Birželis":"Birž.","Rugpjūtis":"Rugpj.",
+             "Rugsėjis":"Rugs.","Lapkritis":"Lapkr."};
+    return s.replace(/^\S+/, function (w) { return S[w] || w; });
+  };
+</script>
 {% block head %}{% endblock %}
 <title>{% block title %}Žalia Kopa{% endblock %}</title>
 </head>

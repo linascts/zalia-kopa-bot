@@ -313,8 +313,11 @@ def create_app(ctx: Ctx) -> FastAPI:
         lo, _ = day_bounds(first)
         _, hi = day_bounds(last)
         counts: dict[date, int] = {}
+        left_by: dict[date, int] = {}
         for j in S.jobs_for_cleaner(c["id"], lo, hi):
             counts[j.window_start.date()] = counts.get(j.window_start.date(), 0) + 1
+            if j.status != "baigta":
+                left_by[j.window_start.date()] = left_by.get(j.window_start.date(), 0) + 1
         # Team cleanings she may see (same rule as "Kiti komandos valymai"): per day, for the strip
         team_counts: dict[date, int] = {}
         if c["see_team"]:
@@ -329,6 +332,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             plan = d_ >= horizon
             strip.append({"day": d_, "n": len(planned_by_day.get(d_, [])) if plan else counts.get(d_, 0),
                           "plan": plan, "today": d_ == today, "on": d_ == day, "off": d_ in offs,
+                          "left": left_by.get(d_, 0), "past": d_ < today,
                           "team": team_counts.get(d_, 0)})
 
         done = sum(1 for j in jobs if j.status == "baigta")
