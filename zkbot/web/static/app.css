@@ -487,8 +487,9 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .linkbtn { background: none; border: 0; color: var(--red); font: inherit; font-weight: 700; min-height: 48px; padding: 0 4px; cursor: pointer; }
 .off-new summary { min-height: 52px; display: flex; align-items: center; font-weight: 700; color: var(--green2); cursor: pointer; font-size: 18px; }
 .off-form { display: grid; gap: 12px; padding-bottom: 4px; }
-.off-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.off-dates label { display: grid; gap: 4px; font-size: 15px; color: var(--soft); font-weight: 700; }
+.off-dates { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.off-dates label { display: grid; gap: 4px; font-size: 15px; color: var(--soft); font-weight: 700; min-width: 0; }
+.off-dates .ltdp-field { font-size: 16px; padding: 8px 10px; }
 .off-dates input, .off-note { font: inherit; font-size: 18px; min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line);
   background: var(--paper); color: var(--ink); width: 100%; }
 .off-reasons { display: flex; gap: 8px; }

@@ -284,18 +284,30 @@
     prefetchAround(pane0);
   }
 
-  // Date picker: open the native picker; go to the day once the choice is complete.
-  document.querySelectorAll('.pick input[type=date]').forEach(inp => {
-    inp.addEventListener('click', () => { try { inp.showPicker(); } catch (e) {} });
-    let t;
-    const go = () => {
-      clearTimeout(t);
-      if (!inp.value || inp.value === inp.dataset.orig) return;
-      if (pane0 && strip) goDay(inp.value); else inp.form.submit();
-    };
-    inp.addEventListener('change', () => { clearTimeout(t); t = setTimeout(go, 700); });
-    inp.addEventListener('blur', go);
+  // Date picker (Lithuanian sheet from datepicker.js): go to the chosen day.
+  document.querySelectorAll('.pick input[data-ltdp-trigger]').forEach(inp => {
+    const lab = inp.closest('label');
+    lab.addEventListener('click', e => {
+      if (!window.ltDatePicker) return;
+      e.preventDefault();
+      window.ltDatePicker.open({
+        value: inp.value, min: inp.getAttribute('min'), max: inp.getAttribute('max'),
+        onPick: v => {
+          if (v === inp.dataset.orig) return;
+          inp.value = v;
+          if (pane0 && strip) goDay(v); else inp.form.submit();
+        },
+      });
+    });
   });
+
+  // Nedirbsiu: an "until" day before the new "from" day is cleared.
+  document.querySelectorAll('.off-form').forEach(f => f.elements.nuo && f.elements.nuo.addEventListener('change', () => {
+    if (f.elements.iki.value && f.elements.iki.value < f.elements.nuo.value) {
+      f.elements.iki.value = '';
+      f.elements.iki.dispatchEvent(new Event('ltdp:update'));
+    }
+  }));
 
   // Logout: forget cached pages on this device (they can include door codes).
   document.querySelectorAll('[data-logout]').forEach(a => a.addEventListener('click', () => {

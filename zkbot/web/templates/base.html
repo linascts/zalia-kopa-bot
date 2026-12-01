@@ -18,6 +18,7 @@
 </head>
 <body data-vapid="{{ vapid_public }}" class="{% block bodyclass %}{% endblock %}">
 {% block body %}{% endblock %}
+<script src="/static/datepicker.js?v={{ v }}" defer></script>
 <script src="/static/app.js?v={{ v }}" defer></script>
 </body>
 </html>

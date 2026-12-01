@@ -11,7 +11,7 @@
       <form class="pick" action="/" method="get">
         <label class="iconbtn icononly" title="Pasirinkti datą" aria-label="Pasirinkti datą">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
-          <input type="date" name="d" value="{{ day.isoformat() }}" data-orig="{{ day.isoformat() }}"
+          <input type="date" name="d" value="{{ day.isoformat() }}" data-orig="{{ day.isoformat() }}" data-ltdp-trigger
                  min="{{ first.isoformat() }}" max="{{ last.isoformat() }}" aria-label="Pasirinkti datą">
         </label>
         <noscript><button class="iconbtn">Rodyti</button></noscript>

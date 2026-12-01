@@ -35,11 +35,11 @@
     <div class="row off-row"><span><b class="off-r">{{ o.reason }}</b> {{ o.start[5:] }}{% if o.end != o.start %}–{{ o.end[5:] }}{% endif %}{% if o.note %}<br><small>{{ o.note }}</small>{% endif %}</span>
       <form method="post" action="/profilis/nedirbsiu/{{ o.id }}/atsaukti" onsubmit="return confirm('Atšaukti? Vis dėlto dirbsite.')"><button class="linkbtn">Atšaukti</button></form></div>
     {% endfor %}
-    <details class="off-new"{% if not offs %} open{% endif %}><summary>＋ Pažymėti dienas, kai negalėsiu dirbti</summary>
+    <details class="off-new"{% if not offs %} open{% endif %}><summary>＋ Pažymėti nedarbo dienas</summary>
       <form method="post" action="/profilis/nedirbsiu" class="off-form">
         <div class="off-dates">
-          <label>Nuo<input type="date" name="nuo" required min="{{ today.isoformat() }}" value="{{ today.isoformat() }}"></label>
-          <label>Iki<input type="date" name="iki" min="{{ today.isoformat() }}"></label>
+          <label>Nuo<input type="date" name="nuo" required min="{{ today.isoformat() }}" value="{{ today.isoformat() }}" aria-label="Nuo"></label>
+          <label>Iki<input type="date" name="iki" min="{{ today.isoformat() }}" aria-label="Iki" data-range-start="nuo" data-placeholder="Tą pačią dieną"></label>
         </div>
         <div class="off-reasons" role="radiogroup" aria-label="Priežastis">{% for r in REASONS %}
           <label><input type="radio" name="reason" value="{{ r }}" {% if loop.first %}checked{% endif %}><span>{{ r }}</span></label>{% endfor %}</div>

@@ -4,7 +4,7 @@ const V = '__VERSION__';
 const SHELL = 'zk-shell-' + V;
 const PAGES = 'zk-pages';
 const SHELL_FILES = [
-  '/static/app.css?v=' + V, '/static/app.js?v=' + V, '/static/calendar.css?v=' + V,
+  '/static/app.css?v=' + V, '/static/app.js?v=' + V, '/static/datepicker.js?v=' + V, '/static/calendar.css?v=' + V,
   '/static/icon-192.png', '/offline',
 ];
 
