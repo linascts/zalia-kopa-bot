@@ -654,3 +654,14 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .muted-ic { color: var(--soft); }
 .banner .ic { margin-right: 6px; }
 .zap .ic { fill: #f4b43a; stroke: #c25a12; }
+
+/* selected day with no cleanings: no dark blob, just the small dot */
+.wday.on .cnt.zero { background: transparent; }
+/* narrow phones: month, buttons and the bell always fit on one row */
+.appbar.compact .month { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 389px) {
+  .appbar.compact .month { font-size: 18px; }
+  .appbar-actions { gap: 6px; }
+  .pill-today { padding-left: 12px !important; padding-right: 12px !important; }
+  .iconbtn.icononly { width: 40px; }
+}

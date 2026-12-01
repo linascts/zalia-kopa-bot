@@ -16,8 +16,8 @@
         </label>
         <noscript><button class="iconbtn">Rodyti</button></noscript>
       </form>
-      {% include "_bell.html" %}
       <a class="pill-today {% if day == today %}is-today{% endif %}" id="pill-today" href="/?d={{ today.isoformat() }}" data-day="{{ today.isoformat() }}">Šiandien</a>
+      {% include "_bell.html" %}
     </div>
   </div>
   <nav class="wstrip" id="wstrip" aria-label="Dienos">
