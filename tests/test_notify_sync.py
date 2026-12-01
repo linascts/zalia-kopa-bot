@@ -161,3 +161,34 @@ def test_evening_digest_once_per_day():
     assert p.cleaner_id == cid and p.title == "Rytoj valymų: 2" and p.body.startswith("Paupys Suite ir kiti\n")
     assert digest_pushes(s, evening + timedelta(minutes=30)) == []
     assert digest_pushes(s, DAY0.replace(hour=18)) == []
+
+
+def later(rid, day, next_day, nxt="N"):
+    d = DAY0.replace(day=day)
+    return Turnover(rid, "L1", "Paupys Suite", "Vilnius", d.replace(hour=11), DAY0.replace(day=next_day, hour=15), nxt, 2,
+                    "iprastas")
+
+
+def test_next_guests_moving_between_later_days_is_not_an_alert():
+    """A booking a few days after the cleaning is cancelled, so the next guests now come
+    two weeks later: nothing changes for the cleaner, so no "Pakeistas atvykimo laikas"."""
+    s, cid = setup()
+    now = DAY0.replace(hour=9)
+    run_sync(s, [later("A", 6, 8, "B")], now)              # first import (silent)
+    run_sync(s, [later("A", 6, 22, "C")], now)
+    assert due_pushes(s, now) == []
+    assert s.get("A").window_end.day == 22                 # the app still shows the new arrival
+    # but guests now arriving on the cleaning day itself is worth an alert
+    run_sync(s, [t("A", day=6)], now)
+    [(job, p)] = due_pushes(s, now)
+    assert p.title == "Pakeistas atvykimo laikas"
+
+
+def test_changes_are_not_reminded():
+    s, cid = setup()
+    now = DAY0.replace(hour=9)
+    run_sync(s, [t("A", day=3)], now)
+    run_sync(s, [t("A", day=3, start=10)], now)
+    [(job, p)] = due_pushes(s, now)
+    mark_sent(s, job, p, now)
+    assert due_pushes(s, now + timedelta(hours=2)) == []   # no "Primename: pakeistas …"

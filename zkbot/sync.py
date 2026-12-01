@@ -92,8 +92,16 @@ def change_kind(old: Job, new: Job) -> str | None:
     if old.window_start != new.window_start:
         return "isvykimas"
     if old.window_end != new.window_end or old.next_reservation_id != new.next_reservation_id:
-        return "atvykimas"
+        # The next guests' arrival only matters to her when they come on the cleaning day itself
+        # (then it's a rush job with a deadline). An arrival moving from one later day to another
+        # (e.g. that booking was cancelled) is shown in the app without an alert.
+        if _same_day(old) or _same_day(new):
+            return "atvykimas"
     return None
+
+
+def _same_day(j: Job) -> bool:
+    return bool(j.next_reservation_id) and j.window_end.date() == j.window_start.date()
 
 
 # ---- reservations -------------------------------------------------------------------

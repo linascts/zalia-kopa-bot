@@ -96,8 +96,8 @@ def due_pushes(store: Store, now: datetime) -> list[tuple[Job, Push]]:
         last = job.last_notified_at
         if job.notify_count == 0:
             out.append((job, job_message(job, job.change_kind)))
-        elif job.change_kind == "atsauktas":
-            continue  # a cancellation is said once, no reminders
+        elif job.change_kind != "naujas":
+            continue  # changes and cancellations are said once; only new cleanings get a reminder
         elif job.notify_count == 1 and last and now - last >= REMIND_AFTER:
             out.append((job, job_message(job, "priminimas")))
         elif job.notify_count >= 2 and last and now - last >= REMIND_AFTER and not job.admin_alerted:
