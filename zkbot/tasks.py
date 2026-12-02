@@ -41,7 +41,8 @@ def setup(db: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS tasks_assignee ON tasks (assignee_id, status);""")
     tcols = {r[1] for r in db.execute("PRAGMA table_info(tasks)")}
-    for name in ("plan_from", "plan_to"):   # when the handyman plans to come (local ISO)
+    for name in ("plan_from", "plan_to",    # when the handyman plans to come (local ISO)
+                 "ext_name", "ext_phone"):  # an outside specialist who doesn't use the app
         if name not in tcols:
             db.execute(f"ALTER TABLE tasks ADD COLUMN {name} TEXT")
     db.commit()
@@ -75,6 +76,12 @@ class Task:
     assignee: str | None = None
     plan_from: datetime | None = None
     plan_to: datetime | None = None
+    ext_name: str | None = None
+    ext_phone: str | None = None
+
+    @property
+    def who(self) -> str | None:
+        return self.assignee or self.ext_name
 
     @property
     def open(self) -> bool:
@@ -86,7 +93,7 @@ class Task:
 
     @property
     def icon(self) -> str:
-        return KINDS.get(self.kind, KINDS["kita"])[1]
+        return "wrench"   # every task looks like a task; the kind is in the text
 
 
 def _dt(v):
@@ -97,7 +104,7 @@ def _row(r) -> Task:
     return Task(r["id"], r["listing_id"], r["title"], r["details"], r["kind"], bool(r["urgent"]), r["status"],
                 r["assignee_id"], r["source"], _dt(r["created_at"]), _dt(r["started_at"]), _dt(r["done_at"]),
                 r["done_note"], r["minutes"], r["cost"], r["who"] if "who" in r.keys() else None,
-                _dt(r["plan_from"]), _dt(r["plan_to"]))
+                _dt(r["plan_from"]), _dt(r["plan_to"]), r["ext_name"], r["ext_phone"])
 
 
 Q = "SELECT t.*, c.name AS who FROM tasks t LEFT JOIN cleaners c ON c.id = t.assignee_id"
@@ -137,7 +144,7 @@ def listing(db: sqlite3.Connection, *, assignee_id: int | None = None, open_only
 
 def update(db: sqlite3.Connection, tid: int, **fields) -> None:
     allowed = {"title", "details", "kind", "urgent", "status", "assignee_id", "started_at", "done_at", "done_note",
-               "minutes", "cost", "listing_id", "plan_from", "plan_to"}
+               "minutes", "cost", "listing_id", "plan_from", "plan_to", "ext_name", "ext_phone"}
     sets = {k: v for k, v in fields.items() if k in allowed}
     if sets:
         db.execute(f"UPDATE tasks SET {', '.join(k + '=?' for k in sets)} WHERE id=?", (*sets.values(), tid))

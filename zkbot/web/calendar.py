@@ -84,6 +84,30 @@ class Row:
     mine: bool = True
     bars: list[Bar] = field(default_factory=list)
     markers: list[Marker] = field(default_factory=list)
+    tasks: list["TaskMark"] = field(default_factory=list)   # planned repair visits in range
+    unplanned: int = 0                                      # open tasks without a planned visit
+    free: list["FreeBar"] = field(default_factory=list)     # empty gaps (handyman view)
+
+
+@dataclass
+class TaskMark:
+    left: float
+    url: str | None
+    label: str        # who (handyman or external specialist)
+    status: str       # nauja | vykdoma | atlikta
+    title: str = ""
+    time: str = ""
+
+    @property
+    def day_index(self) -> int:
+        return int(self.left - 0.5)
+
+
+@dataclass
+class FreeBar:
+    left: float
+    width: float
+    text: str         # "Laisva: 12-05 11:00 – 12-08 15:00"
 
 
 @dataclass
@@ -102,7 +126,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
           days: int = DAYS, mine_ids: set[str] | None = None,
           marker_label: Callable[[Job], str] | None = None,
           planned_from: date | None = None, planned_url: Callable[[Stay], str | None] | None = None,
-          clip_right: bool = True) -> tuple[list[Col], list[Row]]:
+          clip_right: bool = True, tasks: Iterable[dict] = (), occupancy_only: bool = False) -> tuple[list[Col], list[Row]]:
     """`listings` rows need listing_id, listing_name, city. Jobs give the broom markers.
 
     With `mine_ids`, rows for those listings come first (mine=True) and every other
@@ -168,6 +192,45 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             fast = any(n.id != st.id and n.check_in.date() == out_day for n in by_listing[st.listing_id])
             row.markers.append(Marker(None, x, planned_url(st) if planned_url else None, "",
                                       f"{st.check_out:%H:%M}", "planuojamas", fast))
+
+    # Repair tasks: on the planned visit day, else counted on the row
+    for tsk in tasks:
+        row = rows.get(tsk["listing_id"])
+        if not row:
+            continue
+        if tsk.get("day") is None:
+            if tsk.get("open"):
+                row.unplanned += 1
+            continue
+        x = (tsk["day"] - start).days + 0.5
+        if 0 <= x <= days:
+            row.tasks.append(TaskMark(x, tsk.get("url"), tsk.get("label", ""), tsk.get("status", "nauja"),
+                                      tsk.get("title", ""), tsk.get("time", "")))
+
+    if occupancy_only:
+        # A handyman needs when the apartment is EMPTY, not who stays or when cleanings are.
+        by_row: dict[str, list[Stay]] = {}
+        for st in stays:
+            by_row.setdefault(st.listing_id, []).append(st)
+        for lid, row in rows.items():
+            row.markers = []
+            for b in row.bars:
+                b.label = ""
+            sts = sorted(by_row.get(lid, []), key=lambda s: s.check_in)
+            edges = []
+            prev_out = None
+            for s in sts:
+                edges.append((prev_out, s.check_in))
+                prev_out = s.check_out if prev_out is None else max(prev_out, s.check_out)
+            edges.append((prev_out, None))
+            for a_, b_ in edges:
+                lo = 0.0 if a_ is None else (a_.date() - start).days + 0.62
+                hi = float(days) if b_ is None else (b_.date() - start).days + 0.38
+                lo, hi = max(lo, 0.0), min(hi, float(days))
+                if hi - lo < 0.2:
+                    continue
+                txt = "Laisva: " + (f"{a_:%m-%d %H:%M}" if a_ else "…") + " – " + (f"{b_:%m-%d %H:%M}" if b_ else "…")
+                row.free.append(FreeBar(lo, hi - lo, txt))
 
     for row in rows.values():
         if row.mine:

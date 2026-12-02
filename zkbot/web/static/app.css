@@ -723,3 +723,4 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   color: #fff; text-decoration: none; font-weight: 700; }
 .tk-plan { font-size: 15px; color: var(--ink); }
 .plan-lbl { display: grid; gap: 4px; font-size: 15px; color: var(--soft); font-weight: 700; }
+.notif-ic { flex: none; color: var(--green2); margin-top: 2px; } .notif-ic .ic { width: 20px; height: 20px; }

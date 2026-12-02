@@ -19,8 +19,8 @@
     <li class="{% if step == 2 %}done cur{% endif %}">Baigta</li>
   </ol>
   {% for x, ptxt in visits %}
-  <div class="visit-box">{{ icon(x.icon) }}<span><b>Atvyks meistras {{ ptxt.split(' ', 2)[2] }}</b>{% if x.assignee %} ({{ x.assignee }}){% endif %}<br>{{ x.title }}</span>
-    <a class="btn-visit" href="/uzduotys/{{ x.id }}#pokalbis">{{ icon("chat") }} Rašyti meistrui</a></div>
+  <div class="visit-box">{{ icon(x.icon) }}<span><b>Atvyks meistras {{ ptxt.split(' ', 2)[2] }}</b>{% if x.who %} ({{ x.who }}){% endif %}<br>{{ x.title }}</span>
+    {% if x.assignee_id %}<a class="btn-visit" href="/uzduotys/{{ x.id }}#pokalbis">{{ icon("chat") }} Rašyti meistrui</a>{% endif %}</div>
   {% endfor %}
   {% include "_stays.html" %}
 

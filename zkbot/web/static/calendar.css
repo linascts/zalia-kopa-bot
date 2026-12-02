@@ -200,3 +200,20 @@
 .calbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}@media(max-width:420px){.calbar h1{font-size:19px}}
 .c2-mk .zap{display:grid;place-items:center;color:#c25a12}.c2-mk .zap .ic{width:12px;height:12px;fill:#f4b43a;stroke:#c25a12;stroke-width:1.6}
 @media(max-width:389px){.calbar{gap:6px}.calbar h1{font-size:17px}.today-btn .arr{display:none}.calbar .bell,.calbar .help{width:40px;height:40px}}
+/* handyman view: occupied grey, free gaps highlighted, tasks as wrenches */
+.c2-bar.occ{background:rgba(120,120,110,.22);box-shadow:none}
+.c2-free{position:absolute;top:4px;height:16px;border-radius:6px;background:repeating-linear-gradient(135deg,rgba(91,97,57,.16) 0 6px,rgba(91,97,57,.06) 6px 12px);box-shadow:inset 0 0 0 1px rgba(91,97,57,.35)}
+.c2-task{position:absolute;bottom:4px;width:var(--w);display:grid;place-items:center;text-decoration:none;z-index:2}
+.c2-task .ic{width:28px;height:28px;padding:5px;border-radius:9px;background:#fff;color:var(--green);box-shadow:0 1px 3px rgba(0,0,0,.25);stroke-width:2}
+.c2-task.st-taken .ic,.c2-task.st-vykdoma .ic{background:#d9a21a;color:#fff}
+.c2-task.st-nauja .ic{background:var(--orange);color:#fff}
+.c2-task.st-atlikta .ic{background:var(--green2);color:#fff;opacity:.7}
+.c2-unpl{font-style:normal;display:inline-flex;align-items:center;gap:1px;font-size:11px;font-weight:700;color:var(--orange);margin-left:auto}
+.c2-unpl .ic{width:14px;height:14px}
+.mk-task .ic{width:18px;height:18px}
+.mk-task{background:var(--orange) !important;color:#fff}
+.mk-task.st-taken,.mk-task.st-vykdoma{background:#d9a21a !important}
+.mk-task.st-atlikta{background:var(--green2) !important;opacity:.7}
+.mk-who.task{color:var(--orange)}
+.mk-unpl{position:absolute;right:6px;top:4px;font-size:12px;font-weight:700;color:var(--orange);display:inline-flex;align-items:center;gap:2px}
+.mk-unpl .ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}

@@ -9,7 +9,9 @@
   <p><label>Detalės<br><textarea name="details" rows="3" style="width:100%">{{ x.details }}</textarea></label></p>
   <div class="bar">
     <select name="kind">{% for k, (l, i) in KINDS.items() %}<option value="{{ k }}" {% if k == x.kind %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
-    <select name="assignee"><option value="">Laisva – kas pirmas paims</option>{% for m in men %}<option value="{{ m.id }}" {% if m.id == x.assignee_id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select>
+    <select name="assignee" onchange="this.form.querySelector('.ext').hidden = this.value !== 'ext'"><option value="">Laisva – kas pirmas paims</option>{% for m in men %}<option value="{{ m.id }}" {% if m.id == x.assignee_id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+      <option value="ext" {% if x.ext_name %}selected{% endif %}>Išorinis specialistas…</option></select>
+    <span class="ext bar" {% if not x.ext_name %}hidden{% endif %} style="margin:0"><input type="text" name="ext_name" value="{{ x.ext_name or '' }}" placeholder="Vardas / įmonė" maxlength="60"><input type="text" name="ext_phone" value="{{ x.ext_phone or '' }}" placeholder="Telefonas" maxlength="30"></span>
     <select name="status">{% for k, l in STATUSES.items() %}<option value="{{ k }}" {% if k == x.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <label style="font-weight:400"><input type="checkbox" name="urgent" value="1" {% if x.urgent %}checked{% endif %}> Skubu</label>
     <label class="btn">{{ icon("camera") }} Pridėti nuotraukų<input type="file" name="photo" accept="image/*" multiple style="display:none"></label>
@@ -18,7 +20,17 @@
   <p class="note">Sukurta {{ x.created_at.strftime("%Y-%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}{% if x.started_at %} · pradėta {{ x.started_at.strftime("%m-%d %H:%M") }}{% endif %}{% if x.done_at %} · atlikta {{ x.done_at.strftime("%m-%d %H:%M") }}{% endif %}</p>
   {% if x.status == 'atlikta' %}<p><b>Atlikta:</b> {{ x.done_note or "—" }}{% if x.minutes is not none %} · {{ x.minutes }} min.{% endif %}{% if x.cost is not none %} · medžiagos {{ "%.2f"|format(x.cost) }} €{% endif %}</p>{% endif %}
 </form>
-<div class="panel">{% if plan %}<p><b>Meistras planuoja atvykti: {{ plan }}</b></p>{% endif %}<h2>Kada butas laisvas</h2>
+<div class="panel">
+  <h2>Atvykimas{% if x.who %} · {{ x.who }}{% endif %}</h2>
+  {% if x.ext_phone %}<p><a class="btn" href="tel:{{ x.ext_phone }}">Skambinti {{ x.ext_phone }}</a></p>{% endif %}
+  <form method="post" action="/admin/uzduotys/{{ x.id }}/planas" class="bar">
+    <input type="date" name="diena" value="{{ x.plan_from.date().isoformat() if x.plan_from else '' }}" aria-label="Diena">
+    <label>nuo <select name="nuo">{% for h in range(7, 22) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if (x.plan_from and x.plan_from.strftime('%H:%M') == v) or (not x.plan_from and v == '11:00') %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
+    <label>iki <select name="iki"><option value="">—</option>{% for h in range(7, 23) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if x.plan_to and x.plan_to.strftime('%H:%M') == v %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
+    <button class="btn primary">{% if plan %}Pakeisti{% else %}Nustatyti{% endif %}</button>
+  </form>
+  {% if plan %}<p class="note">Dabar: <b>{{ plan }}</b>. Jei tą dieną bute valo valytoja, ji gavo pranešimą.</p>{% endif %}
+  <h2>Kada butas laisvas</h2>
   <table>{% for w in windows %}<tr><td>{{ w }}</td></tr>{% endfor %}</table>
   {% if photos %}<h2 style="margin-top:14px">Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div>{% endif %}
 </div>

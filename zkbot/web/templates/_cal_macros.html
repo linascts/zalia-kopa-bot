@@ -18,7 +18,13 @@
 <div class="c2-chunk" data-start="{{ chunk.start.isoformat() }}">
   {%- if 0 <= ti < chunk.cols|length %}<div class="c2-todaycol" style="left:calc(var(--w) * {{ ti }})"></div>{% endif %}
   {%- for c in chunk.cols %}{% if c.day.day == 1 %}<div class="c2-mline" style="left:calc(var(--w) * {{ loop.index0 }})"></div>{% endif %}{% endfor %}
-  {%- for b in r.bars %}
+  {%- if occ %}
+  {#- handyman: occupied = plain grey, free gaps highlighted, his tasks with a wrench #}
+  {%- for b in r.bars %}<span class="c2-bar occ" data-stay="{{ b.stay.id }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)" aria-label="Užimta"></span>{% endfor %}
+  {%- for f in r.free %}<span class="c2-free" title="{{ f.text }}" style="left:calc(var(--w) * {{ f.left }});width:calc(var(--w) * {{ f.width }})" aria-label="{{ f.text }}"></span>{% endfor %}
+  {%- endif %}
+  {%- for k in r.tasks %}<a class="c2-task st-{{ k.status }}" href="{{ k.url }}" style="left:calc(var(--w) * {{ k.day_index }})" title="{{ k.title }}{% if k.time %} · {{ k.time }}{% endif %} · {{ k.label }}" aria-label="Užduotis: {{ k.title }}">{{ icon("wrench") }}</a>{% endfor %}
+  {%- for b in (r.bars if not occ else []) %}
   <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      style="left:calc(var(--w) * {{ b.left }}{% if not b.cut_left %} + 2px{% endif %});width:calc(var(--w) * {{ b.width }} - {% if b.cut_left %}2px{% else %}4px{% endif %})"
@@ -39,7 +45,7 @@
 {%- endmacro %}
 
 {% macro sheets(chunk) -%}
-{% for r in chunk.rows %}{% for b in r.bars %}
+{% for r in chunk.rows %}{% for b in (r.bars if not occ else []) %}
 <div class="sheet" id="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" role="dialog" aria-label="Rezervacija"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
   <h3>{{ r.name }}</h3>

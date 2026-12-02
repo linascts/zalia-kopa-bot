@@ -13,7 +13,8 @@
   <a class="btn {% if not region %}on{% endif %}" href="/admin/kalendorius?nuo={{ start.isoformat() }}">Visi</a>
   {% for r in regions %}<a class="btn {% if r == region %}on{% endif %}" href="/admin/kalendorius?nuo={{ start.isoformat() }}&regionas={{ r }}">{{ r }}</a>{% endfor %}
 </div>
+<div class="bar">{% for k, l in [("visi", "Visi"), ("valymai", "Valymai"), ("uzduotys", "Užduotys")] %}<a class="btn {% if rodyti == k %}on{% endif %}" href="/admin/kalendorius?nuo={{ start.isoformat() }}&regionas={{ region }}&rodyti={{ k }}">{{ l }}</a>{% endfor %}</div>
 <h1>Kalendorius · {{ cols[0].day.strftime("%m-%d") }} – {{ cols[-1].day.strftime("%m-%d") }}</h1>
 {% include "_calendar.html" %}
-<p class="note">Juostos: rezervacijos iš Guesty (be svečių vardų). šluotelė – valymas, spalva rodo būseną. Paspauskite juostą, kad matytumėte detales.</p>
+<p class="note">Juostos: rezervacijos iš Guesty (be svečių vardų). šluotelė – valymas, raktas – meistro užduotis (atvykimo dieną). Spalva rodo būseną. Paspauskite juostą, kad matytumėte detales.</p>
 {% endblock %}

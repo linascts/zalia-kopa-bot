@@ -10,8 +10,9 @@
     <div class="grid2">
       <p><label>Butas<br><select name="objektas" required style="width:100%"><option value="">— pasirinkite —</option>
         {% for p in props %}<option value="{{ p.listing_id }}" {% if p.listing_id == pre.objektas %}selected{% endif %}>{{ short(p.listing_name) }} ({{ p.city }})</option>{% endfor %}</select></label></p>
-      <p><label>Kas atliks<br><select name="assignee" style="width:100%"><option value="">Laisva – kas pirmas paims</option>
-        {% for m in men %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></label>
+      <p><label>Kas atliks<br><select name="assignee" style="width:100%" onchange="this.form.querySelector('.ext').hidden = this.value !== 'ext'"><option value="">Laisva – kas pirmas paims</option>
+        {% for m in men %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}<option value="ext">Išorinis specialistas (nenaudoja programėlės)…</option></select></label>
+        <span class="ext bar" hidden style="margin-top:6px"><input type="text" name="ext_name" placeholder="Vardas / įmonė" maxlength="60"><input type="text" name="ext_phone" placeholder="Telefonas" maxlength="30"></span>
         {% if not men %}<br><span class="note">Meistrų dar nėra: Valytojos → (žmogus) → vaidmuo „Meistras“.</span>{% endif %}</p>
     </div>
     <p><label>Ką padaryti (trumpai)<br><input type="text" name="title" required maxlength="120" value="{{ pre.title }}" style="width:100%" placeholder="Pakeisti lemputę vonioje"></label></p>
@@ -44,7 +45,7 @@
     <td style="width:24px">{{ icon(x.icon) }}</td>
     <td><a href="/admin/uzduotys/{{ x.id }}"><b>{{ x.title }}</b></a>{% if x.urgent %} <span class="st problema">Skubu</span>{% endif %}<br><span class="note">{{ x.created_at.strftime("%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}</span></td>
     <td>{{ short(d.name) }}</td>
-    <td>{{ x.assignee or "—" }}{% if d.plan %}<br><span class="note">atvyks {{ d.plan }}</span>{% endif %}</td>
+    <td>{{ x.who or "—" }}{% if x.ext_name %} <span class="note">(išorinis)</span>{% endif %}{% if d.plan %}<br><span class="note">atvyks {{ d.plan }}</span>{% endif %}</td>
     <td><span class="st {{ {'nauja': 'priimta', 'vykdoma': 'vyksta', 'atlikta': 'baigta', 'atsaukta': 'atsaukta'}[x.status] }}">{{ STATUSES[x.status] }}</span></td>
     <td class="note">{% if d.free_now %}<b style="color:var(--green2)">Dabar laisvas</b><br>{% endif %}{{ d.windows[0] if d.windows else "" }}</td>
   </tr>{% else %}<tr><td colspan="6">Užduočių nėra.</td></tr>{% endfor %}</tbody>

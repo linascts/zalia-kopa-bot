@@ -604,13 +604,25 @@ def create_app(ctx: Ctx) -> FastAPI:
         return [replace(s, listing_id=alias[s.listing_id], listing_name=names.get(alias[s.listing_id], s.listing_name))
                 if s.listing_id in alias else s for s in stays]
 
+    def task_marks(keep, url) -> list[dict]:
+        """Repair tasks for a calendar: open ones, and done ones on their visit day."""
+        out = []
+        for x in tk.listing(S.db, limit=500):
+            if x.status == "atsaukta" or not keep(x):
+                continue
+            day = x.plan_from.date() if x.plan_from else (x.done_at.date() if x.done_at else None)
+            out.append({"listing_id": x.listing_id, "day": day, "url": url(x), "label": x.who or "laisva",
+                        "status": "taken" if (x.open and x.who) else x.status, "title": x.title, "open": x.open,
+                        "time": x.plan_from.strftime("%H:%M") if x.plan_from else ""})
+        return out
+
     def calendar_view(start: date, listing_ids: set[str] | None, job_url, **kw) -> tuple:
         today = ctx.now().date()
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
         hi = lo + timedelta(days=cal.DAYS)
         listings = [l for l in S.listings() if listing_ids is None or l["listing_id"] in listing_ids]
         stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=None if listing_ids is None else S.expand(listing_ids)))
-        jobs = S.jobs_between(lo, hi)
+        jobs = S.jobs_between(lo, hi) if kw.pop("jobs_too", True) else []
         cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url, **kw)
         ti = (today - start).days
         return cols, rows, (ti if 0 <= ti < cal.DAYS else None)
@@ -631,6 +643,13 @@ def create_app(ctx: Ctx) -> FastAPI:
                                                      lo + timedelta(days=BROWSE_DAYS))}
         regions = cleaner_regions(c)
         others = set()
+        if "valytoja" not in tk.roles_of(c):
+            # A handyman: apartments with his (or free) tasks first, then the rest of his region(s)
+            mine = {x.listing_id for x in tk.listing(S.db, open_only=True)
+                    if x.assignee_id in (c["id"], None)}
+            others = {l["listing_id"] for l in S.listings()
+                      if not regions or region_of(l["city"]) in regions} - mine
+            return mine, others, regions
         if all_ and c["see_team"]:
             others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
         return mine, others, regions
@@ -653,7 +672,11 @@ def create_app(ctx: Ctx) -> FastAPI:
         listings = [l for l in S.listings() if l["listing_id"] in ids]
         stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=S.expand(ids)))
         jobs = S.jobs_between(lo, hi)
-        return cal.build(listings, stays, jobs, start, today=today, region_of=region_of, job_url=job_url,
+        handyman = "valytoja" not in tk.roles_of(c)
+        marks = task_marks(lambda x: x.assignee_id in (c["id"], None),
+                           lambda x: f"/uzduotys/{x.id}") if handyman else []
+        return cal.build(listings, stays, [] if handyman else jobs, start, today=today, region_of=region_of, job_url=job_url,
+                         tasks=marks, occupancy_only=handyman,
                          days=CHUNK, mine_ids=mine, marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta"),
                          planned_from=today + timedelta(days=JOB_HORIZON_DAYS),
                          planned_url=lambda st: f"/?d={st.check_out.date().isoformat()}"
@@ -686,7 +709,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         lo, hi = chunk_bounds(today)
         return render("calendar.html", c=c, chunks=chunks, rows=chunks[0]["rows"], today=today, tab="kalendorius",
                       chunk_days=CHUNK, min_start=lo, max_start=hi, other_regions=", ".join(sorted(scope[2])),
-                      show_all=all_, can_see_team=bool(c["see_team"]))
+                      show_all=all_, can_see_team=bool(c["see_team"]), occ="valytoja" not in tk.roles_of(c))
 
     @app.get("/kalendorius/rodyti")
     def calendar_filter(request: Request, v: str = "mano"):
@@ -712,7 +735,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return Response(status_code=204)
         cols, rows = cleaner_chunk(c, start, cleaner_cal_scope(c, show_all(request, c)))
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
-                      chunk_days=CHUNK, fragments=True)
+                      chunk_days=CHUNK, fragments=True, occ="valytoja" not in tk.roles_of(c))
 
     @app.get("/darbas/{rid}")
     def job_page(request: Request, rid: str, perimta: int = 0):
@@ -1080,7 +1103,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                       last_sync_error=S.meta("last_sync_error"))
 
     @app.get("/admin/kalendorius")
-    def admin_calendar(request: Request, nuo: str | None = None, regionas: str = ""):
+    def admin_calendar(request: Request, nuo: str | None = None, regionas: str = "", rodyti: str = "visi"):
         admin_guard(request)
         today = ctx.now().date()
         start = parse_day(nuo, today)
@@ -1088,8 +1111,11 @@ def create_app(ctx: Ctx) -> FastAPI:
         regions = sorted({region_of(l["city"]) for l in S.listings()})
         if regionas:
             ids = {l["listing_id"] for l in S.listings() if region_of(l["city"]) == regionas}
-        cols, rows, ti = calendar_view(start, ids, lambda j: f"/admin/darbas/{j.reservation_id}")
+        marks = task_marks(lambda x: True, lambda x: f"/admin/uzduotys/{x.id}") if rodyti != "valymai" else []
+        cols, rows, ti = calendar_view(start, ids, lambda j: f"/admin/darbas/{j.reservation_id}",
+                                       tasks=marks, jobs_too=rodyti != "uzduotys")
         return render("admin_calendar.html", page="calendar", show_channel=True, cols=cols, rows=rows, today_index=ti, grouped=True,
+                      rodyti=rodyti,
                       start=start, today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7),
                       regions=regions, region=regionas)
 
@@ -1527,7 +1553,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         for cid, job in task_cleaners(x).items():
             if cid == x.assignee_id:
                 continue
-            notify_now(cid, "Meistras atvyks", f"{_short(prop_name(x.listing_id))}\n{tk.plan_text(x)} · {x.title}",
+            notify_now(cid, "Meistras atvyks" + (f" ({x.who})" if x.who else ""), f"{_short(prop_name(x.listing_id))}\n{tk.plan_text(x)} · {x.title}",
                        f"/uzduotys/{x.id}", f"visit-{x.id}")
 
     @app.get("/uzduotys")
@@ -1691,8 +1717,11 @@ def create_app(ctx: Ctx) -> FastAPI:
             return RedirectResponse("/admin/uzduotys?nauja=1", status_code=303)
         who = str(form.get("assignee") or "")
         assignee = int(who) if who.isdigit() else None
+        ext = str(form.get("ext_name") or "").strip()[:60] if who == "ext" else ""
         tid = tk.create(S.db, S.canonical(lid), title, str(form.get("details") or ""), str(form.get("kind") or "kita"),
                         bool(form.get("urgent")), assignee, str(form.get("saltinis") or "Administratorius"), ctx.now())
+        if ext:
+            tk.update(S.db, tid, ext_name=ext, ext_phone=str(form.get("ext_phone") or "").strip()[:30] or None)
         await save_photos(f"task-{tid}", form.getlist("photo"), "task")
         # photos from the source: a cleaner's problem report or a chat message
         src_rid = str(form.get("is_rid") or "")
@@ -1706,9 +1735,35 @@ def create_app(ctx: Ctx) -> FastAPI:
             if m and m["photo"]:
                 S.add_photo(f"task-{tid}", m["photo"], "task")
         x = tk.get(S.db, tid)
-        notify_task(x, "Nauja užduotis" + (" (skubu)" if x.urgent else ""),
-                    [assignee] if assignee else [m_["id"] for m_ in handymen()])
+        if not ext:  # an outside specialist isn't in the app: nobody to push
+            notify_task(x, "Nauja užduotis" + (" (skubu)" if x.urgent else ""),
+                        [assignee] if assignee else [m_["id"] for m_ in handymen()])
         return RedirectResponse(f"/admin/uzduotys/{tid}?sukurta=1", status_code=303)
+
+    @app.post("/admin/uzduotys/{tid}/planas")
+    def admin_task_plan(request: Request, tid: int, diena: str = Form(""), nuo: str = Form("10:00"), iki: str = Form("")):
+        """Admin sets the visit (e.g. for an outside specialist who doesn't use the app)."""
+        admin_guard(request)
+        x = tk.get(S.db, tid)
+        if not x:
+            raise HTTPException(404)
+        if not diena:
+            tk.update(S.db, tid, plan_from=None, plan_to=None)
+            return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
+        try:
+            d = date.fromisoformat(diena)
+            h1, h2 = dtime.fromisoformat(nuo), (dtime.fromisoformat(iki) if iki else None)
+        except ValueError:
+            return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
+        a_ = datetime.combine(d, h1, tzinfo=TZ)
+        b_ = datetime.combine(d, h2, tzinfo=TZ) if h2 and h2 > h1 else None
+        if (a_, b_) != (x.plan_from, x.plan_to):
+            tk.update(S.db, tid, plan_from=a_.isoformat(timespec="minutes"), plan_to=b_.isoformat(timespec="minutes") if b_ else None)
+            y = tk.get(S.db, tid)
+            tell_cleaners_about_visit(y)
+            if y.assignee_id:
+                notify_task(y, f"Atvykimas: {tk.plan_text(y)}", [y.assignee_id])
+        return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
 
     @app.get("/admin/uzduotys/{tid}")
     def admin_task(request: Request, tid: int, sukurta: int = 0):
@@ -1731,6 +1786,9 @@ def create_app(ctx: Ctx) -> FastAPI:
         form = await request.form()
         who = str(form.get("assignee") or "")
         assignee = int(who) if who.isdigit() else None
+        ext = str(form.get("ext_name") or "").strip()[:60] if who == "ext" else ""
+        tk.update(S.db, tid, ext_name=ext or None,
+                  ext_phone=(str(form.get("ext_phone") or "").strip()[:30] or None) if ext else None)
         status = str(form.get("status") or x.status)
         fields = dict(title=str(form.get("title") or x.title).strip()[:120], details=str(form.get("details") or "").strip()[:2000],
                       kind=str(form.get("kind") or x.kind), urgent=int(bool(form.get("urgent"))), assignee_id=assignee,

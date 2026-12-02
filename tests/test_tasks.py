@@ -78,7 +78,7 @@ def test_handyman_cannot_take_cleanings_and_plans_a_visit_with_the_cleaner(env):
     x = tk.get(store.db, tid)
     assert tk.plan_text(x).endswith("12:00–13:00")
     assert any(cid is None and m["title"].startswith("Jurga atvyks") for cid, m in pushes)
-    assert any(cid == asta and m["title"] == "Meistras atvyks" for cid, m in pushes)   # same-day cleaner told
+    assert any(cid == asta and m["title"].startswith("Meistras atvyks") for cid, m in pushes)   # same-day cleaner told
     c.post(f"/uzduotys/{tid}/pokalbis", data={"text": "Būsiu 12:00"}, headers={"x-fetch": "1"})
     c.get("/atsijungti")
 
@@ -92,3 +92,33 @@ def test_handyman_cannot_take_cleanings_and_plans_a_visit_with_the_cleaner(env):
     c.post(f"/uzduotys/{tid}/pokalbis", data={"text": "Jau baigiau, galite ateiti"}, headers={"x-fetch": "1"})
     assert any(cid == jurga and m["body"] == "Jau baigiau, galite ateiti" for cid, m in pushes)
     assert c.post(f"/uzduotys/{tid}/imu").status_code == 403
+
+
+def test_external_specialist_admin_plans_visit_and_calendars(env):
+    c, store, pushes = env
+    asta = store.get("A").cleaner_id
+    jurga = store.get("B").cleaner_id
+    make_handyman(c, store, jurga)
+    before = len(pushes)
+    r = c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Patikrinti katilą", "assignee": "ext",
+                                        "ext_name": "UAB Šiluma", "ext_phone": "+37060000000"}, follow_redirects=False)
+    tid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    x = tk.get(store.db, tid)
+    assert x.who == "UAB Šiluma" and x.assignee_id is None
+    assert len(pushes) == before                          # outside specialist: nobody is pushed
+    page = c.get(f"/admin/uzduotys/{tid}").text
+    assert "tel:+37060000000" in page
+    day = store.get("A").window_start.date().isoformat()
+    c.post(f"/admin/uzduotys/{tid}/planas", data={"diena": day, "nuo": "12:00", "iki": "13:00"})
+    assert any(cid == asta and "UAB Šiluma" in m["title"] for cid, m in pushes)   # cleaner that day is told
+    cal = c.get(f"/admin/kalendorius?nuo={day}&rodyti=uzduotys").text
+    assert "Užduotis: Patikrinti katilą" in cal and "Valymas 11:00" not in cal
+    assert "Valymas" in c.get(f"/admin/kalendorius?nuo={day}&rodyti=valymai").text
+    c.get("/atsijungti")
+    login(c, "4821")
+    job = c.get("/darbas/A").text
+    assert "Atvyks meistras" in job and "UAB Šiluma" in job and "Rašyti meistrui" not in job
+    c.get("/atsijungti")
+    login(c, "1937")                                      # handyman calendar: occupancy, no cleanings
+    cal = c.get("/kalendorius").text
+    assert 'href="/darbas/' not in cal and "Svečiai:" not in cal
