@@ -712,3 +712,14 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .done-form summary { list-style: none; }
 .done-form summary::-webkit-details-marker { display: none; }
 .tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+
+/* handyman visits */
+.plan-box, .visit-box { display: flex; gap: 10px; align-items: center; background: var(--green-soft); color: var(--ink); border-radius: 16px;
+  padding: 12px 14px; margin: 12px 0; font-size: 17px; }
+.plan-box .ic, .visit-box > .ic { color: var(--green2); width: 24px; height: 24px; flex: none; }
+.visit-box { flex-wrap: wrap; }
+.visit-box > span { flex: 1; min-width: 60%; }
+.btn-visit { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--green2);
+  color: #fff; text-decoration: none; font-weight: 700; }
+.tk-plan { font-size: 15px; color: var(--ink); }
+.plan-lbl { display: grid; gap: 4px; font-size: 15px; color: var(--soft); font-weight: 700; }

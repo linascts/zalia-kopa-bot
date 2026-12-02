@@ -8,6 +8,7 @@
   <span class="tk-main">
     <span class="tk-top"><b class="tk-title">{{ x.title }}</b>{% if x.urgent %}<i class="pill p-problema">Skubu</i>{% elif x.status == 'vykdoma' %}<i class="pill p-vyksta">Vykdoma</i>{% endif %}</span>
     <span class="tk-prop">{{ icon(x.icon) }} {{ d.name|short }}</span>
+    {% if d.plan %}<span class="tk-plan">Planuoja atvykti: <b>{{ d.plan }}</b></span>{% endif %}
     {% if d.windows %}<span class="tk-free{% if d.free_now %} now{% endif %}">{% if d.free_now %}<b>Dabar laisvas</b> · iki {{ d.windows[0].split(' – ')[1] if ' – ' in d.windows[0] else 'toliau neužsakyta' }}{% else %}Laisvas: {{ d.windows[0] }}{% endif %}</span>{% endif %}
   </span>
 </a>

@@ -526,6 +526,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         """Why she can't take this cleaning over, or None if she can. Checked on the server."""
         if not job:
             return "Valymas nerastas."
+        if "valytoja" not in tk.roles_of(c):
+            return "Valymus perima tik valytojos."
         if not c["see_team"]:
             return "Perimti valymų negalite. Paklauskite Lino."
         if job.cleaner_id == c["id"]:
@@ -575,6 +577,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         job = S.get(rid)
+        if "valytoja" not in tk.roles_of(c):
+            raise HTTPException(403)
         problem = take_problem(c, job)
         if problem or confirm != "taip":
             return RedirectResponse(f"/perimti/{rid}", status_code=303)
@@ -639,6 +643,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         def job_url(j: Job) -> str | None:
             if j.cleaner_id == c["id"]:
                 return f"/darbas/{j.reservation_id}"
+            if "valytoja" not in tk.roles_of(c):
+                return None  # handymen see cleanings, they don't take them over
             return f"/perimti/{j.reservation_id}" if region_of(j.city) in regions and j.window_start.date() >= today else None
 
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
@@ -721,7 +727,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             S.log(rid, c["id"], "matė")
         prop = S.property(job.listing_id)
         lid = S.canonical(job.listing_id)
-        return render("job.html", c=c, job=job, inv_lid=lid, QUICK=chat.QUICK,
+        return render("job.html", c=c, job=job, inv_lid=lid,
+                      visits=[(x, tk.plan_text(x)) for x in tasks_for_job(job)], QUICK=chat.QUICK,
                       inv_short=sum(1 for i in inv.items(S.db, lid) if i.needs), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
                       taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
@@ -1112,6 +1119,10 @@ def create_app(ctx: Ctx) -> FastAPI:
             job.change_kind = "naujas"
             S.upsert(job)
             S.log(rid, None, f"priskirta valytojai {new}")
+            for x in tasks_for_job(job):
+                if new:
+                    notify_now(new, "Meistras atvyks", f"{_short(prop_name(x.listing_id))}\n{tk.plan_text(x)} · {x.title}",
+                               f"/uzduotys/{x.id}", f"visit-{x.id}")
         return RedirectResponse(back if back.startswith("/admin") else "/admin", status_code=303)
 
     @app.post("/admin/darbas/{rid}/busena")
@@ -1481,15 +1492,43 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def task_card(x):
         ws = windows_for(x.listing_id) if x.open else []
-        return {"t": x, "name": prop_name(x.listing_id), "windows": [window_text(w) for w in ws[:2]], "free_now": free_now(ws)}
+        return {"t": x, "name": prop_name(x.listing_id), "windows": [window_text(w) for w in ws[:2]], "free_now": free_now(ws),
+                "plan": tk.plan_text(x)}
 
     def notify_task(x, title: str, to: list[int | None]) -> None:
         body = f"{x.title}\n{_short(prop_name(x.listing_id))}"
         for cid in dict.fromkeys(to):
             notify_now(cid, title, body, f"/admin/uzduotys/{x.id}" if cid is None else f"/uzduotys/{x.id}", f"task-{x.id}")
 
+    def task_cleaners(x) -> dict[int, Job]:
+        """Cleaners with a cleaning of this apartment on the day the handyman plans to come."""
+        if not x.plan_from or not x.open:
+            return {}
+        lo, hi = day_bounds(x.plan_from.date())
+        ids = S.expand({x.listing_id})
+        return {j.cleaner_id: j for j in S.jobs_between(lo, hi) if j.listing_id in ids and j.cleaner_id}
+
+    def tasks_for_job(job: Job):
+        """Open tasks whose planned visit falls on this cleaning's day, at this apartment."""
+        lid = S.canonical(job.listing_id)
+        return [x for x in tk.listing(S.db, listing_id=lid, open_only=True)
+                if x.plan_from and x.plan_from.date() == job.window_start.date()]
+
     def can_see_task(c, x) -> bool:
-        return x.assignee_id == c["id"] or (x.assignee_id is None and x.open and "meistras" in tk.roles_of(c))
+        return (x.assignee_id == c["id"] or (x.assignee_id is None and x.open and "meistras" in tk.roles_of(c))
+                or c["id"] in task_cleaners(x))
+
+    def can_chat_task(c, x) -> bool:
+        return x.assignee_id == c["id"] or c["id"] in task_cleaners(x)
+
+    def tell_cleaners_about_visit(x) -> None:
+        """One push per change to the cleaner(s) working there that day."""
+        x = tk.get(S.db, x.id)
+        for cid, job in task_cleaners(x).items():
+            if cid == x.assignee_id:
+                continue
+            notify_now(cid, "Meistras atvyks", f"{_short(prop_name(x.listing_id))}\n{tk.plan_text(x)} · {x.title}",
+                       f"/uzduotys/{x.id}", f"visit-{x.id}")
 
     @app.get("/uzduotys")
     def task_list(request: Request):
@@ -1505,7 +1544,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         return render("tasks.html", c=c, mine=mine, free=free, done=done, tab="uzduotys")
 
     @app.get("/uzduotys/{tid}")
-    def task_page(request: Request, tid: int):
+    def task_page(request: Request, tid: int, klaida: int = 0):
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
@@ -1515,23 +1554,46 @@ def create_app(ctx: Ctx) -> FastAPI:
         notifs.mark_read(S.db, c["id"], ctx.now(), url_prefix=f"/uzduotys/{tid}")
         ws = windows_for(x.listing_id)
         prop = S.property(x.listing_id) if x.assignee_id == c["id"] else None
-        return render("task.html", c=c, x=x, pname=prop_name(x.listing_id), windows=[window_text(w) for w in ws],
+        return render("task.html", c=c, x=x, plan=tk.plan_text(x), request_error=klaida, can_chat=can_chat_task(c, x),
+                      is_cleaner_view=x.assignee_id != c["id"] and c["id"] in task_cleaners(x),
+                      plan_day=(x.plan_from.date() if x.plan_from else (ws[0][0].date() if ws else ctx.now().date())).isoformat(),
+                      today=ctx.now().date(), pname=prop_name(x.listing_id), windows=[window_text(w) for w in ws],
                       free_now=free_now(ws), photos=task_photos(tid), address=S.addresses().get(x.listing_id),
                       access=prop["access_info"] if prop else None, mine=x.assignee_id == c["id"])
 
     @app.post("/uzduotys/{tid}/{action}")
     async def task_action(request: Request, tid: int, action: str):
+        if action == "pokalbis":  # this route is matched first; the chat has its own handler
+            return await task_chat_post(request, tid)
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         x = tk.get(S.db, tid)
         if not x or not can_see_task(c, x) or not x.open:
             raise HTTPException(404)
+        if action == "imu" and "meistras" not in tk.roles_of(c):
+            raise HTTPException(403)
         now = ctx.now().isoformat(timespec="seconds")
         if action == "imu":
             if x.assignee_id is None:
                 tk.update(S.db, tid, assignee_id=c["id"])
                 notify_task(x, f"Užduotį paėmė {c['name']}", [None])
+        elif action == "planas" and x.assignee_id == c["id"]:
+            form = await request.form()
+            try:
+                d = date.fromisoformat(str(form.get("diena") or ""))
+                h1 = dtime.fromisoformat(str(form.get("nuo") or "10:00"))
+                h2 = dtime.fromisoformat(str(form.get("iki") or "")) if form.get("iki") else None
+            except ValueError:
+                return RedirectResponse(f"/uzduotys/{tid}?klaida=1#planas", status_code=303)
+            a_ = datetime.combine(d, h1, tzinfo=TZ)
+            b_ = datetime.combine(d, h2, tzinfo=TZ) if h2 and h2 > h1 else None
+            old = (x.plan_from, x.plan_to)
+            tk.update(S.db, tid, plan_from=a_.isoformat(timespec="minutes"), plan_to=b_.isoformat(timespec="minutes") if b_ else None)
+            if (a_, b_) != old:
+                y = tk.get(S.db, tid)
+                notify_task(y, f"{c['name']} atvyks {tk.plan_text(y)}", [None])
+                tell_cleaners_about_visit(y)
         elif action == "pradejau" and x.assignee_id == c["id"]:
             tk.update(S.db, tid, status="vykdoma", started_at=now)
         elif action == "atlikta" and x.assignee_id == c["id"]:
@@ -1557,7 +1619,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     def task_chat_get(request: Request, tid: int, after: int = 0):
         c = cleaner_or_redirect(request)
         x = tk.get(S.db, tid)
-        if not c or not x or x.assignee_id != c["id"]:
+        if not c or not x or not can_chat_task(c, x):
             raise HTTPException(404)
         return chat_feed(f"task-{tid}", after, by_admin=False)
 
@@ -1565,7 +1627,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     async def task_chat_post(request: Request, tid: int):
         c = cleaner_or_redirect(request)
         x = tk.get(S.db, tid)
-        if not c or not x or x.assignee_id != c["id"]:
+        if not c or not x or not can_chat_task(c, x):
             raise HTTPException(404)
         form = await request.form()
         text = str(form.get("text") or "").strip()
@@ -1574,6 +1636,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(400)
         chat.add(S.db, f"task-{tid}", c["id"], text, photo, ctx.now())
         notify_now(None, f"Žinutė: {c['name']} · {x.title}", text or "Nuotrauka", f"/admin/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
+        for other in {x.assignee_id, *task_cleaners(x)} - {c["id"], None}:
+            notify_now(other, f"Žinutė: {c['name']}", text or "Nuotrauka", f"/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
         return chat_feed(f"task-{tid}", int(form.get("after") or 0), by_admin=False)
 
     @app.get("/admin/uzduotys/{tid}/pokalbis")
@@ -1593,8 +1657,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not text and not photo:
             raise HTTPException(400)
         chat.add(S.db, f"task-{tid}", None, text, photo, ctx.now())
-        if x.assignee_id:
-            notify_now(x.assignee_id, f"Žinutė · {x.title}", text or "Nuotrauka", f"/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
+        for other in {x.assignee_id, *task_cleaners(x)} - {None}:
+            notify_now(other, f"Žinutė · {x.title}", text or "Nuotrauka", f"/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
         return chat_feed(f"task-{tid}", int(form.get("after") or 0), by_admin=True)
 
     # ---- tasks (admin) ----------------------------------------------------------------------
@@ -1654,7 +1718,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(404)
         notifs.mark_read(S.db, None, ctx.now(), url_prefix=f"/admin/uzduotys/{tid}")
         ws = windows_for(x.listing_id)
-        return render("admin_task.html", page="tasks", x=x, pname=prop_name(x.listing_id), men=handymen(),
+        return render("admin_task.html", page="tasks", x=x, plan=tk.plan_text(x), pname=prop_name(x.listing_id), men=handymen(),
                       KINDS=tk.KINDS, STATUSES=tk.STATUSES, photos=task_photos(tid), sukurta=sukurta,
                       windows=[window_text(w) for w in ws], props=S.listings(), short=_short)
 

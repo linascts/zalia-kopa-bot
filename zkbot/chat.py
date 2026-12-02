@@ -71,6 +71,6 @@ def inbox(db: sqlite3.Connection, limit: int = 100) -> list[sqlite3.Row]:
 
 
 def as_json(r: sqlite3.Row, names: dict[int, str]) -> dict:
-    return {"id": r["id"], "admin": r["cleaner_id"] is None, "who": "Linas" if r["cleaner_id"] is None else names.get(r["cleaner_id"], "?"),
+    return {"id": r["id"], "admin": r["cleaner_id"] is None, "cid": r["cleaner_id"], "who": "Linas" if r["cleaner_id"] is None else names.get(r["cleaner_id"], "?"),
             "text": r["text"], "photo": f"/zinute/{r['id']}/foto" if r["photo"] else None,
             "at": r["created_at"][11:16], "day": r["created_at"][:10], "read": bool(r["read_at"])}

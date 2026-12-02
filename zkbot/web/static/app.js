@@ -100,7 +100,7 @@
       msgs.forEach(m => {
         if (m.id <= last) return;
         last = m.id;
-        const mine = m.admin === meAdmin;
+        const mine = meAdmin ? m.admin : (!m.admin && String(m.cid) === chatEl.dataset.me);
         const d = document.createElement('div');
         d.className = 'msg ' + (mine ? 'me' : 'them');
         d.innerHTML = (mine ? '' : '<b class="msg-who">' + esc(m.who) + '</b>') +

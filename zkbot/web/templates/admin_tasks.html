@@ -44,7 +44,7 @@
     <td style="width:24px">{{ icon(x.icon) }}</td>
     <td><a href="/admin/uzduotys/{{ x.id }}"><b>{{ x.title }}</b></a>{% if x.urgent %} <span class="st problema">Skubu</span>{% endif %}<br><span class="note">{{ x.created_at.strftime("%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}</span></td>
     <td>{{ short(d.name) }}</td>
-    <td>{{ x.assignee or "—" }}</td>
+    <td>{{ x.assignee or "—" }}{% if d.plan %}<br><span class="note">atvyks {{ d.plan }}</span>{% endif %}</td>
     <td><span class="st {{ {'nauja': 'priimta', 'vykdoma': 'vyksta', 'atlikta': 'baigta', 'atsaukta': 'atsaukta'}[x.status] }}">{{ STATUSES[x.status] }}</span></td>
     <td class="note">{% if d.free_now %}<b style="color:var(--green2)">Dabar laisvas</b><br>{% endif %}{{ d.windows[0] if d.windows else "" }}</td>
   </tr>{% else %}<tr><td colspan="6">Užduočių nėra.</td></tr>{% endfor %}</tbody>

@@ -8,6 +8,20 @@
   {% if mine and address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">{{ icon("pin") }} {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
 </div>
 <main>
+  {% if plan %}<div class="plan-box">{{ icon("check") }} <span>Meistras planuoja atvykti: <b>{{ plan }}</b>{% if x.assignee and is_cleaner_view %} ({{ x.assignee }}){% endif %}</span></div>{% endif %}
+  {% if mine and x.open %}
+  <h2 class="lbl" id="planas">{% if plan %}Pakeisti, kada atvyksite{% else %}Kada atvyksite?{% endif %}</h2>
+  <form class="card off-form plan-form" method="post" action="/uzduotys/{{ x.id }}/planas" style="padding:12px 16px">
+    {% if request_error %}<div class="banner">Patikrinkite datą ir laiką.</div>{% endif %}
+    <label class="plan-lbl">Diena<input type="date" name="diena" value="{{ plan_day }}" min="{{ today.isoformat() }}" aria-label="Diena"></label>
+    <div class="off-dates">
+      <label>Nuo<select name="nuo" class="off-note">{% for h in range(7, 22) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if (x.plan_from and x.plan_from.strftime('%H:%M') == v) or (not x.plan_from and v == '11:00') %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
+      <label>Iki<select name="iki" class="off-note"><option value="">—</option>{% for h in range(7, 23) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if x.plan_to and x.plan_to.strftime('%H:%M') == v %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
+    </div>
+    <button class="big">{{ icon("check") }} {% if plan %}Atnaujinti{% else %}Pažymėti{% endif %}</button>
+    <p class="muted small" style="margin:0">Linas gaus pranešimą. Jei tą dieną bute valo valytoja, ji irgi sužinos ir galėsite susirašyti.</p>
+  </form>
+  {% endif %}
   <h2 class="lbl">Kada butas laisvas</h2>
   <section class="card tk-windows">
     {% for w in windows %}<div class="row"><span>{% if loop.first and free_now %}<b class="tk-now">Dabar laisvas</b>{% else %}Laisvas{% endif %}</span><b>{{ w }}</b></div>{% endfor %}
@@ -47,7 +61,9 @@
     {% if x.done_note %}<section class="card"><div class="guide-text">{{ x.done_note }}</div></section>{% endif %}
   {% endif %}
 
-  {% if mine %}{% set chat_url = "/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = False %}{% set quick = ["Butas užimtas", "Reikia detalės", "Ateisiu rytoj", "Atlikta"] %}
+  {% if can_chat %}{% set chat_url = "/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = False %}
+  {% if is_cleaner_view %}{% set quick = ["Jau baigiau, galite ateiti", "Būsiu iki 13:00", "Raktus palikau dėžutėje"] %}{% set chat_title = "Pokalbis su meistru" %}
+  {% else %}{% set quick = ["Butas užimtas", "Atvyksiu po 15 min", "Reikia detalės", "Atlikta"] %}{% set chat_title = "Pokalbis (Linas ir valytoja)" %}{% endif %}
   {% include "_chat.html" %}{% endif %}
 </main>
 {% endblock %}

@@ -58,3 +58,37 @@ def test_free_windows():
     stays = [st(now - timedelta(days=1), now.replace(hour=11)), st(now.replace(hour=15), now + timedelta(days=2))]
     w = tk.free_windows(stays, now)
     assert w[0] == (now.replace(hour=11), now.replace(hour=15)) and w[1][1] is None
+
+
+def test_handyman_cannot_take_cleanings_and_plans_a_visit_with_the_cleaner(env):
+    c, store, pushes = env
+    jurga = store.get("B").cleaner_id
+    asta = store.get("A").cleaner_id
+    make_handyman(c, store, jurga)
+    store.update_cleaner(jurga, see_team=1, region="Kaunas")
+    r = c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Pakeisti lemputę", "kind": "elektra",
+                                        "assignee": str(jurga)}, follow_redirects=False)
+    tid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    c.get("/atsijungti")
+
+    login(c, "1937")
+    assert c.post("/perimti/A", data={"confirm": "taip"}).status_code == 403
+    day = store.get("A").window_start.date().isoformat()
+    c.post(f"/uzduotys/{tid}/planas", data={"diena": day, "nuo": "12:00", "iki": "13:00"})
+    x = tk.get(store.db, tid)
+    assert tk.plan_text(x).endswith("12:00–13:00")
+    assert any(cid is None and m["title"].startswith("Jurga atvyks") for cid, m in pushes)
+    assert any(cid == asta and m["title"] == "Meistras atvyks" for cid, m in pushes)   # same-day cleaner told
+    c.post(f"/uzduotys/{tid}/pokalbis", data={"text": "Būsiu 12:00"}, headers={"x-fetch": "1"})
+    c.get("/atsijungti")
+
+    login(c, "4821")                                    # Asta, cleaning that apartment that day
+    job = c.get("/darbas/A").text
+    assert "Atvyks meistras" in job and f'/uzduotys/{tid}#pokalbis' in job
+    tp = c.get(f"/uzduotys/{tid}").text
+    assert "Pokalbis su meistru" in tp and "Imu šią užduotį" not in tp and "Pradedu" not in tp
+    feed = c.get(f"/uzduotys/{tid}/pokalbis").json()["messages"]
+    assert feed[0]["text"] == "Būsiu 12:00" and feed[0]["cid"] == jurga
+    c.post(f"/uzduotys/{tid}/pokalbis", data={"text": "Jau baigiau, galite ateiti"}, headers={"x-fetch": "1"})
+    assert any(cid == jurga and m["body"] == "Jau baigiau, galite ateiti" for cid, m in pushes)
+    assert c.post(f"/uzduotys/{tid}/imu").status_code == 403

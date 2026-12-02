@@ -18,11 +18,11 @@
   <p class="note">Sukurta {{ x.created_at.strftime("%Y-%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}{% if x.started_at %} · pradėta {{ x.started_at.strftime("%m-%d %H:%M") }}{% endif %}{% if x.done_at %} · atlikta {{ x.done_at.strftime("%m-%d %H:%M") }}{% endif %}</p>
   {% if x.status == 'atlikta' %}<p><b>Atlikta:</b> {{ x.done_note or "—" }}{% if x.minutes is not none %} · {{ x.minutes }} min.{% endif %}{% if x.cost is not none %} · medžiagos {{ "%.2f"|format(x.cost) }} €{% endif %}</p>{% endif %}
 </form>
-<div class="panel"><h2>Kada butas laisvas</h2>
+<div class="panel">{% if plan %}<p><b>Meistras planuoja atvykti: {{ plan }}</b></p>{% endif %}<h2>Kada butas laisvas</h2>
   <table>{% for w in windows %}<tr><td>{{ w }}</td></tr>{% endfor %}</table>
   {% if photos %}<h2 style="margin-top:14px">Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div>{% endif %}
 </div>
 </div>
-<div class="panel">{% set chat_url = "/admin/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Kada galėsi?"] %}
+<div class="panel">{% set chat_url = "/admin/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Kada galėsi?"] %}{% set chat_title = "Pokalbis su meistru ir valytoja" %}
 {% include "_chat.html" %}</div>
 {% endblock %}

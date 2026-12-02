@@ -18,6 +18,10 @@
     <li class="{% if step > 1 %}done{% elif step == 1 %}cur{% endif %}{% if job.status == 'problema' %} bad{% endif %}">{% if job.status == 'problema' %}Problema{% else %}Valoma{% endif %}</li>
     <li class="{% if step == 2 %}done cur{% endif %}">Baigta</li>
   </ol>
+  {% for x, ptxt in visits %}
+  <div class="visit-box">{{ icon(x.icon) }}<span><b>Atvyks meistras {{ ptxt.split(' ', 2)[2] }}</b>{% if x.assignee %} ({{ x.assignee }}){% endif %}<br>{{ x.title }}</span>
+    <a class="btn-visit" href="/uzduotys/{{ x.id }}#pokalbis">{{ icon("chat") }} Rašyti meistrui</a></div>
+  {% endfor %}
   {% include "_stays.html" %}
 
   {% if access %}

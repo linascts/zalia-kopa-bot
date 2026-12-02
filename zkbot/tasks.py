@@ -40,6 +40,10 @@ def setup(db: sqlite3.Connection) -> None:
             cost REAL
         );
         CREATE INDEX IF NOT EXISTS tasks_assignee ON tasks (assignee_id, status);""")
+    tcols = {r[1] for r in db.execute("PRAGMA table_info(tasks)")}
+    for name in ("plan_from", "plan_to"):   # when the handyman plans to come (local ISO)
+        if name not in tcols:
+            db.execute(f"ALTER TABLE tasks ADD COLUMN {name} TEXT")
     db.commit()
 
 
@@ -69,6 +73,8 @@ class Task:
     minutes: int | None
     cost: float | None
     assignee: str | None = None
+    plan_from: datetime | None = None
+    plan_to: datetime | None = None
 
     @property
     def open(self) -> bool:
@@ -90,7 +96,8 @@ def _dt(v):
 def _row(r) -> Task:
     return Task(r["id"], r["listing_id"], r["title"], r["details"], r["kind"], bool(r["urgent"]), r["status"],
                 r["assignee_id"], r["source"], _dt(r["created_at"]), _dt(r["started_at"]), _dt(r["done_at"]),
-                r["done_note"], r["minutes"], r["cost"], r["who"] if "who" in r.keys() else None)
+                r["done_note"], r["minutes"], r["cost"], r["who"] if "who" in r.keys() else None,
+                _dt(r["plan_from"]), _dt(r["plan_to"]))
 
 
 Q = "SELECT t.*, c.name AS who FROM tasks t LEFT JOIN cleaners c ON c.id = t.assignee_id"
@@ -130,7 +137,7 @@ def listing(db: sqlite3.Connection, *, assignee_id: int | None = None, open_only
 
 def update(db: sqlite3.Connection, tid: int, **fields) -> None:
     allowed = {"title", "details", "kind", "urgent", "status", "assignee_id", "started_at", "done_at", "done_note",
-               "minutes", "cost", "listing_id"}
+               "minutes", "cost", "listing_id", "plan_from", "plan_to"}
     sets = {k: v for k, v in fields.items() if k in allowed}
     if sets:
         db.execute(f"UPDATE tasks SET {', '.join(k + '=?' for k in sets)} WHERE id=?", (*sets.values(), tid))
@@ -156,3 +163,15 @@ def free_windows(stays: list, now: datetime, days: int = 14, limit: int = 3) -> 
             return out
     out.append((t, None))
     return out[:limit]
+
+
+WD = ["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"]
+
+
+def plan_text(x: Task) -> str:
+    """'Kt 12-03 12:00–13:00' (or '… apie 12:00')."""
+    if not x.plan_from:
+        return ""
+    a = x.plan_from
+    s = f"{WD[a.weekday()]} {a:%m-%d} "
+    return s + (f"{a:%H:%M}–{x.plan_to:%H:%M}" if x.plan_to and x.plan_to > a else f"apie {a:%H:%M}")
