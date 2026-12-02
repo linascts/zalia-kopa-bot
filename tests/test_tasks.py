@@ -1,0 +1,60 @@
+from datetime import timedelta
+
+from tests.test_web import NOW, env, login  # noqa: F401
+
+from zkbot import notifs, tasks as tk
+from zkbot.turnovers import Stay
+
+
+def make_handyman(c, store, cid):
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    c.post(f"/admin/valytojos/{cid}", data={"name": "Jurga", "region": "Vilnius", "roles": ["meistras"]})
+
+
+def test_roles_task_flow_and_privacy(env):
+    c, store, pushes = env
+    jurga = store.get("B").cleaner_id
+    make_handyman(c, store, jurga)
+    assert tk.roles_of(store.cleaner(jurga)) == {"meistras"}
+    # admin creates a task from a cleaner's report on job A, for nobody in particular
+    r = c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Pakeisti lemputę vonioje", "details": "Neveikia",
+                                        "kind": "elektra", "saltinis": "Valytoja Asta", "is_rid": "A"},
+               follow_redirects=False)
+    tid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    assert any(cid == jurga and m["title"] == "Nauja užduotis" for cid, m in pushes)  # all handymen told
+    assert "Pakeisti lemputę" in c.get("/admin/uzduotys").text
+    c.get("/atsijungti")
+
+    login(c, "1937")                                   # Jurga, now only a handyman
+    assert c.get("/", follow_redirects=False).headers["location"] == "/uzduotys"
+    page = c.get("/uzduotys").text
+    assert "Laisvos" in page and "Pakeisti lemputę vonioje" in page and "Užduotys" in page
+    assert "/inventorius" not in page.split('class="tabs')[1].split('</nav>')[0]           # no cleaner tabs
+    tp = c.get(f"/uzduotys/{tid}").text
+    assert "Imu šią užduotį" in tp and "Kada butas laisvas" in tp and "Kodas 4821#" not in tp  # no door code yet
+    c.post(f"/uzduotys/{tid}/imu")
+    assert tk.get(store.db, tid).assignee_id == jurga
+    tp = c.get(f"/uzduotys/{tid}").text
+    assert "Kodas 4821#" in tp and "Pradedu" in tp     # now hers: access info like cleaners get
+    assert c.get("/butas/L1").status_code == 200
+    c.post(f"/uzduotys/{tid}/pradejau")
+    r = c.post(f"/uzduotys/{tid}/atlikta", data={"note": "Pakeista", "minutes": "20", "cost": "3,5"})
+    x = tk.get(store.db, tid)
+    assert x.status == "atlikta" and x.minutes == 20 and x.cost == 3.5
+    assert any(cid is None and m["title"].startswith("Užduotis atlikta") for cid, m in pushes)
+    c.get("/atsijungti")
+    login(c, "4821")                                   # Asta: cleaner, not a handyman
+    assert c.get(f"/uzduotys/{tid}").status_code == 404
+    assert 'href="/uzduotys"' not in c.get("/").text
+
+
+def test_free_windows():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/Vilnius")
+    now = datetime(2026, 12, 2, 9, 0, tzinfo=tz)
+    def st(ci, co):
+        return Stay("x", "L", "n", "c", ci, co, "confirmed", "airbnb")
+    stays = [st(now - timedelta(days=1), now.replace(hour=11)), st(now.replace(hour=15), now + timedelta(days=2))]
+    w = tk.free_windows(stays, now)
+    assert w[0] == (now.replace(hour=11), now.replace(hour=15)) and w[1][1] is None

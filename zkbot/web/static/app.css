@@ -690,3 +690,25 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .wday.today.on .wd { color: var(--on-brand); }
 /* nothing that day: leave it empty */
 .wday .cnt.zero { display: none; }
+
+/* ---- tasks (užduotys) ---- */
+.tabs.five a { font-size: 13px; }
+.tabs.five svg, .tabs.five .ic { width: 24px; height: 24px; }
+.tabs .ic { width: 26px; height: 26px; stroke-width: 2; }
+.tk { display: flex; gap: 12px; align-items: center; background: var(--paper); border-radius: var(--r); box-shadow: var(--shadow);
+  padding: 12px 14px; margin-bottom: 10px; text-decoration: none; color: var(--ink); border-left: 5px solid var(--brand); }
+.tk.urgent { border-left-color: var(--red); }
+.tk.doing { border-left-color: #d9a21a; }
+.tk:active { transform: scale(.985); }
+.tk-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.tk-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.tk-title { font-size: 18px; line-height: 1.25; }
+.tk-top .pill { flex: none; font-style: normal; font-size: 13px; padding: 3px 9px; }
+.tk-prop { color: var(--soft); font-size: 15px; display: flex; gap: 5px; align-items: center; }
+.tk-free { font-size: 15px; color: var(--soft); }
+.tk-free.now { color: var(--green2); }
+.tk-now { color: var(--green2); }
+.tk-windows .row b { font-size: 16px; }
+.done-form summary { list-style: none; }
+.done-form summary::-webkit-details-marker { display: none; }
+.tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }

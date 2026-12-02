@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Užduotys{% endblock %}
+{% block bodyclass %}has-tabs{% endblock %}
+{% block body %}
+{% macro card(d) %}{% set x = d.t %}
+<a class="tk{% if x.urgent %} urgent{% endif %}{% if x.status == 'vykdoma' %} doing{% endif %}" href="/uzduotys/{{ x.id }}">
+  {% with lid=x.listing_id, name=d.name, px=56 %}{% include "_thumb.html" %}{% endwith %}
+  <span class="tk-main">
+    <span class="tk-top"><b class="tk-title">{{ x.title }}</b>{% if x.urgent %}<i class="pill p-problema">Skubu</i>{% elif x.status == 'vykdoma' %}<i class="pill p-vyksta">Vykdoma</i>{% endif %}</span>
+    <span class="tk-prop">{{ icon(x.icon) }} {{ d.name|short }}</span>
+    {% if d.windows %}<span class="tk-free{% if d.free_now %} now{% endif %}">{% if d.free_now %}<b>Dabar laisvas</b> · iki {{ d.windows[0].split(' – ')[1] if ' – ' in d.windows[0] else 'toliau neužsakyta' }}{% else %}Laisvas: {{ d.windows[0] }}{% endif %}</span>{% endif %}
+  </span>
+</a>
+{% endmacro %}
+<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Užduotys</h1>{% include "_bell.html" %}</div></header>
+<main class="daypane">
+  <h2 class="lbl">Mano ({{ mine|length }})</h2>
+  {% for d in mine %}{{ card(d) }}{% else %}<p class="muted" style="margin:4px 4px 12px">Jums priskirtų užduočių nėra.</p>{% endfor %}
+  {% if free %}
+  <h2 class="lbl">Laisvos – kas pirmas paims ({{ free|length }})</h2>
+  {% for d in free %}{{ card(d) }}{% endfor %}
+  {% endif %}
+  {% if done %}
+  <h2 class="lbl">Neseniai atlikta</h2>
+  <div class="card">{% for x in done %}<a class="row rowlink" href="/uzduotys/{{ x.id }}"><span>{{ icon("check") }} {{ x.title }}</span><b>{{ x.done_at.strftime("%m-%d") if x.done_at else "" }}</b></a>{% endfor %}</div>
+  {% endif %}
+</main>
+{% include "_tabs.html" %}
+{% endblock %}

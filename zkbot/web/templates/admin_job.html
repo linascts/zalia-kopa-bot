@@ -12,6 +12,8 @@
     <option value="{{ s }}" {% if s == job.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form></td></tr>
   {% if job.note %}<tr><th>Pastaba</th><td>{{ job.note }}</td></tr>{% endif %}
 </table></div>
+<div class="bar"><a class="btn primary" href="/admin/uzduotys?nauja=1&amp;objektas={{ job.listing_id|urlencode }}&amp;is_rid={{ job.reservation_id|urlencode }}&amp;saltinis={{ ('Valytoja ' ~ (cleaner_name or '') ~ (', problema' if job.status == 'problema' else ''))|urlencode }}&amp;title={{ (job.note or '')[:110]|urlencode }}#nauja">{{ icon("pencil") }} Sukurti užduotį meistrui</a>
+  <span class="note">Pvz. iš valytojos pranešimo ar pokalbio – butas, tekstas ir nuotraukos bus užpildyti.</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 16px">{% include "_stays.html" %}</div>
 {% if photos %}<div class="panel"><h2>Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div></div>{% endif %}
 <div class="panel">{% set chat_url = "/admin/darbas/" ~ job.reservation_id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Raktai pas kaimyną", "Atvešiu iki vakaro"] %}

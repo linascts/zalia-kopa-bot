@@ -10,6 +10,7 @@
   <a href="/admin" class="{% if page=='board' %}on{% endif %}">Lenta</a>
   <a href="/admin/kalendorius" class="{% if page=='calendar' %}on{% endif %}">Kalendorius</a>
   <a href="/admin/valytojos" class="{% if page=='cleaners' %}on{% endif %}">Valytojos</a>
+  <a href="/admin/uzduotys" class="{% if page=='tasks' %}on{% endif %}">Užduotys{% if tasks_open %} <span class="badge" style="background:var(--green2)">{{ tasks_open }}</span>{% endif %}</a>
   <a href="/admin/pokalbiai" class="{% if page=='chat' %}on{% endif %}">Pokalbiai{% if chat_unread %} <span class="badge">{{ chat_unread }}</span>{% endif %}</a>
   <a href="/admin/nedirba" class="{% if page=='off' %}on{% endif %}">Nedirba</a>
   <a href="/admin/ataskaitos" class="{% if page=='reports' %}on{% endif %}">Ataskaitos</a>

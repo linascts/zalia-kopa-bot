@@ -1,12 +1,21 @@
-<nav class="tabs" aria-label="Meniu">
+{% set _roles = roles or ['valytoja'] %}
+<nav class="tabs{% if 'meistras' in _roles and 'valytoja' in _roles %} five{% endif %}" aria-label="Meniu">
+  {% if 'valytoja' in _roles %}
   <a href="/" class="{% if tab == 'darbai' %}on{% endif %}" {% if tab == 'darbai' %}aria-current="page"{% endif %}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg><span>Darbai</span>{% if chat_unread %}<i class="tab-badge" aria-label="{{ chat_unread }} neperskaitytos žinutės">{{ chat_unread }}</i>{% endif %}</a>
+  {% endif %}
+  {% if 'meistras' in _roles %}
+  <a href="/uzduotys" class="{% if tab == 'uzduotys' %}on{% endif %}" {% if tab == 'uzduotys' %}aria-current="page"{% endif %}>
+    {{ icon("pencil") }}<span>Užduotys</span>{% if task_open %}<i class="tab-badge" aria-label="{{ task_open }} atviros užduotys">{{ task_open }}</i>{% endif %}</a>
+  {% endif %}
   <a href="/kalendorius" class="{% if tab == 'kalendorius' %}on{% endif %}" {% if tab == 'kalendorius' %}aria-current="page"{% endif %}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Kalendorius</span></a>
+  {% if 'valytoja' in _roles %}
   <a href="/inventorius" class="{% if tab == 'inventorius' %}on{% endif %}" {% if tab == 'inventorius' %}aria-current="page"{% endif %}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v9l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v9"/></svg><span>Inventorius</span></a>
+  {% endif %}
   <a href="/profilis" class="{% if tab == 'profilis' %}on{% endif %}" {% if tab == 'profilis' %}aria-current="page"{% endif %}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profilis</span></a>
 </nav>
 {# Fetch the other tabs in the background so switching feels instant. #}
-<script type="speculationrules">{"prefetch": [{"source": "list", "urls": ["/", "/kalendorius", "/inventorius", "/profilis"], "eagerness": "moderate"}]}</script>
+<script type="speculationrules">{"prefetch": [{"source": "list", "urls": ["/", "/uzduotys", "/kalendorius", "/inventorius", "/profilis"], "eagerness": "moderate"}]}</script>

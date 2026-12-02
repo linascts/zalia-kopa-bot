@@ -1,0 +1,28 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a class="btn" href="/admin/uzduotys">◀ Užduotys</a></p>
+<h1>{{ icon(x.icon) }} {{ x.title }}</h1>
+{% if sukurta %}<div class="panel ok">Užduotis sukurta{% if x.assignee %}, {{ x.assignee }} gavo pranešimą{% else %}, visi meistrai gavo pranešimą{% endif %}.</div>{% endif %}
+<div class="grid2">
+<form class="panel" method="post" action="/admin/uzduotys/{{ x.id }}" enctype="multipart/form-data">
+  <h2>{{ short(pname) }}</h2>
+  <p><label>Ką padaryti<br><input type="text" name="title" value="{{ x.title }}" maxlength="120" style="width:100%"></label></p>
+  <p><label>Detalės<br><textarea name="details" rows="3" style="width:100%">{{ x.details }}</textarea></label></p>
+  <div class="bar">
+    <select name="kind">{% for k, (l, i) in KINDS.items() %}<option value="{{ k }}" {% if k == x.kind %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select name="assignee"><option value="">Laisva – kas pirmas paims</option>{% for m in men %}<option value="{{ m.id }}" {% if m.id == x.assignee_id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select>
+    <select name="status">{% for k, l in STATUSES.items() %}<option value="{{ k }}" {% if k == x.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <label style="font-weight:400"><input type="checkbox" name="urgent" value="1" {% if x.urgent %}checked{% endif %}> Skubu</label>
+    <label class="btn">{{ icon("camera") }} Pridėti nuotraukų<input type="file" name="photo" accept="image/*" multiple style="display:none"></label>
+    <button class="btn primary">Išsaugoti</button>
+  </div>
+  <p class="note">Sukurta {{ x.created_at.strftime("%Y-%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}{% if x.started_at %} · pradėta {{ x.started_at.strftime("%m-%d %H:%M") }}{% endif %}{% if x.done_at %} · atlikta {{ x.done_at.strftime("%m-%d %H:%M") }}{% endif %}</p>
+  {% if x.status == 'atlikta' %}<p><b>Atlikta:</b> {{ x.done_note or "—" }}{% if x.minutes is not none %} · {{ x.minutes }} min.{% endif %}{% if x.cost is not none %} · medžiagos {{ "%.2f"|format(x.cost) }} €{% endif %}</p>{% endif %}
+</form>
+<div class="panel"><h2>Kada butas laisvas</h2>
+  <table>{% for w in windows %}<tr><td>{{ w }}</td></tr>{% endfor %}</table>
+  {% if photos %}<h2 style="margin-top:14px">Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div>{% endif %}
+</div>
+</div>
+<div class="panel">{% set chat_url = "/admin/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Kada galėsi?"] %}
+{% include "_chat.html" %}</div>
+{% endblock %}

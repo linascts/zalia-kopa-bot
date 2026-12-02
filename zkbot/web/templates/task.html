@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ x.title }}{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/uzduotys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
+  <div class="hi">{{ x.title }}</div>
+  <div class="date">{{ pname|short }} · {{ x.kind_label }}{% if x.urgent %} · <b>Skubu</b>{% endif %}</div>
+  {% if mine and address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">{{ icon("pin") }} {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
+</div>
+<main>
+  <h2 class="lbl">Kada butas laisvas</h2>
+  <section class="card tk-windows">
+    {% for w in windows %}<div class="row"><span>{% if loop.first and free_now %}<b class="tk-now">Dabar laisvas</b>{% else %}Laisvas{% endif %}</span><b>{{ w }}</b></div>{% endfor %}
+    <p class="muted small" style="margin:6px 0 4px">Pagal Guesty rezervacijas, artimiausios 2 savaitės.</p>
+  </section>
+
+  {% if x.details %}<h2 class="lbl">Ką padaryti</h2><section class="card"><div class="guide-text">{{ x.details }}</div>
+    {% if x.source %}<p class="muted small">Pranešė: {{ x.source }}</p>{% endif %}</section>{% endif %}
+  {% if photos %}<div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt="Nuotrauka" loading="lazy"></a>{% endfor %}</div>{% endif %}
+
+  {% if mine %}
+    {% if access %}<details class="card access"><summary class="big light" style="margin:0">{{ icon("key") }} Rodyti durų kodą ir patekimą</summary><div class="code">{{ access }}</div></details>{% endif %}
+    <a class="big light inv-link" href="/butas/{{ x.listing_id }}"><span>{{ icon("book") }} Buto atmintinė</span><span>›</span></a>
+  {% endif %}
+
+  {% if x.open %}
+    {% if not x.assignee_id %}
+      <form method="post" action="/uzduotys/{{ x.id }}/imu"><button class="big">{{ icon("check") }} Imu šią užduotį</button></form>
+    {% elif mine and x.status == 'nauja' %}
+      <form method="post" action="/uzduotys/{{ x.id }}/pradejau"><button class="big">{{ icon("play") }} Pradedu</button></form>
+    {% endif %}
+    {% if mine %}
+    <details class="card done-form"{% if x.status == 'vykdoma' %} open{% endif %}><summary class="big{% if x.status != 'vykdoma' %} light{% endif %}" style="margin:0">{{ icon("check") }} Atlikta</summary>
+      <form method="post" action="/uzduotys/{{ x.id }}/atlikta" enctype="multipart/form-data" class="off-form" style="margin-top:12px">
+        <textarea name="note" rows="2" class="off-note" placeholder="Komentaras (nebūtina)"></textarea>
+        <div class="off-dates">
+          <label>Užtrukau (min.)<input type="number" name="minutes" inputmode="numeric" min="0" max="1440" class="off-note"></label>
+          <label>Medžiagos (€)<input type="text" name="cost" inputmode="decimal" class="off-note"></label>
+        </div>
+        <label class="photo">{{ icon("camera") }}<span>Nuotrauka „po“</span><input type="file" name="photo" accept="image/*" multiple></label>
+        <button class="big">Pažymėti atlikta</button>
+      </form>
+    </details>
+    {% endif %}
+  {% else %}
+    <div class="ok-line" style="font-size:20px">{{ "Atlikta" if x.status == 'atlikta' else "Atšaukta" }}{% if x.done_at %} · {{ x.done_at.strftime("%m-%d %H:%M") }}{% endif %}</div>
+    {% if x.done_note %}<section class="card"><div class="guide-text">{{ x.done_note }}</div></section>{% endif %}
+  {% endif %}
+
+  {% if mine %}{% set chat_url = "/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = False %}{% set quick = ["Butas užimtas", "Reikia detalės", "Ateisiu rytoj", "Atlikta"] %}
+  {% include "_chat.html" %}{% endif %}
+</main>
+{% endblock %}

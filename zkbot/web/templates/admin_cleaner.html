@@ -24,6 +24,8 @@
     {% if c.region and c.region not in ["Vilnius", "Kaunas", "Pajūris"] %}<option selected>{{ c.region }}</option>{% endif %}</select></label></p>
   <p><label style="font-weight:400;display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="see_team" value="1" {% if c.see_team %}checked{% endif %} style="width:22px;height:22px;margin-top:2px">
     <span><b>Gali matyti kitus miesto objektus</b><br><span class="note">Kalendoriuje gali įsijungti „Visi“, mato kitų valytojų valymus ir gali juos perimti. Išjungus – mato tik savo.</span></span></label></p>
+  <p><b>Vaidmenys</b><br>{% for k, l in ROLES.items() %}<label style="font-weight:400;margin-right:14px"><input type="checkbox" name="roles" value="{{ k }}" {% if k in c_roles %}checked{% endif %}> {{ l }}</label>{% endfor %}
+    <br><span class="note">Meistras mato užduočių sąrašą (remontas, lemputės ir pan.). Tas pats žmogus gali turėti abu vaidmenis.</span></p>
   <button class="btn primary">Išsaugoti</button>
 </form>
 </div>

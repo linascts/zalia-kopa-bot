@@ -1,0 +1,52 @@
+{% extends "admin_base.html" %}{% block main %}
+<div class="bar"><h1 style="margin:0">Užduotys</h1><span style="flex:1"></span>
+  <a class="btn primary" href="/admin/uzduotys?nauja=1#nauja">+ Nauja užduotis</a></div>
+
+<details class="panel" id="nauja"{% if pre.open %} open{% endif %}>
+  <summary><b>Nauja užduotis</b> <span class="note">– pvz. „Pakeisti lemputę vonioje“</span></summary>
+  <form method="post" action="/admin/uzduotys" enctype="multipart/form-data" style="margin-top:10px">
+    <input type="hidden" name="saltinis" value="{{ pre.saltinis or 'Administratorius' }}">
+    <input type="hidden" name="is_rid" value="{{ pre.is_rid }}"><input type="hidden" name="is_msg" value="{{ pre.is_msg or '' }}">
+    <div class="grid2">
+      <p><label>Butas<br><select name="objektas" required style="width:100%"><option value="">— pasirinkite —</option>
+        {% for p in props %}<option value="{{ p.listing_id }}" {% if p.listing_id == pre.objektas %}selected{% endif %}>{{ short(p.listing_name) }} ({{ p.city }})</option>{% endfor %}</select></label></p>
+      <p><label>Kas atliks<br><select name="assignee" style="width:100%"><option value="">Laisva – kas pirmas paims</option>
+        {% for m in men %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}</select></label>
+        {% if not men %}<br><span class="note">Meistrų dar nėra: Valytojos → (žmogus) → vaidmuo „Meistras“.</span>{% endif %}</p>
+    </div>
+    <p><label>Ką padaryti (trumpai)<br><input type="text" name="title" required maxlength="120" value="{{ pre.title }}" style="width:100%" placeholder="Pakeisti lemputę vonioje"></label></p>
+    <p><label>Detalės<br><textarea name="details" rows="3" style="width:100%">{{ pre.details }}</textarea></label></p>
+    <div class="bar">
+      <select name="kind">{% for k, (l, i) in KINDS.items() %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</select>
+      <label style="font-weight:400"><input type="checkbox" name="urgent" value="1"> Skubu</label>
+      <label class="btn">{{ icon("camera") }} Nuotraukos<input type="file" name="photo" accept="image/*" multiple style="display:none"></label>
+      {% if pre.saltinis %}<span class="note">Šaltinis: {{ pre.saltinis }}{% if pre.is_rid or pre.is_msg %} (nuotraukos bus pridėtos){% endif %}</span>{% endif %}
+      <span style="flex:1"></span><button class="btn primary">Sukurti ir pranešti</button>
+    </div>
+  </form>
+</details>
+
+<form class="bar" method="get" action="/admin/uzduotys">
+  <select name="busena" onchange="this.form.submit()">
+    <option value="atviros" {% if f_busena == 'atviros' %}selected{% endif %}>Atviros</option>
+    <option value="visos" {% if f_busena == 'visos' %}selected{% endif %}>Visos</option>
+    {% for k, l in STATUSES.items() %}<option value="{{ k }}" {% if f_busena == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="kas" onchange="this.form.submit()"><option value="">Visi žmonės</option>
+    <option value="laisvos" {% if f_kas == 'laisvos' %}selected{% endif %}>Nepriskirtos</option>
+    {% for m in men %}<option value="{{ m.id }}" {% if f_kas == m.id|string %}selected{% endif %}>{{ m.name }}</option>{% endfor %}</select>
+  <select name="objektas" onchange="this.form.submit()"><option value="">Visi butai</option>
+    {% for p in props %}<option value="{{ p.listing_id }}" {% if p.listing_id == f_obj %}selected{% endif %}>{{ short(p.listing_name) }}</option>{% endfor %}</select>
+</form>
+
+<div class="panel scroll"><table>
+  <thead><tr><th></th><th>Užduotis</th><th>Butas</th><th>Kas</th><th>Būsena</th><th>Kada laisvas</th></tr></thead>
+  <tbody>{% for d in cards %}{% set x = d.t %}<tr>
+    <td style="width:24px">{{ icon(x.icon) }}</td>
+    <td><a href="/admin/uzduotys/{{ x.id }}"><b>{{ x.title }}</b></a>{% if x.urgent %} <span class="st problema">Skubu</span>{% endif %}<br><span class="note">{{ x.created_at.strftime("%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}</span></td>
+    <td>{{ short(d.name) }}</td>
+    <td>{{ x.assignee or "—" }}</td>
+    <td><span class="st {{ {'nauja': 'priimta', 'vykdoma': 'vyksta', 'atlikta': 'baigta', 'atsaukta': 'atsaukta'}[x.status] }}">{{ STATUSES[x.status] }}</span></td>
+    <td class="note">{% if d.free_now %}<b style="color:var(--green2)">Dabar laisvas</b><br>{% endif %}{{ d.windows[0] if d.windows else "" }}</td>
+  </tr>{% else %}<tr><td colspan="6">Užduočių nėra.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}
