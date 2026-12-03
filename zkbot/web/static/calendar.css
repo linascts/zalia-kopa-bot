@@ -218,3 +218,14 @@
 .mk-unpl{position:absolute;right:6px;top:4px;font-size:12px;font-weight:700;color:var(--orange);display:inline-flex;align-items:center;gap:2px}
 .mk-unpl .ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
 .sheet-sub{display:block;font-size:15px;color:var(--soft);font-weight:400;margin-top:2px}
+
+/* channel mark on admin reservation bars (Guesty look) */
+.rbar.gx,.c2-bar.gx{background:#54a18a;color:#fff}
+.rbar.gx{gap:6px;padding-left:3px}.rbar.gx.cl{padding-left:8px}
+.rbar .bl,.c2-bar .bl{overflow:hidden;text-overflow:ellipsis}
+.chb{flex:none;display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#fff;font-style:normal;
+  font-weight:800;font-size:11px;line-height:1;color:#36447d}
+.rbar .chb{width:22px;height:22px;font-size:13px}
+.chb em{font-style:normal;color:#4b9be0}
+.chb-airbnb{color:#e0565b}.chb-vrbo{color:#2a5bd7}.chb-expedia{color:#c99a06}.chb-other{color:#6b7a70}
+.chb-direct{color:#3b82f6}.chb svg{width:12px;height:12px;stroke-width:2.4}.rbar .chb svg{width:14px;height:14px}

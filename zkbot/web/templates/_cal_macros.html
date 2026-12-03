@@ -25,10 +25,10 @@
   {%- endif %}
   {%- for k in r.tasks %}<a class="c2-task st-{{ k.status }}" href="{{ k.url }}" style="left:calc(var(--w) * {{ k.day_index }})" title="{{ k.title }}{% if k.time %} · {{ k.time }}{% endif %} · {{ k.label }}" aria-label="Užduotis: {{ k.title }}">{{ icon("wrench") }}</a>{% endfor %}
   {%- for b in (r.bars if not occ else []) %}
-  <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}{% if admin_names %} chx ch-{{ b.stay.channel }}{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
+  <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}{% if admin_names %} gx{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      style="left:calc(var(--w) * {{ b.left }}{% if not b.cut_left %} + 2px{% endif %});width:calc(var(--w) * {{ b.width }} - {% if b.cut_left %}2px{% else %}4px{% endif %})"
-     aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}">{{ b.label }}</a>
+     aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}">{% if admin_names and not b.cut_left %}{% with ch=b.stay.channel %}{% include "_ch_badge.html" %}{% endwith %}{% endif %}<span class="bl">{{ b.label }}</span></a>
   {%- endfor %}
   {%- for m in r.markers %}
   {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas'}.get(m.status, '') %}

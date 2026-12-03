@@ -82,3 +82,43 @@ def test_guest_names_only_on_admin_pages(env):
     assert "Jonas Petraitis" in c.get("/admin/kalendorius").text
     assert "Jonas Petraitis" in c.get("/admin", headers=IPHONE).text
     assert "Jonas Petraitis" in c.get("/admin/darbas/B", headers=IPHONE).text
+
+
+def test_guest_names_are_looked_up_by_id_a_few_at_a_time():
+    from datetime import date
+    from zkbot.__main__ import with_guest_names
+
+    class G:
+        calls = []
+        def guest_full_name(self, gid):
+            self.calls.append(gid)
+            if gid == "bad":
+                raise RuntimeError("guesty down")
+            return {"g1": "Jonas Petraitis", "g2": "Laura Kim"}[gid]
+
+    g, cache = G(), {}
+    rs = [{"guestId": "g1", "checkIn": "2026-12-04", "checkOut": "2026-12-06"},
+          {"guestId": "g2", "checkIn": "2026-12-05", "checkOut": "2026-12-07"},
+          {"guestId": "bad", "checkIn": "2026-12-05", "checkOut": "2026-12-07"},
+          {"guestId": "g1", "checkIn": "2027-06-01", "checkOut": "2027-06-03"}]  # far off: cache only
+    with_guest_names(g, rs, cache, date(2026, 12, 3), limit=2)
+    assert [r.get("guestName") for r in rs] == ["Jonas Petraitis", "Laura Kim", None, "Jonas Petraitis"]
+    with_guest_names(g, rs, cache, date(2026, 12, 3), limit=2)  # the failure is not retried every sync
+    assert g.calls == ["g1", "g2", "bad"]
+
+
+def test_sync_keeps_a_known_guest_name():
+    from datetime import date, datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from zkbot.store import Store
+    from zkbot.sync import sync_stays
+    from zkbot.turnovers import Stay
+    s = Store(":memory:")
+    t = datetime(2026, 12, 4, 15, tzinfo=ZoneInfo("Europe/Vilnius"))
+    st = Stay("R", "L", "Krokuvos 60", "Vilnius", t, t + timedelta(days=2), "confirmed", "booking", adults=2)
+    kw = dict(checkout_from=date(2026, 12, 1), checkout_to=date(2026, 12, 30), checkin_from=date(2026, 12, 1),
+              checkin_to=date(2026, 12, 30))
+    from dataclasses import replace
+    sync_stays(s, [replace(st, guest_name="Jonas")], **kw)
+    sync_stays(s, [st], **kw)  # the next sync did not look the name up again
+    assert s.get_stay("R").guest_name == "Jonas"

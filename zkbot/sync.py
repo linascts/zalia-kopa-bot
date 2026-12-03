@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import replace, dataclass, field
 from datetime import date, datetime
 from typing import Iterable
 
@@ -183,8 +183,10 @@ def sync_stays(store: Store, stays: Iterable[Stay], *, checkout_from: date, chec
     """
     res = StaysResult(initial=not store.has_stays())
     fresh = {s.id: s for s in stays}
-    for sid, st in fresh.items():
+    for sid, st in list(fresh.items()):
         old = store.get_stay(sid)
+        if old is not None and old.guest_name and not st.guest_name:  # names are looked up a few at a time
+            st = fresh[sid] = replace(st, guest_name=old.guest_name)
         if old is None or old.status == "canceled":
             store.upsert_stay(st)
             res.new.append(st)

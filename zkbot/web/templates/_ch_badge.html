@@ -1,0 +1,2 @@
+{# Booking channel mark at the start of a reservation bar (admin calendars), as in Guesty. Needs ch. #}
+<i class="chb chb-{{ ch }}" aria-hidden="true">{% if ch == 'booking' %}B<em>.</em>{% elif ch == 'airbnb' %}A{% elif ch == 'vrbo' %}V{% elif ch == 'expedia' %}E{% elif ch == 'direct' %}{{ icon("home") }}{% else %}•{% endif %}</i>

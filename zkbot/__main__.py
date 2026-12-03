@@ -59,6 +59,31 @@ def with_cleaner_notes(reservations: list[dict], field_ids: set[str]) -> list[di
     return reservations
 
 
+GUEST_LOOKUPS_PER_SYNC = 40
+
+
+def with_guest_names(g, reservations: list[dict], cache: dict[str, str], today: date,
+                     limit: int = GUEST_LOOKUPS_PER_SYNC) -> None:
+    """Reservation search only gives the booker's ID: look names up (for admin pages), soonest
+    stays first, a few per sync, and remember them. A failed lookup never breaks the sync."""
+    lookup = getattr(g, "guest_full_name", None)
+    soon = sorted((r for r in reservations if r.get("guestId") and not r.get("guestName")),
+                  key=lambda r: str(r.get("checkIn") or ""))
+    lo, hi = (today - timedelta(days=2)).isoformat(), (today + timedelta(days=60)).isoformat()
+    asked = 0
+    for r in soon:
+        gid = r["guestId"]
+        if gid not in cache and lookup and asked < limit and lo <= str(r.get("checkOut") or "")[:10] \
+                and str(r.get("checkIn") or "")[:10] <= hi:
+            asked += 1
+            try:
+                cache[gid] = lookup(gid)
+            except Exception:
+                cache[gid] = ""
+        if cache.get(gid):
+            r["guestName"] = cache[gid]
+
+
 def guide_of(listing: dict) -> dict:
     """Photos and check-in instructions of a listing (only what the cleaner guide shows)."""
     pics = [{"src": p.get("original"), "thumb": p.get("thumbnail") or p.get("original"), "caption": p.get("caption") or ""}
@@ -73,6 +98,7 @@ def guide_of(listing: dict) -> dict:
 
 
 def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
+    guest_cache: dict[str, str] = {}
     """fetch(first, last) -> Snapshot: cleaning jobs for check-outs first..last, plus
     every stay the calendar needs. Three read-only Guesty requests (plus paging)."""
     def fetch(first: date, last: date, wide: bool = False, alias: dict[str, str] | None = None,
@@ -96,6 +122,7 @@ def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
         except Exception:  # notes are a nice-to-have: never let them break the sync
             ids = set()
         with_cleaner_notes(everything, ids)
+        with_guest_names(g, everything, guest_cache, first)
         alias, names = alias or {}, names or {}
         combined = [dict(r, listingId=alias.get(r.get("listingId"), r.get("listingId"))) for r in everything]
         unit_listings = [dict(l, nickname=names[l["_id"]]) if l["_id"] in names else l for l in listings]

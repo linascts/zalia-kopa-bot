@@ -157,6 +157,11 @@ class GuestyClient:
         body = self.get("/accounts/custom-fields")
         return body if isinstance(body, list) else body.get("results", body.get("customFields", []))
 
+    def guest_full_name(self, guest_id: str) -> str:
+        """The booker's name (GET /guests-crud/{id}); shown on admin pages only."""
+        body = self.get(f"/guests-crud/{guest_id}", {"fields": "firstName lastName fullName"})
+        return guest_name({"guest": body}) if isinstance(body, dict) else ""
+
     def reservations_between(self, field: str, start: str, end: str) -> list[dict[str, Any]]:
         """Reservations whose `field` ("checkIn" or "checkOut") falls in [start, end].
 
@@ -249,6 +254,7 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "guestsCount": seg.get("guestsCount"),
             "channel": r.get("channel"),
             "guestName": guest_name(r),
+            "guestId": r.get("guestId") if isinstance(r.get("guestId"), str) else None,
             # stay[].numberOfGuests = {numberOfAdults, numberOfChildren, numberOfInfants[, numberOfPets]}
             "adults": _count(seg, "numberOfAdults"),
             "children": _count(seg, "numberOfChildren"),
