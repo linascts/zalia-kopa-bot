@@ -23,10 +23,16 @@
   {%- for b in r.bars %}<span class="c2-bar occ" data-stay="{{ b.stay.id }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)" aria-label="Užimta"></span>{% endfor %}
   {%- for f in r.free %}<span class="c2-free" title="{{ f.text }}" style="left:calc(var(--w) * {{ f.left }});width:calc(var(--w) * {{ f.width }})" aria-label="{{ f.text }}"></span>{% endfor %}
   {%- endif %}
-  {%- for k in r.tasks %}{% if cal_style in ('ramus', 'juosta') %}<a class="c2-task tp st-{{ k.status }}{% if k.label == 'laisva' %} free{% endif %}" href="{{ k.url }}" style="left:calc(var(--w) * {{ k.day_index }})" title="{{ k.title }}{% if k.time %} · {{ k.time }}{% endif %} · {{ k.label }}" aria-label="Užduotis: {{ k.title }}, {{ k.label }}{% if k.time %}, {{ k.time }}{% endif %}"><span>{% if k.status == 'atlikta' %}{{ icon("check") }}{% else %}{{ icon("wrench") }}{% endif %}</span></a>{% else %}<a class="c2-task st-{{ k.status }}" href="{{ k.url }}" style="left:calc(var(--w) * {{ k.day_index }})" title="{{ k.title }}{% if k.time %} · {{ k.time }}{% endif %} · {{ k.label }}" aria-label="Užduotis: {{ k.title }}">{{ icon("wrench") }}</a>{% endif %}{% endfor %}
+  {%- for di, ks in r.tasks|groupby('day_index') %}{% for k in ks %}
+  {%- set kd = chunk.cols[k.day_index].day.isoformat() if 0 <= k.day_index < chunk.cols|length else '' %}
+  {%- if cal_style in ('ramus', 'juosta') %}<a class="c2-task tp st-{{ k.status }}{% if k.label == 'laisva' %} free{% endif %}" href="{{ k.url }}" data-pk="task" data-d="{{ kd }}" data-t="{{ k.time }}" data-pt="{{ k.title }}" data-ps="{{ k.label }}{% if k.time %} · {{ k.time }}{% endif %}" data-st="{{ k.status }}"{% if k.label == 'laisva' %} data-free="1"{% endif %}{% if not loop.first %} hidden{% endif %} style="left:calc(var(--w) * {{ k.day_index }})" aria-label="Užduotis: {{ k.title }}, {{ k.label }}{% if k.time %}, {{ k.time }}{% endif %}"><span>{% if k.status == 'atlikta' %}{{ icon("check") }}{% else %}{{ icon("wrench") }}{% endif %}</span>{% if loop.first and ks|length > 1 %}<i class="tp-n">{{ ks|length }}</i>{% endif %}</a>
+  {%- else %}<a class="c2-task st-{{ k.status }}" href="{{ k.url }}" data-pk="task" data-d="{{ kd }}" data-t="{{ k.time }}" data-pt="{{ k.title }}" data-ps="{{ k.label }}{% if k.time %} · {{ k.time }}{% endif %}" data-st="{{ k.status }}"{% if k.label == 'laisva' %} data-free="1"{% endif %}{% if not loop.first %} hidden{% endif %} style="left:calc(var(--w) * {{ k.day_index }})" aria-label="Užduotis: {{ k.title }}">{{ icon("wrench") }}{% if loop.first and ks|length > 1 %}<i class="tp-n">{{ ks|length }}</i>{% endif %}</a>{% endif %}
+  {%- endfor %}{% endfor %}
   {%- for b in (r.bars if not occ else []) %}
   <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}{% if admin_names %} gx ch-{{ b.stay.channel }}{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
-     data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
+     data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" data-pk="bar"
+     data-from="{{ b.stay.check_in.date().isoformat() }}" data-to="{{ b.stay.check_out.date().isoformat() }}"
+     data-pt="{% if admin_names and b.stay.guest_name %}{{ b.stay.guest_name }}{% else %}Svečiai: {{ b.guests_long }}{% endif %}" data-ps="{{ b.stay.check_in.strftime('%m-%d %H:%M') }} → {{ b.stay.check_out.strftime('%m-%d %H:%M') }} · {{ b.nights }}"{% if admin_names %} data-ch="{{ b.stay.channel }}"{% endif %}
      style="left:calc(var(--w) * {{ b.left }}{% if not b.cut_left %} + 2px{% endif %});width:calc(var(--w) * {{ b.width }} - {% if b.cut_left %}2px{% else %}4px{% endif %})"
      aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}">{% if admin_names and not b.cut_left and cal_style not in ('ramus', 'juosta') %}{% with ch=b.stay.channel %}{% include "_ch_badge.html" %}{% endwith %}{% endif %}<span class="bl">{{ b.label }}</span></a>
   {%- endfor %}
@@ -34,6 +40,9 @@
   {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas'}.get(m.status, '') %}
   <{{ 'a' if m.url else 'span' }} class="c2-mk st-{{ m.status }}{% if m.fast %} fast{% endif %}{% if not r.mine %} theirs{% endif %}{% if m.label == 'nepriskirta' %} free{% endif %}"
      {% if m.url %}href="{{ m.url }}"{% endif %} style="left:calc(var(--w) * {{ m.day_index }})"
+     data-pk="clean" data-t="{{ m.time }}" data-d="{{ chunk.cols[m.day_index].day.isoformat() if 0 <= m.day_index < chunk.cols|length else '' }}" data-st="{{ m.status }}"
+     data-pt="Valymas{% if m.label and m.label != 'nepriskirta' %} · {{ m.label }}{% elif m.label %} · nepriskirta{% endif %}" data-ps="{{ m.time }}{% if what %} · {{ what }}{% endif %}{% if m.fast %} · svečiai atvyksta tą pačią dieną{% endif %}"
+     data-who="{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% elif m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% endif %}"
      {% if m.label %}title="Valo: {{ m.label }}"{% endif %}
      aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, valo: {{ m.label }}{% endif %}">
     {% if cal_style == 'ramus' %}<span class="dmk">{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% elif m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% else %}·{% endif %}</span>

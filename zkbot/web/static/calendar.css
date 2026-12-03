@@ -229,3 +229,38 @@
 .chb em{font-style:normal;color:#4b9be0}
 .chb-airbnb{color:#e0565b}.chb-vrbo{color:#2a5bd7}.chb-expedia{color:#c99a06}.chb-other{color:#6b7a70}
 .chb-direct{color:#3b82f6}.chb svg{width:12px;height:12px;stroke-width:2.4}.rbar .chb svg{width:14px;height:14px}
+
+/* ---- day chooser: everything in one day cell, large, grown out of the tapped cell ---- */
+.c2-task[hidden]{display:none}
+.tp-n{position:absolute;top:-7px;right:-9px;min-width:16px;height:16px;line-height:16px;border-radius:99px;background:var(--ink,#1a1d12);color:#fff;
+  font-style:normal;font-size:10.5px;font-weight:800;text-align:center;padding:0 3px;box-shadow:0 0 0 1.5px var(--paper,#fff)}
+.c2-task{overflow:visible}
+.pk{position:fixed;inset:0;z-index:80}
+.pk-bg{position:absolute;inset:0;background:rgba(20,22,12,.38);opacity:0;transition:opacity .16s}
+.pk.on .pk-bg{opacity:1}
+.pk-card{position:absolute;background:var(--paper,#fff);color:var(--ink,#1a1d12);border-radius:20px;padding:8px;box-shadow:0 14px 40px rgba(0,0,0,.3);
+  transform:scale(.35);opacity:0;transition:transform .2s cubic-bezier(.2,.9,.3,1.15),opacity .14s}
+.pk.on .pk-card{transform:none;opacity:1}
+@media(prefers-reduced-motion:reduce){.pk-card,.pk-bg{transition:none}}
+.pk-h{padding:8px 10px 6px;font-size:15px;font-weight:700;color:var(--soft,#666)}
+.pk-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 10px;border:0;border-radius:14px;background:none;
+  font:inherit;color:inherit;text-align:left;cursor:pointer}
+.pk-row+.pk-row{border-top:1px solid var(--line,#e5e3d3)}
+.pk-row:active{background:var(--green-soft,#e7e8d6)}
+.pk-t{flex:1;min-width:0;display:grid;line-height:1.25}
+.pk-t small{font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--soft,#666)}
+.pk-t b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk-t span{font-size:15px;color:var(--soft,#666)}
+.pk-chev{width:20px;height:20px;flex:none;fill:none;stroke:var(--soft,#666);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pk-ic{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;font-weight:800;font-size:16px}
+.pk-bar{border-radius:9px;background:#54a18a;border-left:6px solid #54a18a}
+.pk-bar.ch-airbnb{border-left-color:#ff6b70}.pk-bar.ch-booking{border-left-color:#1f3f8f}.pk-bar.ch-direct{border-left-color:#8fd3ff}.pk-bar.ch-vrbo{border-left-color:#2a5bd7}
+.pk-clean{background:var(--paper,#fff);box-shadow:inset 0 0 0 2.5px var(--green,#3d4224)}
+.pk-clean.st-vyksta{background:#d99a0f;color:#fff;box-shadow:none}
+.pk-clean.st-baigta{background:var(--green2,#5b6139);color:#fff;box-shadow:none}
+.pk-clean.st-problema{background:var(--red,#b3261e);color:#fff;box-shadow:none}
+.pk-clean.st-planuojamas{box-shadow:none;border:2px dashed var(--line,#ccc);color:var(--soft,#666)}
+.pk-task{background:#e3a21a;color:#fff}
+.pk-task.free{background:var(--paper,#fff);color:var(--orange,#c4570f);box-shadow:inset 0 0 0 2.5px var(--orange,#c4570f)}
+.pk-task.st-atlikta{background:var(--green2,#5b6139)}
+.pk-task svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}

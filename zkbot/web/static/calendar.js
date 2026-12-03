@@ -127,5 +127,87 @@
     if (e.key === 'Escape') document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   });
 
+  // ---- a day cell with several things in it: tap anywhere in it and a large chooser pops out ----
+  const esc = t => String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const WDL = ['Sk', 'Pr', 'An', 'Tr', 'Kt', 'Pn', 'Št'];
+  function dayAt(x) {
+    for (const d of box.querySelectorAll('.c2-head .c2-day')) {
+      const r = d.getBoundingClientRect();
+      if (x >= r.left && x < r.right) return d.dataset.date;
+    }
+    return null;
+  }
+  function itemsIn(row, day) {
+    const out = [];
+    row.querySelectorAll('[data-pk]').forEach(el => {
+      const k = el.dataset.pk;
+      if (!el.dataset.sheet && !el.href) return;   // nothing to open (someone else's cleaning)
+      if (k === 'bar' ? (el.dataset.from <= day && day <= el.dataset.to) : el.dataset.d === day) out.push(el);
+    });
+    const order = { bar: 0, clean: 1, task: 2 };
+    out.sort((a, b) => order[a.dataset.pk] - order[b.dataset.pk] || (a.dataset.from || a.dataset.t || '').localeCompare(b.dataset.from || b.dataset.t || ''));
+    return out;
+  }
+  function activate(el) {
+    if (el.dataset.sheet) openSheet(el.dataset.sheet);
+    else if (el.href) location.href = el.href;
+  }
+  let picker = null;
+  function closePicker() {
+    if (!picker) return;
+    const p = picker; picker = null;
+    p.classList.remove('on');
+    setTimeout(() => p.remove(), calm ? 0 : 160);
+  }
+  function showPicker(items, row, day, x, y) {
+    closePicker();
+    const name = row.querySelector('.c2-nt b');
+    const d = new Date(day + 'T12:00:00');
+    const head = (name ? name.textContent : '') + ' · ' + WDL[d.getDay()] + ' ' + day.slice(5);
+    const rows = items.map((el, i) => {
+      const k = el.dataset.pk;
+      let ic;
+      if (k === 'bar') ic = '<span class="pk-ic pk-bar' + (el.dataset.ch ? ' ch-' + esc(el.dataset.ch) : '') + '"></span>';
+      else if (k === 'clean') ic = '<span class="pk-ic pk-clean st-' + esc(el.dataset.st) + '">' + esc(el.dataset.who || '') + '</span>';
+      else ic = '<span class="pk-ic pk-task st-' + esc(el.dataset.st) + (el.dataset.free ? ' free' : '') + '">' + (el.querySelector('svg') ? el.querySelector('svg').outerHTML : '') + '</span>';
+      const what = k === 'bar' ? 'Rezervacija' : k === 'clean' ? 'Valymas' : 'Užduotis';
+      return '<button type="button" class="pk-row" data-i="' + i + '">' + ic + '<span class="pk-t"><small>' + what + '</small><b>' +
+        esc(k === 'clean' ? el.dataset.pt.replace(/^Valymas · /, '') : el.dataset.pt) + '</b><span>' + esc(el.dataset.ps) + '</span></span>' +
+        '<svg class="pk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>';
+    }).join('');
+    const p = document.createElement('div');
+    p.className = 'pk';
+    p.innerHTML = '<div class="pk-bg"></div><div class="pk-card" role="dialog" aria-label="' + esc(head) + '"><div class="pk-h">' + esc(head) + '</div>' + rows + '</div>';
+    document.body.append(p);
+    const card = p.querySelector('.pk-card');
+    const vw = window.innerWidth, vh = window.innerHeight, w = Math.min(340, vw - 24);
+    card.style.width = w + 'px';
+    const h = card.offsetHeight;
+    const left = Math.max(12, Math.min(vw - w - 12, x - w / 2));
+    const top = Math.max(12, Math.min(vh - h - 90, y - h / 2));
+    card.style.left = left + 'px'; card.style.top = top + 'px';
+    card.style.transformOrigin = (x - left) + 'px ' + (y - top) + 'px';   // grows out of the tapped cell
+    p.querySelector('.pk-bg').addEventListener('click', closePicker);
+    p.querySelectorAll('.pk-row').forEach(b => b.addEventListener('click', () => { const el = items[+b.dataset.i]; closePicker(); activate(el); }));
+    picker = p;
+    requestAnimationFrame(() => p.classList.add('on'));
+  }
+  box.addEventListener('click', e => {
+    const row = e.target.closest('.c2-row[data-row]');
+    if (!row || row.classList.contains('c2-head') || e.target.closest('.c2-name')) return;
+    const day = dayAt(e.clientX);
+    if (!day) return;
+    const items = itemsIn(row, day);
+    if (items.length < 2) {
+      // one thing in the cell: tapping anywhere in the cell opens it
+      if (items.length === 1 && !e.target.closest('[data-pk]')) { e.preventDefault(); e.stopPropagation(); activate(items[0]); }
+      return;
+    }
+    e.preventDefault(); e.stopPropagation();
+    showPicker(items, row, day, e.clientX, e.clientY);
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePicker(); });
+  window.addEventListener('popstate', closePicker);
+
   goToday(false); updateToday(); updateMonth();
 })();
