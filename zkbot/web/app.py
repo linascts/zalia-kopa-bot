@@ -16,6 +16,7 @@ import os
 import secrets
 import time
 from collections import defaultdict
+from contextvars import ContextVar
 from datetime import date, datetime, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable
@@ -168,8 +169,11 @@ def create_app(ctx: Ctx) -> FastAPI:
     # Property names as cleaners know them: "Krokuvos 60 (Linas)" -> "Krokuvos 60".
     env.filters["short"] = lambda n: " ".join(re.sub(r"\s*\([^)]*\)", "", n or "").split()) or (n or "")
 
+    _req: ContextVar[Request | None] = ContextVar("zk_request", default=None)   # for menu badges in render()
+
     @app.middleware("http")
     async def cache_headers(request: Request, call_next):
+        _req.set(request)
         resp = await call_next(request)
         if request.url.path.startswith("/static/"):
             resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if request.query_params.get("v")
@@ -199,7 +203,12 @@ def create_app(ctx: Ctx) -> FastAPI:
         if (name.startswith("admin_") and name != "admin_login.html") or kw.get("admin") is True:  # badges in the menu
             kw.setdefault("chat_unread", chat.unread_admin_total(S.db))
             kw.setdefault("notif_unread", notifs.unread(S.db, None))
-            kw.setdefault("tasks_open", S.db.execute("SELECT COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma')").fetchone()[0])
+            if "tasks_open" not in kw:   # the badge counts my open tasks and the ones nobody has, not everyone's
+                me = admin_person(_req.get()) if _req.get() is not None else None
+                kw["tasks_open"] = S.db.execute(
+                    "SELECT COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma') AND "
+                    + ("(assignee_id=? OR (assignee_id IS NULL AND COALESCE(ext_name,'')=''))" if me else "1"),
+                    (me,) if me else ()).fetchone()[0]
         elif kw.get("c") is not None:
             kw.setdefault("roles", tk.roles_of(kw["c"]))
             if "tab" in kw:

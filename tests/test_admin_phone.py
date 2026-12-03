@@ -212,6 +212,7 @@ def test_phone_tasks_mine_first_red_only_mine_and_search(env):
     assert " urgent" in row("Mano skubus") and " urgent" not in row("Jurgos skubus") and "urg-other" in row("Jurgos skubus")
     assert 'data-mine' in row("Senas darbas") and f'data-who="{jurga}"' in row("Jurgos skubus")
     assert 'data-q="jurgos skubus' in page
+    assert 'Užduotys</span><i class="tab-badge" aria-label="2">' in page   # the badge counts mine, not all 3
     # "Aš esu": I can say who I am; then Jurga's tasks are "mine"
     c.post("/admin/as", data={"person_id": str(jurga)})
     page = c.get("/admin/uzduotys", headers=IPHONE).text
