@@ -1,3 +1,5 @@
+{% if scope and scope.can and not scope_in_bar %}<a class="scope-tg{% if scope.on %} on{% endif %}" href="/admin/apimtis?v={{ 'visi' if scope.on else 'mano' }}&amp;back={{ scope.back|urlencode }}"
+   aria-label="{% if scope.on %}Rodomi tik mano butai. Rodyti visus{% else %}Rodomi visi butai. Rodyti tik mano{% endif %}">{{ icon("user" if scope.on else "users") }}<span>{{ "Mano" if scope.on else "Visi" }}</span></a>{% endif %}
 <a class="iconbtn icononly bell{% if notif_unread %} has{% endif %}" href="{{ bell_url or '/pranesimai' }}" aria-label="Pranešimai{% if notif_unread %}: {{ notif_unread }} neperskaityti{% endif %}">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
   {% if notif_unread %}<i class="bell-n">{{ notif_unread if notif_unread < 100 else "99+" }}</i>{% endif %}

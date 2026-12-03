@@ -66,6 +66,7 @@ MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis",
 COOKIE = "zk"
 CAL_COOKIE = "zk_cal"
 CALSTYLE_COOKIE = "zk_calstyle"  # admin calendar look: dabar | ramus | juosta
+SCOPE_COOKIE = "zk_scope"  # admin: "mano" = only the apartments I look after, else everything
 VIEW_COOKIE = "zk_view"  # admin: "pilnas" = desktop pages on a phone, "telefonas" = phone pages anywhere
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 
@@ -201,14 +202,21 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def render(name: str, **kw) -> HTMLResponse:
         if (name.startswith("admin_") and name != "admin_login.html") or kw.get("admin") is True:  # badges in the menu
-            kw.setdefault("chat_unread", chat.unread_admin_total(S.db))
+            req = _req.get()
+            me = admin_person(req) if req is not None else None
+            mine = my_listings(req) if req is not None else None
+            kw.setdefault("scope", {"on": mine is not None, "can": bool(me) and len(admin_people()) > 1,
+                                    "back": (req.url.path + ("?" + req.url.query if req.url.query else "")) if req is not None else "/admin"})
+            if "chat_unread" not in kw:
+                kw["chat_unread"] = (chat.unread_admin_total(S.db) if mine is None else
+                                     sum(n for rid, n in S.db.execute(
+                                         "SELECT reservation_id, COUNT(*) FROM messages WHERE cleaner_id IS NOT NULL "
+                                         "AND read_at IS NULL GROUP BY reservation_id") if rid_in_scope(rid, mine, me)))
             kw.setdefault("notif_unread", notifs.unread(S.db, None))
             if "tasks_open" not in kw:   # the badge counts my open tasks and the ones nobody has, not everyone's
-                me = admin_person(_req.get()) if _req.get() is not None else None
-                kw["tasks_open"] = S.db.execute(
-                    "SELECT COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma') AND "
-                    + ("(assignee_id=? OR (assignee_id IS NULL AND COALESCE(ext_name,'')=''))" if me else "1"),
-                    (me,) if me else ()).fetchone()[0]
+                rows = [x for x in tk.listing(S.db, open_only=True, limit=1000)
+                        if (x.assignee_id == me if me else True) or (not x.assignee_id and not x.ext_name)]
+                kw["tasks_open"] = sum(1 for x in rows if task_in_scope(x, mine, me))
         elif kw.get("c") is not None:
             kw.setdefault("roles", tk.roles_of(kw["c"]))
             if "tab" in kw:
@@ -246,11 +254,43 @@ def create_app(ctx: Ctx) -> FastAPI:
                 return s["person_id"]
         except (IndexError, KeyError):
             pass
-        # a PIN login knows its person; the password login is the owner: the administrator who isn't also
-        # a handyman (or simply the only administrator); a cleaner with admin rights is never the owner
-        admins = [x for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)]
-        owners = [x["id"] for x in admins if not ({"valytoja", "meistras"} & tk.roles_of(x))]
-        return owners[0] if len(owners) == 1 else admins[0]["id"] if len(admins) == 1 and not owners else None
+        # a PIN login knows its person; the password login is the owner: the first administrator added who
+        # isn't also a handyman (or simply the only administrator); a cleaner with admin rights is never the owner.
+        # Other administrators log in with their own PIN.
+        admins = sorted((x for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)),
+                        key=lambda x: x["id"])
+        owners = [x["id"] for x in admins if "meistras" not in tk.roles_of(x)]
+        return owners[0] if owners else admins[0]["id"] if len(admins) == 1 else None
+
+    def admin_people():
+        return [x for x in S.cleaners() if "admin" in tk.roles_of(x)]
+
+    def my_listings(request: Request | None) -> set[str] | None:
+        """"Mano butai": every listing ID of the apartments I look after and of those nobody looks after;
+        None = show everything (the switch is off, or the login isn't a known administrator)."""
+        if request is None or request.cookies.get(SCOPE_COOKIE) != "mano":
+            return None
+        me = admin_person(request)
+        if not me:
+            return None
+        owners = S.property_admins()
+        return S.expand({l["listing_id"] for l in S.listings() if owners.get(l["listing_id"]) in (None, me)})
+
+    def task_in_scope(x, mine: set[str] | None, me: int | None) -> bool:
+        if mine is None:
+            return True
+        if x.listing_id:
+            return x.listing_id in mine
+        return x.assignee_id in (None, me) or bool(x.ext_name)   # office to-dos: mine and the free ones
+
+    def rid_in_scope(rid: str, mine: set[str] | None, me: int | None) -> bool:
+        if mine is None:
+            return True
+        if rid.startswith("task-") and rid[5:].isdigit():
+            x = tk.get(S.db, int(rid[5:]))
+            return bool(x) and task_in_scope(x, mine, me)
+        job = S.get(rid)
+        return not job or job.listing_id in mine
 
     def throttled(request: Request) -> bool:
         ip = request.client.host if request.client else "?"
@@ -1071,6 +1111,10 @@ def create_app(ctx: Ctx) -> FastAPI:
             items.append({**meta, "unread": r["unread"], "mine": r["last_from"] is None,
                           "text": r["last_text"] or ("Nuotrauka" if r["last_photo"] else ""), "photo": bool(r["last_photo"]),
                           "at": datetime.fromisoformat(r["last_at"])})
+        mine = my_listings(request)
+        if mine is not None:
+            me = admin_person(request)
+            items = [i for i in items if rid_in_scope(i["rid"], mine, me)]
         counts = {"visi": len(items), "neskaityti": sum(1 for i in items if i["unread"]),
                   "valymai": sum(1 for i in items if i["kind"] == "job"), "uzduotys": sum(1 for i in items if i["kind"] == "task")}
         if rodyti == "neskaityti":
@@ -1213,6 +1257,23 @@ def create_app(ctx: Ctx) -> FastAPI:
                      httponly=True, samesite="lax", secure=ctx.secure_cookies)
         return r
 
+    @app.get("/admin/apimtis")
+    def admin_scope(request: Request, v: str = "visi", back: str = "/admin"):
+        """The "Mano butai / Visi" switch in the admin header."""
+        admin_guard(request)
+        r = RedirectResponse(back if back.startswith("/admin") else "/admin", status_code=303)
+        r.set_cookie(SCOPE_COOKIE, "mano" if v == "mano" else "visi", max_age=365 * 24 * 3600, httponly=True,
+                     samesite="lax", secure=ctx.secure_cookies)
+        return r
+
+    @app.post("/admin/objektai/{lid}/admin")
+    def admin_property_admin(request: Request, lid: str, admin_id: str = Form("")):
+        """Which administrator mainly looks after this apartment."""
+        admin_guard(request)
+        pid = int(admin_id) if admin_id.isdigit() and any(p["id"] == int(admin_id) for p in admin_people()) else None
+        S.set_property_admin(S.canonical(lid), pid)
+        return RedirectResponse(f"/admin/objektai#{S.canonical(lid)}", status_code=303)
+
     @app.get("/admin/daugiau")
     def admin_more(request: Request):
         admin_guard(request)
@@ -1251,9 +1312,12 @@ def create_app(ctx: Ctx) -> FastAPI:
         listings = S.listings()
         regions = sorted({region_of(l["city"]) for l in listings if l["city"]})
         ids = {l["listing_id"] for l in listings if region_of(l["city"]) == region} if region else None
+        mine = my_listings(request)
+        if mine is not None:
+            ids = {l["listing_id"] for l in listings if l["listing_id"] in mine and (ids is None or l["listing_id"] in ids)}
 
         def keep(j: Job) -> bool:
-            return not region or region_of(j.city) == region
+            return (not region or region_of(j.city) == region) and (mine is None or j.listing_id in mine)
 
         lo, _ = day_bounds(first)
         _, hi = day_bounds(min(last, horizon + timedelta(days=1)))
@@ -1353,11 +1417,12 @@ def create_app(ctx: Ctx) -> FastAPI:
                     b.label = b.stay.guest_name
                 b.job_label = "Atidaryti valymą"
 
-    def admin_chunk(start: date, region: str, rodyti: str) -> tuple:
+    def admin_chunk(start: date, region: str, rodyti: str, mine: set[str] | None = None) -> tuple:
         """Two weeks of the whole-farm calendar: every apartment, cleanings with who cleans, tasks."""
         today = ctx.now().date()
         names = cleaner_names()
-        listings = [l for l in S.listings() if not region or region_of(l["city"]) == region]
+        listings = [l for l in S.listings() if (not region or region_of(l["city"]) == region)
+                    and (mine is None or l["listing_id"] in mine)]
         ids = {l["listing_id"] for l in listings}
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
         hi = lo + timedelta(days=CHUNK)
@@ -1396,7 +1461,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         lo, hi = chunk_bounds(today)
         if not lo <= start <= hi:
             return Response(status_code=204)
-        cols, rows = admin_chunk(start, regionas, rodyti)
+        cols, rows = admin_chunk(start, regionas, rodyti, my_listings(request))
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
                       chunk_days=CHUNK, fragments=True, occ=rodyti == "uzduotys", admin_names=True,
                       cal_style=cal_style(request))
@@ -1410,8 +1475,9 @@ def create_app(ctx: Ctx) -> FastAPI:
         if phone(request):
             starts = [today - timedelta(days=CHUNK), today, today + timedelta(days=CHUNK)]
             chunks = []
+            mine = my_listings(request)
             for st_ in starts:
-                cols, rows = admin_chunk(st_, regionas, rodyti)
+                cols, rows = admin_chunk(st_, regionas, rodyti, mine)
                 chunks.append({"start": st_, "cols": cols, "rows": rows, "by_id": {r.listing_id: r for r in rows}})
             seen: dict[str, set[str]] = {}
             for ch in chunks:
@@ -1708,6 +1774,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             _, hi = day_bounds(ctx.now().date() + timedelta(days=BROWSE_DAYS))
             teams = S.teams()
             return render("admin_props_m.html", atab="daugiau", by_city=sorted(by_city.items()), names=names,
+                          admins=admin_people(), owners=S.property_admins(), me=admin_person(request),
                           cleaners=job_cleaners(), n=len(ls), units=S.units(), error=klaida, ok=ok, teams=teams,
                           n_suggest=len(units_mod.suggest(raw, S.stays_overlapping(lo, hi))),
                           unassigned=sum(1 for l in ls if not teams.get(l["listing_id"])))
@@ -2209,11 +2276,12 @@ def create_app(ctx: Ctx) -> FastAPI:
         chips, a person picker and a search box filter the list right in the browser."""
         people = task_people()
         me = admin_person(request)
-        open_all = tk.listing(S.db, open_only=True, limit=500)
+        mine = my_listings(request)
+        open_all = [x for x in tk.listing(S.db, open_only=True, limit=500) if task_in_scope(x, mine, me)]
         known = {p["id"] for p in people}
         extra = {x.assignee_id: x.assignee for x in open_all if x.assignee_id and x.assignee_id not in known}
         done = busena == "atliktos"
-        rows = [x for x in tk.listing(S.db, limit=150) if not x.open][:80] if done else open_all
+        rows = [x for x in tk.listing(S.db, limit=300) if not x.open and task_in_scope(x, mine, me)][:80] if done else open_all
         today = ctx.now().date()
         cards = [task_card(x) for x in rows]
         far = datetime.max.replace(tzinfo=TZ)

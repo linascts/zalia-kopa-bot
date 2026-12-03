@@ -258,3 +258,41 @@ def test_phone_reports_time_off_and_inventory(env):
     inv = c.get("/admin/inventorius", headers=IPHONE).text
     assert "Inventorius" in inv and "Likučiai" in inv and 'class="tabs five"' in inv
     assert 'class="tabs five"' not in c.get("/admin/ataskaitos").text   # a computer keeps the table pages
+
+
+def test_admins_switch_between_my_apartments_and_all(env):
+    from zkbot import chat, tasks as tk
+    c, store, _ = env
+    guesty(store)
+    linas = store.add_cleaner("Linas", "x", "Vilnius")
+    aiste = store.add_cleaner("Aistė", "x2", "Kaunas")
+    store.db.execute("UPDATE cleaners SET roles='admin' WHERE id IN (?,?)", (linas, aiste)); store.db.commit()
+    admin(c)   # the password login: the first administrator, Linas
+    # each apartment gets the administrator who looks after it
+    assert c.post("/admin/objektai/L2/admin", data={"admin_id": str(linas)}, follow_redirects=False).status_code == 303
+    c.post("/admin/objektai/L1/admin", data={"admin_id": str(aiste)})
+    assert store.property_admins() == {"L2": linas, "L1": aiste}
+    assert 'id="sh-adm"' in c.get("/admin/objektai", headers=IPHONE).text
+    tk.create(store.db, "L1", "Aistės bute", "", "kita", False, None, "x", NOW)
+    tk.create(store.db, "L2", "Lino bute", "", "kita", False, None, "x", NOW)
+    chat.add(store.db, "A", store.get("A").cleaner_id, "Žinutė iš Kauno", None, NOW)
+    chat.add(store.db, "B", store.get("B").cleaner_id, "Žinutė iš Vilniaus", None, NOW)
+    page = c.get("/admin/uzduotys", headers=IPHONE).text
+    assert "Aistės bute" in page and "Lino bute" in page and 'class="scope-tg"' in page   # everything by default
+    # one tap: only mine
+    r = c.get("/admin/apimtis?v=mano&back=/admin/uzduotys", follow_redirects=False)
+    assert r.headers["location"] == "/admin/uzduotys"
+    page = c.get("/admin/uzduotys", headers=IPHONE).text
+    assert "Lino bute" in page and "Aistės bute" not in page and 'class="scope-tg on"' in page
+    assert 'Užduotys</span><i class="tab-badge" aria-label="1">' in page and 'aria-label="1">1</i>' in page
+    inbox = c.get("/admin/pokalbiai", headers=IPHONE).text
+    assert "Žinutė iš Vilniaus" in inbox and "Žinutė iš Kauno" not in inbox
+    board = c.get("/admin?d=2026-12-01", headers=IPHONE).text
+    assert "Krokuvos 60" in board and "Dovydaitis" not in board
+    cal = c.get("/admin/kalendorius", headers=IPHONE).text
+    assert "Krokuvos 60" in cal and "Dovydaitis" not in cal
+    # and back to everything
+    c.get("/admin/apimtis?v=visi&back=/admin/uzduotys")
+    assert "Aistės bute" in c.get("/admin/uzduotys", headers=IPHONE).text
+    # an outside address is never a redirect target
+    assert c.get("/admin/apimtis?v=mano&back=https://kitur.lt", follow_redirects=False).headers["location"] == "/admin"

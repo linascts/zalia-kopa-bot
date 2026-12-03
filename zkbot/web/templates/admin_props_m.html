@@ -32,6 +32,10 @@
           <button type="button" class="pchip key{% if not l.access_info %} empty{% endif %}" data-msheet="sh-acc" data-assign="/admin/objektai/{{ l.listing_id }}"
                   data-cur="{{ teams.get(l.listing_id, [])|join(',') }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
             {{ icon("key") }}Patekimas</button>
+          {% if admins|length > 1 %}{% set own = owners.get(l.listing_id) %}
+          <button type="button" class="pchip adm{% if not own %} empty{% elif own == me %} me{% endif %}" data-msheet="sh-adm" data-assign="/admin/objektai/{{ l.listing_id }}/admin"
+                  data-cur="{{ own or '' }}" data-title="{{ l.listing_name|short }}" aria-label="Prižiūri: {{ names.get(own, 'niekas') if own else 'niekas' }}">
+            {{ icon("user") }}{% if own %}{{ names.get(own, '?') }}{% else %}Prižiūri?{% endif %}</button>{% endif %}
           <a class="pchip icon" href="/admin/atmintine/{{ l.listing_id }}" aria-label="Buto atmintinė">{{ icon("book") }}</a>
         </div>
       </div>
@@ -60,6 +64,18 @@
     <p class="hint"><b>Viena valytoja</b> – visi buto valymai jos. <b>Kelios</b> – jos pasidalina pačios: naujas valymas laisvas, visos gauna pranešimą, kuri pirma paspaudžia „Imu“, tos ir valymas. Jei niekas nepaims iki išvakarių, gausite pranešimą.</p>
     <button class="big">{{ icon("check") }} Išsaugoti</button>
   </form>
+</div></div>
+
+<div class="sheet" id="sh-adm" role="dialog" aria-label="Kuris administratorius prižiūri"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Kas prižiūri?<span class="sheet-sub" data-assign-title></span></h3>
+  <form method="post" action="" class="pick-list" data-autosubmit-radio>
+    {% for p in admins %}
+    <label class="pl"><input type="radio" name="admin_id" value="{{ p.id }}"><span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}</b>{{ icon("check", "tick") }}</label>
+    {% endfor %}
+    <label class="pl"><input type="radio" name="admin_id" value=""><span class="av free">?</span><b>Niekas<small class="pl-sub">butą mato visi administratoriai</small></b>{{ icon("check", "tick") }}</label>
+  </form>
+  <p class="hint">Kai viršuje įjungta „Mano“, matote tik savo butus ir tuos, kurių niekas neprižiūri.</p>
 </div></div>
 
 <div class="sheet" id="sh-acc" role="dialog" aria-label="Patekimas"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">

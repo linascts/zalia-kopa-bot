@@ -166,6 +166,9 @@ class Store:
             self.db.execute("ALTER TABLE listings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         if "unit_id" not in lcols:
             self.db.execute("ALTER TABLE listings ADD COLUMN unit_id INTEGER")
+        if "admin_id" not in {r[1] for r in self.db.execute("PRAGMA table_info(properties)")}:
+            # the administrator who mainly looks after this apartment ("Mano butai")
+            self.db.execute("ALTER TABLE properties ADD COLUMN admin_id INTEGER")
         if "person_id" not in {r[1] for r in self.db.execute("PRAGMA table_info(sessions)")}:
             # an admin session opened with a person's PIN remembers who it is (for "Mano" tasks)
             self.db.execute("ALTER TABLE sessions ADD COLUMN person_id INTEGER")
@@ -378,6 +381,15 @@ class Store:
         self.db.execute("DELETE FROM property_cleaners WHERE listing_id=?", (listing_id,))
         self.db.executemany("INSERT INTO property_cleaners VALUES (?,?)", [(listing_id, i) for i in ids])
         self.db.commit()
+
+    def set_property_admin(self, listing_id: str, person_id: int | None) -> None:
+        self.db.execute("INSERT OR IGNORE INTO properties (listing_id) VALUES (?)", (listing_id,))
+        self.db.execute("UPDATE properties SET admin_id=? WHERE listing_id=?", (person_id, listing_id))
+        self.db.commit()
+
+    def property_admins(self) -> dict[str, int]:
+        """Apartment -> the administrator who looks after it (apartments with one only)."""
+        return {r[0]: r[1] for r in self.db.execute("SELECT listing_id, admin_id FROM properties WHERE admin_id IS NOT NULL")}
 
     def property_team(self, listing_id: str) -> list[int]:
         """Everyone who cleans this apartment (active people only)."""
