@@ -57,3 +57,28 @@ def test_cleaner_cannot_open_admin_phone_pages(env):
     for url in ("/admin/daugiau", "/admin/kalendorius/dalis?nuo=2026-12-15", "/admin/vaizdas"):
         r = c.get(url, follow_redirects=False)
         assert r.status_code in (303, 401, 404)
+
+
+def test_guest_names_only_on_admin_pages(env):
+    from datetime import timedelta
+    from zkbot.guesty import guest_name
+    from zkbot.turnovers import Stay
+    c, store, _ = env
+    guesty(store)
+    assert guest_name({"guest": {"fullName": "Jonas Petraitis"}}) == "Jonas Petraitis"
+    assert guest_name({"guests": [{"firstName": "Ona", "lastName": "Ona"}, {"isMainGuest": True, "fullName": "Rasa K"}]}) == "Rasa K"
+    j = store.get("B")  # Krokuvos 60, Jurga, next guests "N"
+    d = j.window_end
+    store.upsert_stay(Stay("N", "L2", "Krokuvos 60", "Vilnius", d, d + timedelta(days=2), "confirmed", "airbnb",
+                           adults=2, guest_name="Jonas Petraitis"))
+    # the cleaner never sees it
+    c.post("/prisijungti", data={"pin": "1937"})
+    for url in ("/", "/?d=2026-12-01", "/darbas/B", "/kalendorius", "/kalendorius/dalis?nuo=2026-12-15"):
+        assert "Petraitis" not in c.get(url).text, url
+    c.get("/atsijungti")
+    # the admin does, in the calendar (phone and desktop), on the board and on the cleaning
+    admin(c)
+    assert "Jonas Petraitis" in c.get("/admin/kalendorius", headers=IPHONE).text
+    assert "Jonas Petraitis" in c.get("/admin/kalendorius").text
+    assert "Jonas Petraitis" in c.get("/admin", headers=IPHONE).text
+    assert "Jonas Petraitis" in c.get("/admin/darbas/B", headers=IPHONE).text

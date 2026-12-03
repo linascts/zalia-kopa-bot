@@ -228,7 +228,7 @@ def test_admin_calendar_shows_all_grouped_and_filters_by_region(env):
 def test_no_guest_names_or_contacts_reach_the_pages(env):
     c, store = env
     cols = {r[1] for r in store.db.execute("PRAGMA table_info(stays)")}
-    assert not cols & {"guest", "guest_name", "name", "email", "phone"}
+    assert not cols & {"guest", "name", "email", "phone"}  # only guest_name, for admin pages (see test_admin_phone)
 
 
 def test_owner_tag_is_kept_when_names_would_clash():

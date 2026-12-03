@@ -25,10 +25,10 @@
   {%- endif %}
   {%- for k in r.tasks %}<a class="c2-task st-{{ k.status }}" href="{{ k.url }}" style="left:calc(var(--w) * {{ k.day_index }})" title="{{ k.title }}{% if k.time %} · {{ k.time }}{% endif %} · {{ k.label }}" aria-label="Užduotis: {{ k.title }}">{{ icon("wrench") }}</a>{% endfor %}
   {%- for b in (r.bars if not occ else []) %}
-  <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
+  <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}{% if admin_names %} chx ch-{{ b.stay.channel }}{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      style="left:calc(var(--w) * {{ b.left }}{% if not b.cut_left %} + 2px{% endif %});width:calc(var(--w) * {{ b.width }} - {% if b.cut_left %}2px{% else %}4px{% endif %})"
-     aria-label="Svečiai: {{ b.guests_long }}">{{ b.label }}</a>
+     aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}">{{ b.label }}</a>
   {%- endfor %}
   {%- for m in r.markers %}
   {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas'}.get(m.status, '') %}
@@ -48,7 +48,8 @@
 {% for r in chunk.rows %}{% for b in (r.bars if not occ else []) %}
 <div class="sheet" id="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" role="dialog" aria-label="Rezervacija"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
-  <h3>{{ r.name }}</h3>
+  {% if admin_names %}<span class="sheet-ch ch-{{ b.stay.channel }}">{{ b.channel_label }}</span>{% endif %}
+  <h3>{% if admin_names and b.stay.guest_name %}{{ b.stay.guest_name }}<small class="sheet-sub">{{ r.name }}</small>{% else %}{{ r.name }}{% endif %}</h3>
   <div class="srow"><span>Atvyksta</span><b>{{ b.check_in_text }}</b></div>
   <div class="srow"><span>Išvyksta</span><b>{{ b.check_out_text }}</b></div>
   <div class="srow"><span>Trukmė</span><b>{{ b.nights }}</b></div>

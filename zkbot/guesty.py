@@ -198,6 +198,29 @@ def _count(seg: dict[str, Any], key: str) -> int:
         return 0
 
 
+def guest_name(r: dict[str, Any]) -> str:
+    """The main guest's name as Guesty shows it (for the admin calendar only)."""
+    def name_of(g: Any) -> str:
+        if not isinstance(g, dict):
+            return ""
+        full = g.get("fullName") or g.get("name") or " ".join(
+            x for x in (g.get("firstName"), g.get("lastName")) if isinstance(x, str) and x)
+        return full.strip() if isinstance(full, str) else ""
+    for key in ("guest", "mainGuest", "primaryGuest"):
+        if n := name_of(r.get(key)):
+            return n
+    guests = r.get("guests")
+    if isinstance(guests, list):
+        main = [g for g in guests if isinstance(g, dict) and (g.get("isMainGuest") or g.get("isPrimary"))]
+        for g in main + [g for g in guests if isinstance(g, dict)]:
+            if n := name_of(g) or name_of(g.get("guest")):
+                return n
+    for key in ("guestName", "guestFullName"):
+        if isinstance(r.get(key), str) and r[key].strip():
+            return r[key].strip()
+    return ""
+
+
 def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
     """Flatten a v3 reservation into one record per stay segment.
 
@@ -225,6 +248,7 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "plannedDeparture": seg.get("plannedDeparture") or r.get("plannedDeparture"),
             "guestsCount": seg.get("guestsCount"),
             "channel": r.get("channel"),
+            "guestName": guest_name(r),
             # stay[].numberOfGuests = {numberOfAdults, numberOfChildren, numberOfInfants[, numberOfPets]}
             "adults": _count(seg, "numberOfAdults"),
             "children": _count(seg, "numberOfChildren"),

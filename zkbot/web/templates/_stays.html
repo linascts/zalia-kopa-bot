@@ -4,6 +4,7 @@
 <div class="card stay">
   <div class="row"><span>Išvykimas</span><b>{{ job.window_start.strftime("%H:%M") }}</b></div>
   {% if out_stay %}
+  {% if show_names and out_stay.guest_name %}<div class="row"><span>Svečias</span><b>{{ out_stay.guest_name }}</b></div>{% endif %}
   <div class="row"><span>Gyveno</span><b>{{ out_stay.check_in.strftime("%m-%d") }} → {{ out_stay.check_out.strftime("%m-%d") }} · {{ nights_text(out_stay.nights) }}</b></div>
   <div class="row"><span>Svečiai</span><b>{{ guests_text(out_stay.adults, out_stay.children, out_stay.infants, out_stay.pets) }}</b></div>
   {% if out_stay.cleaner_note %}<div class="row note-row"><span>{{ icon("note") }} Pastaba</span><b><i class="who">Išvykstantys</i>{{ out_stay.cleaner_note }}</b></div>{% endif %}
@@ -16,6 +17,7 @@
   {% else %}
   <div class="row"><span>Atvykimas</span><b>{% if not same %}{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][job.window_end.weekday()] }}, {{ job.window_end.strftime("%m-%d") }} · {% endif %}{{ job.window_end.strftime("%H:%M") }}</b></div>
   {% if in_stay %}
+  {% if show_names and in_stay.guest_name %}<div class="row"><span>Svečias</span><b>{{ in_stay.guest_name }}</b></div>{% endif %}
   <div class="row"><span>Svečiai</span><b>{{ guests_text(in_stay.adults, in_stay.children, in_stay.infants, in_stay.pets) }}</b></div>
   <div class="row"><span>Gyvens</span><b>{{ in_stay.check_in.strftime("%m-%d") }} → {{ in_stay.check_out.strftime("%m-%d") }} · {{ nights_text(in_stay.nights) }}</b></div>
   {% if show_channel %}<div class="row"><span>Užsakė per</span><b>{{ CHANNELS.get(in_stay.channel, "Kita") }}</b></div>{% endif %}

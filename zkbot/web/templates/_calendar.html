@@ -37,7 +37,7 @@
 <div class="sheet" id="r-{{ b.stay.id }}" role="dialog" aria-label="Rezervacija"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
   {% if show_channel %}<span class="sheet-ch ch-{{ b.stay.channel }}">{{ b.channel_label }}</span>{% endif %}
-  <h3>{{ r.name }}</h3>
+  <h3>{% if admin_names and b.stay.guest_name %}{{ b.stay.guest_name }}<small class="sheet-sub">{{ r.name }}</small>{% else %}{{ r.name }}{% endif %}</h3>
   <div class="srow"><span>Atvyksta</span><b>{{ b.check_in_text }}</b></div>
   <div class="srow"><span>Išvyksta</span><b>{{ b.check_out_text }}</b></div>
   <div class="srow"><span>Trukmė</span><b>{{ b.nights }}</b></div>

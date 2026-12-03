@@ -153,3 +153,11 @@ a.visit-box { text-decoration: none; color: inherit; }
 .seg a.on { background: var(--green2); color: #fff; }
 .c2-task.demo { position: relative; bottom: auto; width: auto; display: inline-grid; margin-right: 10px; }
 .adm .c2-task { transform: translateX(32%); z-index: 3; }
+
+/* reservations in channel colours with the guest's name, as in Guesty (admin only) */
+.adm .c2-bar.chx { color: #fff; border-color: transparent; box-shadow: none; text-overflow: ellipsis; font-weight: 700; }
+.adm .c2-bar.ch-airbnb { background: #d9474d; } .adm .c2-bar.ch-booking { background: #1f4f9c; }
+.adm .c2-bar.ch-vrbo { background: #4a5fb8; } .adm .c2-bar.ch-expedia { background: #b98b0f; }
+.adm .c2-bar.ch-direct { background: #5b6139; } .adm .c2-bar.ch-other { background: #6b7a70; }
+.sheet-sub { display: block; font-size: 16px; color: var(--soft); font-weight: 400; margin-top: 2px; }
+.gname { font-weight: 700; }

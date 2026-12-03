@@ -1200,7 +1200,9 @@ def create_app(ctx: Ctx) -> FastAPI:
                       prev=day - timedelta(days=1) if day > first else None,
                       next=day + timedelta(days=1) if day < last else None,
                       base="/admin?" + (f"regionas={quote(region)}&" if region else "") + "d=",
-                      last_sync=S.meta("last_sync"), last_sync_error=S.meta("last_sync_error"))
+                      last_sync=S.meta("last_sync"), last_sync_error=S.meta("last_sync_error"),
+                      names_n=S.db.execute("SELECT COUNT(*), SUM(guest_name != '') FROM stays WHERE status != 'canceled' "
+                                           "AND check_out >= ?", (today.isoformat(),)).fetchone())
 
     @app.get("/admin")
     def admin_board(request: Request, diena: str | None = None, regionas: str = "", d: str | None = None):
@@ -1233,6 +1235,14 @@ def create_app(ctx: Ctx) -> FastAPI:
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
                       last_sync_error=S.meta("last_sync_error"), ovs=overrides.all_(S.db))
 
+    def name_bars(rows) -> None:
+        """Admin calendars: reservation bars carry the guest's name, like in Guesty."""
+        for r in rows:
+            for b in r.bars:
+                if b.stay.guest_name:
+                    b.label = b.stay.guest_name
+                b.job_label = "Atidaryti valymą"
+
     def admin_chunk(start: date, region: str, rodyti: str) -> tuple:
         """Two weeks of the whole-farm calendar: every apartment, cleanings with who cleans, tasks."""
         today = ctx.now().date()
@@ -1244,12 +1254,14 @@ def create_app(ctx: Ctx) -> FastAPI:
         stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=S.expand(ids)))
         jobs = S.jobs_between(lo, hi) if rodyti != "uzduotys" else []
         marks = task_marks(lambda x: True, lambda x: f"/admin/uzduotys/{x.id}") if rodyti != "valymai" else []
-        return cal.build(listings, stays, jobs, start, today=today, region_of=region_of,
+        cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of,
                          job_url=lambda j: f"/admin/darbas/{j.reservation_id}", tasks=marks, days=CHUNK,
                          marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta") if j.cleaner_id else "nepriskirta",
                          label_all=True, clip_right=False,
                          planned_from=today + timedelta(days=JOB_HORIZON_DAYS) if rodyti != "uzduotys" else None,
                          planned_url=lambda st: f"/admin?d={st.check_out.date().isoformat()}")
+        name_bars(rows)
+        return cols, rows
 
     @app.get("/admin/kalendorius/dalis")
     def admin_calendar_chunk(request: Request, nuo: str, regionas: str = "", rodyti: str = "visi"):
@@ -1264,7 +1276,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return Response(status_code=204)
         cols, rows = admin_chunk(start, regionas, rodyti)
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
-                      chunk_days=CHUNK, fragments=True, occ=False)
+                      chunk_days=CHUNK, fragments=True, occ=False, admin_names=True)
 
     @app.get("/admin/kalendorius")
     def admin_calendar(request: Request, nuo: str | None = None, regionas: str = "", rodyti: str = "visi"):
@@ -1286,7 +1298,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                     ids_.update(b.stay.id for b in r.bars)
             lo, hi = chunk_bounds(today)
             regions = sorted({region_of(l["city"]) for l in S.listings() if l["city"]})
-            return render("admin_cal_m.html", atab="kalendorius", chunks=chunks, rows=chunks[0]["rows"], today=today,
+            return render("admin_cal_m.html", atab="kalendorius", admin_names=True, chunks=chunks, rows=chunks[0]["rows"], today=today,
                           chunk_days=CHUNK, min_start=lo, max_start=hi, occ=False, rodyti=rodyti,
                           regions=regions if len(regions) > 1 else [], region=regionas,
                           src=f"/admin/kalendorius/dalis?regionas={quote(regionas)}&rodyti={rodyti}&nuo=")
@@ -1298,7 +1310,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         marks = task_marks(lambda x: True, lambda x: f"/admin/uzduotys/{x.id}") if rodyti != "valymai" else []
         cols, rows, ti = calendar_view(start, ids, lambda j: f"/admin/darbas/{j.reservation_id}",
                                        tasks=marks, jobs_too=rodyti != "uzduotys")
-        return render("admin_calendar.html", page="calendar", show_channel=True, cols=cols, rows=rows, today_index=ti, grouped=True,
+        name_bars(rows)
+        return render("admin_calendar.html", page="calendar", show_channel=True, admin_names=True, cols=cols, rows=rows, today_index=ti, grouped=True,
                       rodyti=rodyti,
                       start=start, today=today, prev=start - timedelta(days=7), next=start + timedelta(days=7),
                       regions=regions, region=regionas)
@@ -1320,7 +1333,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             move_opts.append({"iso": dd.isoformat(), "wd": ["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"][dd.weekday()],
                               "md": dd.strftime("%m-%d"), "k": m.get("k", "free"), "t": m.get("t", ""),
                               "rel": rel_day(dd, ctx.now().date())})
-        return render("admin_job_m.html" if phone(request) else "admin_job.html", move_opts=move_opts,
+        return render("admin_job_m.html" if phone(request) else "admin_job.html", move_opts=move_opts, show_names=True,
                       address=S.addresses().get(job.listing_id), visits=tasks_for_job(job), cover_lid=S.canonical(job.listing_id),
                       cleaner_name=cleaner_names().get(job.cleaner_id) if job.cleaner_id else None, job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),

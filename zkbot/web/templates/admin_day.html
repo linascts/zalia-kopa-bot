@@ -117,7 +117,7 @@
       {% elif not off %}<span class="av free">?</span><b class="unassigned">Nepriskirta</b>{% endif %}
     </div>
     {% if not off %}
-    {% if n %}<div class="jc-guests">{{ icon("users") }}<span>Atvyksta {% if same %}<b>{{ n.check_in.strftime("%H:%M") }}</b>{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b> · {{ nights_text(n.nights) }}</span></div>
+    {% if n %}<div class="jc-guests">{{ icon("users") }}<span>Atvyksta {% if same %}<b>{{ n.check_in.strftime("%H:%M") }}</b>{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %}{% if n.guest_name %} · <b class="gname ch-t-{{ n.channel }}">{{ n.guest_name }}</b>{% endif %} · {{ guests_text(n.adults, n.children, n.infants, n.pets, short=True) }} · {{ nights_text(n.nights) }}</span></div>
     {% elif not j.next_reservation_id %}<div class="jc-guests muted">Kiti svečiai dar neužsakė</div>{% endif %}
     {% endif %}
     {% if ov %}<div class="flag warm">{% if ov.kind == 'skip' %}{{ ov.reason_text }}{% else %}Perkelta · Guesty: {{ ov.orig_start.strftime('%m-%d %H:%M') }}{% endif %}</div>{% endif %}
@@ -157,6 +157,7 @@
     <input type="hidden" name="back" value="{{ base }}{{ day.isoformat() }}">
     <button class="big light">{{ icon("refresh") }} Atnaujinti iš Guesty</button>
     <p class="hint">Paskutinį kartą: {{ (last_sync or 'dar nebuvo')[:16].replace('T', ' ') }}{% if last_sync_error %} · <b class="bad">klaida</b>{% endif %}</p>
+    {% if names_n and names_n[0] %}<p class="hint">Svečių vardai iš Guesty: {{ names_n[1] or 0 }} iš {{ names_n[0] }} rezervacijų</p>{% endif %}
   </form>
 </main>
 {% include "_admin_tabs.html" %}
