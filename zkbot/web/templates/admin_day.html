@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{# Phone Lenta for administrators: the cleaners' Darbai page, for the whole team. #}
+{% set STATUS = {'naujas': 'Laukia', 'priimta': 'Laukia', 'vyksta': 'Valoma', 'problema': 'Problema', 'baigta': 'Baigta', 'atsaukta': 'Atšaukta'} %}
+{% block title %}Lenta · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+{% set rel = rel_day(day, today) %}
+{% set bell_url = '/admin/pranesimai' %}
+<header class="appbar compact">
+  <div class="appbar-row">
+    <div class="month" id="month-label">{{ MONTHS_NOM[day.month - 1] }} {{ day.year }}</div>
+    <div class="appbar-actions">
+      <form class="pick" action="/admin" method="get">
+        {% if region %}<input type="hidden" name="regionas" value="{{ region }}">{% endif %}
+        <label class="iconbtn icononly" title="Pasirinkti datą" aria-label="Pasirinkti datą">
+          {{ icon("calendar") }}
+          <input type="date" name="d" value="{{ day.isoformat() }}" data-orig="{{ day.isoformat() }}" data-ltdp-trigger
+                 min="{{ first.isoformat() }}" max="{{ last.isoformat() }}" aria-label="Pasirinkti datą">
+        </label>
+      </form>
+      <a class="pill-today {% if day == today %}is-today{% endif %}" id="pill-today" href="{{ base }}{{ today.isoformat() }}" data-day="{{ today.isoformat() }}" aria-label="Grįžti į šiandieną"><span class="arr-l" aria-hidden="true"{% if day < today %} hidden{% endif %}>←</span>Šiandien<span class="arr-r" aria-hidden="true"{% if day >= today %} hidden{% endif %}>→</span></a>
+      {% include "_bell.html" %}
+    </div>
+  </div>
+  <nav class="wstrip" id="wstrip" aria-label="Dienos" data-base="{{ base }}">
+    {% for s in strip %}
+    <a href="{{ base }}{{ s.day.isoformat() }}" class="wday{% if s.on %} on{% endif %}{% if s.today %} today{% endif %}{% if s.plan %} plan{% endif %}{% if s.day.weekday() >= 5 %} we{% endif %}"
+       data-month="{{ MONTHS_NOM[s.day.month - 1] }} {{ s.day.year }}" data-day="{{ s.day.isoformat() }}"
+       {% if s.on %}aria-current="date"{% endif %} aria-label="{{ lt_date(s.day) }}: {% if s.plan %}planuojama {{ s.n }}{% elif s.n %}liko {{ s.left }} iš {{ s.n }}{% if s.bad %}, reikia dėmesio {{ s.bad }}{% endif %}{% else %}valymų nėra{% endif %}">
+      <span class="wd">{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][s.day.weekday()] }}</span>
+      <b>{{ s.day.day }}</b>
+      <span class="cnts" aria-hidden="true">
+        {%- if s.plan and s.n %}<i class="cnt">{{ s.n }}</i>
+        {%- elif s.n and s.left %}<i class="cnt{% if s.past %} late{% endif %}">{{ s.left }}</i>
+        {%- elif s.n %}<i class="cnt done">{{ icon("check") }}</i>
+        {%- else %}<i class="cnt zero"></i>{% endif -%}
+      </span>
+      {% if s.bad and not s.plan %}<i class="wbad" aria-hidden="true"></i>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+  <script>
+    (function () {
+      var m = document.getElementById('month-label'); if (m && window.zkMonth) m.textContent = zkMonth(m.textContent);
+      var s = document.getElementById('wstrip'), o = s && s.querySelector('.wday.on');
+      if (o) s.scrollLeft = o.offsetLeft - (s.clientWidth - o.clientWidth) / 2 - s.offsetLeft;
+    })();
+  </script>
+</header>
+
+
+<main class="daypane" id="daypane" data-day="{{ day.isoformat() }}" data-month="{{ MONTHS_NOM[day.month - 1] }} {{ day.year }}">
+  <div class="dayhead">
+    {% if prev %}<a class="roundbtn" href="{{ base }}{{ prev.isoformat() }}" data-day="{{ prev.isoformat() }}" data-dir="prev" aria-label="Ankstesnė diena">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>{% else %}<span class="roundbtn off"></span>{% endif %}
+    <h1 class="daytitle">{{ ["Pr.","An.","Tr.","Kt.","Pn.","Št.","Sk."][day.weekday()] }}, {{ MONTHS[day.month - 1] }} {{ day.day }}{% if rel %} · <span class="rel">{{ rel }}</span>{% endif %}</h1>
+    {% if next %}<a class="roundbtn" href="{{ base }}{{ next.isoformat() }}" data-day="{{ next.isoformat() }}" data-dir="next" aria-label="Kita diena">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span class="roundbtn off"></span>{% endif %}
+  </div>
+
+{% if regions %}
+  <nav class="regbar" aria-label="Regionas">
+    <a href="/admin?d={{ day.isoformat() }}" class="{% if not region %}on{% endif %}">Visi</a>
+    {% for r in regions %}<a href="/admin?d={{ day.isoformat() }}&regionas={{ r|urlencode }}" class="{% if r == region %}on{% endif %}">{{ r }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+
+  <section class="summary-line" aria-label="Dienos suvestinė">
+    {% if total %}
+      <div class="sum-text">{% if left %}<b>Liko {{ left }} iš {{ total }}</b>{% else %}<b>Visi baigti</b> ({{ total }}){% endif %}</div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}"><i style="width:{{ (100 * done / total)|round|int }}%"></i></div>
+      {% if unassigned or unseen or problems %}<div class="sum-chips">
+        {% if problems %}<span class="sc bad">{{ problems }} problema</span>{% endif %}
+        {% if unassigned %}<span class="sc warn">{{ unassigned }} nepriskirta</span>{% endif %}
+        {% if unseen %}<span class="sc">{{ unseen }} dar nematė</span>{% endif %}
+      </div>{% endif %}
+    {% elif planned %}
+      <div class="sum-text"><b>{{ planned|length }} planuojam{% if planned|length == 1 %}as{% else %}i{% endif %}</b> · valymai atsiras likus 2 savaitėms</div>
+    {% else %}
+      <div class="sum-text muted">Valymų nėra</div>
+    {% endif %}
+  </section>
+
+  {% if attention %}
+  <details class="attn">
+    <summary>{{ icon("alert") }}<span><b>Reikia dėmesio: {{ attention|length }}</b><small>per 14 dienų</small></span>{{ icon("chev", "chev") }}</summary>
+    <div class="attn-list">
+      {% for j in attention %}
+      <a class="attn-row" href="/admin/darbas/{{ j.reservation_id }}">
+        <span class="t">{{ j.window_start.strftime('%m-%d') }}<small>{{ j.window_start.strftime('%H:%M') }}</small></span>
+        <span class="n">{{ j.listing_name|short }}<small class="{% if j.status == 'problema' %}bad{% endif %}">{{ why[j.reservation_id] }}</small></span>
+        {{ icon("chev") }}
+      </a>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+
+  {% for j in jobs %}
+  {% set ov = ovs.get(j.reservation_id) %}
+  {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
+  {% set n = nxt.get(j.reservation_id) %}
+  {% set off = j.status == 'atsaukta' %}
+  <a class="jc st-{{ j.status }}{% if same and not off and j.status != 'baigta' %} hot{% endif %}{% if off %} off{% endif %}" href="/admin/darbas/{{ j.reservation_id }}">
+    <div class="jc-head">{% with lid=j.listing_id, name=j.listing_name, px=64 %}{% include "_thumb.html" %}{% endwith %}<div class="jc-hb">
+    <div class="jc-top">
+      <span class="jc-time">{{ j.window_start.strftime("%H:%M") }}{% if same %}<small>–{{ j.window_end.strftime("%H:%M") }}</small>{% endif %}</span>
+      <span class="jc-pills">{% if msgs.get(j.reservation_id) %}<span class="pill p-chat" aria-label="Naujos žinutės">{{ icon("chat") }} {{ msgs[j.reservation_id] }}</span>{% endif %}
+      <span class="pill p-{{ j.status }}">{% if ov and ov.kind == 'skip' %}Nereikia{% else %}{{ STATUS[j.status] }}{% endif %}</span></span>
+    </div>
+    <div class="jc-name">{{ j.listing_name|short }}</div>
+    </div></div>
+    <div class="jc-who">
+      {% if j.cleaner_id %}<span class="av">{{ (names.get(j.cleaner_id) or '?')[:1] }}</span><b>{{ names.get(j.cleaner_id, '') }}</b>
+        {% if not off and j.status not in ('baigta',) %}<span class="{% if j.acked_at %}seen{% else %}unseen{% endif %}">{% if j.acked_at %}matė{% else %}dar nematė{% endif %}</span>{% endif %}
+      {% elif not off %}<span class="av free">?</span><b class="unassigned">Nepriskirta</b>{% endif %}
+    </div>
+    {% if not off %}
+    {% if n %}<div class="jc-guests">{{ icon("users") }}<span>Atvyksta {% if same %}<b>{{ n.check_in.strftime("%H:%M") }}</b>{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b> · {{ nights_text(n.nights) }}</span></div>
+    {% elif not j.next_reservation_id %}<div class="jc-guests muted">Kiti svečiai dar neužsakė</div>{% endif %}
+    {% endif %}
+    {% if ov %}<div class="flag warm">{% if ov.kind == 'skip' %}{{ ov.reason_text }}{% else %}Perkelta · Guesty: {{ ov.orig_start.strftime('%m-%d %H:%M') }}{% endif %}</div>{% endif %}
+    {% if j.status == 'problema' and j.note %}<div class="flag bad">{{ j.note }}</div>{% endif %}
+  </a>
+  {% endfor %}
+
+  {% for p in planned %}{% set st = p.stay %}{% set n = p.next %}
+  <div class="jc plan">
+    <div class="jc-head">{% with lid=st.listing_id, name=st.listing_name, px=64 %}{% include "_thumb.html" %}{% endwith %}<div class="jc-hb">
+    <div class="jc-top"><span class="jc-time">{{ st.check_out.strftime("%H:%M") }}{% if p.same_day %}<small>–{{ n.check_in.strftime("%H:%M") }}</small>{% endif %}</span>
+      <span class="pill p-plan">Planuojamas</span></div>
+    <div class="jc-name">{{ st.listing_name|short }}</div>
+    </div></div>
+    {% if n %}<div class="jc-guests"><span>Atvyksta {% if p.same_day %}{{ n.check_in.strftime("%H:%M") }}{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b></span></div>{% endif %}
+  </div>
+  {% endfor %}
+
+  {% if visits %}
+  <section class="team" aria-label="Meistrų darbai">
+    <h2 class="team-h">Meistrų darbai</h2>
+    {% for x in visits %}
+    <a class="tc tk-visit st-{{ x.status }}" href="/admin/uzduotys/{{ x.id }}">
+      {% with lid=x.listing_id, name=lname.get(x.listing_id, ''), px=44 %}{% include "_thumb.html" %}{% endwith %}
+      <div class="tc-main">
+        <span class="tc-time">{{ x.plan_from.strftime("%H:%M") }}</span>
+        <span class="tc-name">{{ x.title }}</span>
+        <span class="tc-meta">{{ lname.get(x.listing_id, '')|short }} · <b>{{ x.who or 'nepriskirta' }}</b></span>
+      </div>
+      {{ icon("wrench") }}
+    </a>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <form class="syncrow" method="post" action="/admin/sinchronizuoti">
+    <input type="hidden" name="back" value="{{ base }}{{ day.isoformat() }}">
+    <button class="big light">{{ icon("refresh") }} Atnaujinti iš Guesty</button>
+    <p class="hint">Paskutinį kartą: {{ (last_sync or 'dar nebuvo')[:16].replace('T', ' ') }}{% if last_sync_error %} · <b class="bad">klaida</b>{% endif %}</p>
+  </form>
+</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}

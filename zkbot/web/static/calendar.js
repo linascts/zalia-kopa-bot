@@ -75,7 +75,7 @@
     loading = true;
     box.classList.add('loading-' + side);
     try {
-      const res = await fetch('/kalendorius/dalis?nuo=' + start, { credentials: 'same-origin' });
+      const res = await fetch((box.dataset.src || '/kalendorius/dalis?nuo=') + start, { credentials: 'same-origin' });
       if (res.status !== 200) return;
       const tpl = document.createElement('template');
       tpl.innerHTML = await res.text();

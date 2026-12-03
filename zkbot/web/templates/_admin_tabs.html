@@ -1,0 +1,13 @@
+{# Admin bottom bar on phones: same look as the cleaners' tabs. #}
+<nav class="tabs five" aria-label="Meniu">
+  {% for key, url, ic, label, badge in [
+      ("lenta", "/admin", "home", "Lenta", 0),
+      ("kalendorius", "/admin/kalendorius", "calendar", "Kalendorius", 0),
+      ("uzduotys", "/admin/uzduotys", "wrench", "Užduotys", tasks_open or 0),
+      ("pokalbiai", "/admin/pokalbiai", "chat", "Pokalbiai", chat_unread or 0),
+      ("daugiau", "/admin/daugiau", "menu", "Daugiau", 0)] %}
+  <a href="{{ url }}" class="{% if atab == key %}on{% endif %}" {% if atab == key %}aria-current="page"{% endif %}>
+    {{ icon(ic) }}<span>{{ label }}</span>{% if badge %}<i class="tab-badge" aria-label="{{ badge }}">{{ badge }}</i>{% endif %}</a>
+  {% endfor %}
+</nav>
+<script type="speculationrules">{"prefetch": [{"source": "list", "urls": ["/admin", "/admin/kalendorius", "/admin/daugiau"], "eagerness": "moderate"}]}</script>

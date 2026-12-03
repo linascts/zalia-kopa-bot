@@ -126,7 +126,8 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
           days: int = DAYS, mine_ids: set[str] | None = None,
           marker_label: Callable[[Job], str] | None = None,
           planned_from: date | None = None, planned_url: Callable[[Stay], str | None] | None = None,
-          clip_right: bool = True, tasks: Iterable[dict] = (), occupancy_only: bool = False) -> tuple[list[Col], list[Row]]:
+          clip_right: bool = True, tasks: Iterable[dict] = (), occupancy_only: bool = False,
+          label_all: bool = False) -> tuple[list[Col], list[Row]]:
     """`listings` rows need listing_id, listing_name, city. Jobs give the broom markers.
 
     With `mine_ids`, rows for those listings come first (mine=True) and every other
@@ -152,7 +153,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
         x = (j.window_start.date() - start).days + 0.5
         if row and 0 <= x <= days and j.status != "atsaukta":
             url = job_url(j)
-            label = marker_label(j) if (marker_label and not row.mine) else ""
+            label = marker_label(j) if (marker_label and (label_all or not row.mine)) else ""
             if url or label:
                 fast = bool(j.next_reservation_id and j.window_end.date() == j.window_start.date())
                 row.markers.append(Marker(j, x, url, label, f"{j.window_start:%H:%M}", j.status, fast))

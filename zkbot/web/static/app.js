@@ -223,6 +223,7 @@
   const month = document.getElementById('month-label');
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cache = new Map();   // day -> Promise<Document>
+  const base = (strip && strip.dataset.base) || '/?d=';  // the admin Lenta uses /admin?d=
 
   function centre(chip, smooth) {
     if (!strip || !chip) return;
@@ -232,7 +233,7 @@
 
   function load(day) {
     if (!cache.has(day)) {
-      cache.set(day, fetch('/?d=' + day, { credentials: 'same-origin' })
+      cache.set(day, fetch(base + day, { credentials: 'same-origin' })
         .then(r => { if (!r.ok || r.redirected) throw new Error('nav'); return r.text(); })
         .then(t => new DOMParser().parseFromString(t, 'text/html'))
         .catch(e => { cache.delete(day); throw e; }));
@@ -250,13 +251,13 @@
     const dir = day > pane.dataset.day ? 'next' : 'prev';
     pane.classList.add('loading');
     let doc;
-    try { doc = await load(day); } catch (e) { location.href = '/?d=' + day; return; }
+    try { doc = await load(day); } catch (e) { location.href = base + day; return; }
     const fresh = doc.getElementById('daypane');
-    if (!fresh) { location.href = '/?d=' + day; return; }
+    if (!fresh) { location.href = base + day; return; }
     fresh.classList.add('slide-' + dir);
     root.classList.add('settled');  // the swapped-in day uses its slide, not the entry stagger
     pane.replaceWith(fresh);
-    history.replaceState({ day }, '', '/?d=' + day);
+    history.replaceState({ day }, '', base + day);
     // header state: selected chip, month, Šiandien pill
     if (strip) {
       strip.querySelectorAll('.wday.on').forEach(c => { c.classList.remove('on'); c.removeAttribute('aria-current'); });
@@ -329,6 +330,34 @@
         },
       });
     });
+  });
+
+  // ---- Admin on a phone: bottom sheets, one-tap choices, quick day chips ----
+  const openSheet = id => {
+    const sh = document.getElementById(id);
+    if (!sh) return;
+    sh.classList.add('open');
+    history.pushState({ sheet: id }, '');   // the phone's Back button closes the sheet
+  };
+  const closeSheets = () => document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-msheet]');
+    if (o) { e.preventDefault(); openSheet(o.dataset.msheet); return; }
+    const c = e.target.closest('.sheet [data-close]');
+    if (c && !document.getElementById('c2')) { e.preventDefault(); if (history.state && history.state.sheet) history.back(); else closeSheets(); }
+  });
+  window.addEventListener('popstate', () => { if (!document.getElementById('c2')) closeSheets(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
+  document.querySelectorAll('form[data-autosubmit-radio]').forEach(f => f.addEventListener('change', e => {
+    if (e.target.type !== 'radio') return;
+    f.classList.add('busy');
+    setTimeout(() => f.submit(), 180);   // let the tick show first
+  }));
+  document.querySelectorAll('[data-set-date]').forEach(b => {
+    const inp = b.closest('form').querySelector('input[name=diena]');
+    const mark = () => b.closest('.daychips').querySelectorAll('.dch').forEach(x => x.classList.toggle('on', x.dataset.setDate === inp.value));
+    b.addEventListener('click', () => { inp.value = b.dataset.setDate; inp.dispatchEvent(new Event('ltdp:update')); mark(); });
+    inp.addEventListener('change', mark); mark();
   });
 
   // Nedirbsiu: an "until" day before the new "from" day is cleared.

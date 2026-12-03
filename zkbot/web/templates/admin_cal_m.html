@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{# Admin calendar on a phone: the cleaners' smooth calendar, for every apartment. #}
+{% from "_cal_macros.html" import header_chunk, row_chunk, sheets with context %}
+{% block title %}Kalendorius · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}"><link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs cal-page adm{% endblock %}
+{% block body %}
+{% set bell_url = '/admin/pranesimai' %}
+<header class="calbar" id="appbar">
+  <h1><span id="cal-month" aria-live="polite">{{ MONTHS_NOM[today.month - 1] }} {{ today.year }}</span></h1>
+  <a class="help" href="#legend" data-sheet="legend" aria-label="Ką reiškia ženklai?">?</a>
+  <button type="button" class="today-btn" id="go-today" aria-label="Grįžti į šiandieną">
+    <span class="arr arr-l" aria-hidden="true">←</span><span>Šiandien</span><span class="arr arr-r" aria-hidden="true">→</span>
+  </button>
+  {% include "_bell.html" %}
+</header>
+<nav class="calfilter" aria-label="Ką rodyti">
+  <div class="seg">{% for k, l in [("visi", "Viskas"), ("valymai", "Valymai"), ("uzduotys", "Užduotys")] %}<a href="/admin/kalendorius?rodyti={{ k }}&regionas={{ region|urlencode }}" class="{% if rodyti == k %}on{% endif %}" {% if rodyti == k %}aria-current="true"{% endif %}>{{ l }}</a>{% endfor %}</div>
+  {% if regions %}<div class="seg">{% for r in [""] + regions %}<a href="/admin/kalendorius?rodyti={{ rodyti }}&regionas={{ r|urlencode }}" class="{% if region == r %}on{% endif %}">{{ r or "Visi" }}</a>{% endfor %}</div>{% endif %}
+</nav>
+
+<main class="calmain">
+  <div class="c2" id="c2" data-min="{{ min_start.isoformat() }}" data-max="{{ max_start.isoformat() }}" data-src="{{ src }}"
+       data-chunk="{{ chunk_days }}" data-today="{{ today.isoformat() }}" tabindex="0" aria-label="Kalendorius">
+    <div class="c2-inner">
+      <div class="c2-row c2-head" data-row="hdr">
+        <div class="c2-name c2-corner"></div>
+        <div class="c2-tracks">{% for ch in chunks %}{{ header_chunk(ch, today) }}{% endfor %}</div>
+      </div>
+      {% set ns = namespace(reg=None) %}
+      {% for r in rows %}
+        {% if r.region != ns.reg and not region and regions %}{% set ns.reg = r.region %}
+        <div class="c2-group"><span>{{ r.region }}</span></div>{% endif %}
+        <div class="c2-row" data-row="{{ r.listing_id }}">
+          <div class="c2-name" title="{{ r.name }}">{% with lid=r.listing_id, name=r.name, px=40, cls="c2-thumb" %}{% include "_thumb.html" %}{% endwith %}<span class="c2-nt"><b>{{ r.name }}</b><small>{{ r.city }}</small></span>{% if r.unplanned %}<i class="c2-unpl" title="Užduotys be atvykimo laiko">{{ icon("wrench") }}{{ r.unplanned }}</i>{% endif %}</div>
+          <div class="c2-tracks">{% for ch in chunks %}{{ row_chunk(ch.by_id[r.listing_id], ch, today) }}{% endfor %}</div>
+        </div>
+      {% else %}
+        <div class="cal-empty">Objektų nėra.</div>
+      {% endfor %}
+    </div>
+  </div>
+  <script>
+    (function () {
+      var box = document.getElementById('c2'), cell = box && box.querySelector('.c2-day.today'),
+          corner = box && box.querySelector('.c2-corner');
+      if (!cell) return;
+      var x = cell.getBoundingClientRect().left - box.getBoundingClientRect().left - corner.offsetWidth - cell.offsetWidth;
+      box.scrollLeft = Math.max(0, x);
+    })();
+  </script>
+  <div id="c2-sheets">{% for ch in chunks %}{{ sheets(ch) }}{% endfor %}</div>
+
+  <div class="sheet" id="legend" role="dialog" aria-label="Ženklų reikšmės"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+    <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
+    <h3>Ką reiškia ženklai</h3>
+    <div class="lg"><span class="c2-mk st-naujas demo"><span class="chip">{% include "_broom.svg" %}<i class="who">A</i></span></span>Valymas, raidė – kas valo</div>
+    <div class="lg"><span class="c2-mk st-naujas free demo"><span class="chip">{% include "_broom.svg" %}<i class="who free">?</i></span></span>Valytoja nepriskirta</div>
+    <div class="lg"><span class="c2-mk st-vyksta demo"><span class="chip">{% include "_broom.svg" %}</span></span>Valoma dabar</div>
+    <div class="lg"><span class="c2-mk st-baigta demo"><span class="chip">✓</span></span>Išvalyta</div>
+    <div class="lg"><span class="c2-mk st-problema demo"><span class="chip">!</span></span>Problema</div>
+    <div class="lg"><span class="c2-mk st-planuojamas demo"><span class="chip">{% include "_broom.svg" %}</span></span>Planuojamas (toliau nei 2 savaitės)</div>
+    <div class="lg"><span class="c2-mk st-naujas fast demo"><span class="chip">{% include "_broom.svg" %}<i class="zap">{{ icon("zap") }}</i></span></span>Svečiai atvyksta tą pačią dieną</div>
+    <div class="lg"><span class="c2-task st-nauja demo">{{ icon("wrench") }}</span>Meistro užduotis</div>
+    <div class="lg"><span class="lg-bar"></span>Svečiai gyvena (paspauskite – pamatysite kiek)</div>
+  </div></div>
+</main>
+{% include "_admin_tabs.html" %}
+<script src="/static/calendar.js?v={{ v }}" defer></script>
+{% endblock %}

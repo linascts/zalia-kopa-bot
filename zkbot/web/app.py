@@ -19,6 +19,7 @@ from collections import defaultdict
 from datetime import date, datetime, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable
+from urllib.parse import quote
 
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -63,6 +64,7 @@ MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis",
               "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"]
 COOKIE = "zk"
 CAL_COOKIE = "zk_cal"
+VIEW_COOKIE = "zk_view"  # admin: "pilnas" = desktop pages on a phone, "telefonas" = phone pages anywhere
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 
 
@@ -1088,12 +1090,126 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not is_admin(request):
             raise HTTPException(303, headers={"Location": "/admin/prisijungti"})
 
+    def phone(request: Request) -> bool:
+        """Admin pages in the phone app style (like the cleaners' app) on phones; a switch overrides."""
+        pick = request.cookies.get(VIEW_COOKIE)
+        if pick in ("pilnas", "telefonas"):
+            return pick == "telefonas"
+        ua = request.headers.get("user-agent", "")
+        return "Mobi" in ua or "iPhone" in ua or ("Android" in ua and "Tablet" not in ua)
+
+    @app.get("/admin/vaizdas")
+    def admin_view(request: Request, v: str = "pilnas"):
+        admin_guard(request)
+        r = RedirectResponse("/admin", status_code=303)
+        r.set_cookie(VIEW_COOKIE, "telefonas" if v == "telefonas" else "pilnas", max_age=365 * 24 * 3600,
+                     httponly=True, samesite="lax", secure=ctx.secure_cookies)
+        return r
+
+    @app.get("/admin/daugiau")
+    def admin_more(request: Request):
+        admin_guard(request)
+        return render("admin_more.html", atab="daugiau", ph=phone(request))
+
+    def admin_planned(start: date, end: date, ids: set[str] | None) -> dict[date, list[dict]]:
+        """Beyond the job horizon: every check-out is a planned cleaning (from stored reservations)."""
+        if end < start:
+            return {}
+        lo, _ = day_bounds(start)
+        _, hi = day_bounds(end)
+        stays = unit_stays(S.stays_overlapping(lo, hi + timedelta(days=45),
+                                               listing_ids=None if ids is None else S.expand(ids)))
+        by_listing: dict[str, list] = {}
+        for st in stays:
+            by_listing.setdefault(st.listing_id, []).append(st)
+        out: dict[date, list[dict]] = {}
+        for st in stays:
+            day_ = st.check_out.date()
+            if not start <= day_ <= end or (ids is not None and st.listing_id not in ids):
+                continue
+            following = [n for n in by_listing[st.listing_id] if n.id != st.id and n.check_in >= st.check_out]
+            nxt_stay = min(following, key=lambda n: n.check_in, default=None)
+            out.setdefault(day_, []).append({"stay": st, "next": nxt_stay,
+                                             "same_day": bool(nxt_stay and nxt_stay.check_in.date() == day_)})
+        for v in out.values():
+            v.sort(key=lambda p: (p["stay"].check_out, p["stay"].listing_name))
+        return out
+
+    def admin_day(request: Request, day: date, region: str):
+        """The phone Lenta: the cleaners' Darbai page, for the whole team."""
+        now = ctx.now()
+        today = now.date()
+        first, last = today - timedelta(days=14), today + timedelta(days=BROWSE_DAYS)
+        horizon = today + timedelta(days=JOB_HORIZON_DAYS)
+        listings = S.listings()
+        regions = sorted({region_of(l["city"]) for l in listings if l["city"]})
+        ids = {l["listing_id"] for l in listings if region_of(l["city"]) == region} if region else None
+
+        def keep(j: Job) -> bool:
+            return not region or region_of(j.city) == region
+
+        lo, _ = day_bounds(first)
+        _, hi = day_bounds(min(last, horizon + timedelta(days=1)))
+        everything = [j for j in S.jobs_between(lo, hi) if keep(j)]
+        cnt: dict[date, list[int]] = {}  # day -> [all, left, problems or unassigned]
+        for j in everything:
+            k = cnt.setdefault(j.window_start.date(), [0, 0, 0])
+            k[0] += 1
+            k[1] += j.status != "baigta"
+            k[2] += j.status == "problema" or (j.cleaner_id is None and j.status != "baigta")
+        planned_by_day = admin_planned(horizon, last, ids)
+        strip = []
+        for i in range((last - first).days + 1):
+            d_ = first + timedelta(days=i)
+            plan = d_ >= horizon
+            n, left, bad = (len(planned_by_day.get(d_, [])), 0, 0) if plan else cnt.get(d_, (0, 0, 0))
+            strip.append({"day": d_, "n": n, "left": left, "bad": bad, "plan": plan, "today": d_ == today,
+                          "on": d_ == day, "past": d_ < today})
+
+        jobs = sorted((j for j in S.jobs_between(*day_bounds(day), include_cancelled=True) if keep(j)),
+                      key=lambda j: (j.status == "atsaukta", j.window_start, j.listing_name))
+        live = [j for j in jobs if j.status != "atsaukta"]
+        done = sum(1 for j in live if j.status == "baigta")
+        names = cleaner_names()
+        start, _ = day_bounds(today)
+        attention = [j for j in S.jobs_between(start, start + timedelta(days=14)) if keep(j) and (
+            j.status == "problema" or j.cleaner_id is None
+            or timeoff.is_off(S.db, j.cleaner_id, j.window_start.date())
+            or (j.acked_at is None and j.last_notified_at and now - j.last_notified_at > timedelta(minutes=30)))]
+        why = {}
+        for j in attention:
+            why[j.reservation_id] = ("Problema" if j.status == "problema" else "Nepriskirta" if j.cleaner_id is None
+                                     else f"{names.get(j.cleaner_id, '')} nedirba"
+                                     if timeoff.is_off(S.db, j.cleaner_id, j.window_start.date())
+                                     else f"{names.get(j.cleaner_id, '')} dar nematė")
+        lname = {l["listing_id"]: l["listing_name"] for l in listings}
+        visits = [x for x in tk.listing(S.db, limit=500) if x.status != "atsaukta" and x.plan_from
+                  and x.plan_from.date() == day and (ids is None or x.listing_id in ids)]
+        msgs = {r[0]: r[1] for r in S.db.execute(
+            "SELECT reservation_id, COUNT(*) FROM messages WHERE cleaner_id IS NOT NULL AND read_at IS NULL "
+            "GROUP BY reservation_id")}
+        return render("admin_day.html", atab="lenta", day=day, today=today, first=first, last=last, strip=strip,
+                      jobs=jobs, done=done, total=len(live), left=len(live) - done,
+                      unassigned=sum(1 for j in live if j.cleaner_id is None and j.status != "baigta"),
+                      unseen=sum(1 for j in live if j.cleaner_id and not j.acked_at and j.status != "baigta"),
+                      problems=sum(1 for j in live if j.status == "problema"),
+                      names=names, nxt={j.reservation_id: S.get_stay(j.next_reservation_id) for j in live},
+                      planned=planned_by_day.get(day, []) if day >= horizon else [],
+                      attention=attention, why=why, visits=visits, lname=lname, msgs=msgs,
+                      regions=regions if len(regions) > 1 else [], region=region, ovs=overrides.all_(S.db),
+                      prev=day - timedelta(days=1) if day > first else None,
+                      next=day + timedelta(days=1) if day < last else None,
+                      base="/admin?" + (f"regionas={quote(region)}&" if region else "") + "d=",
+                      last_sync=S.meta("last_sync"), last_sync_error=S.meta("last_sync_error"))
+
     @app.get("/admin")
-    def admin_board(request: Request, diena: str | None = None, regionas: str = ""):
+    def admin_board(request: Request, diena: str | None = None, regionas: str = "", d: str | None = None):
         admin_guard(request)
         today = ctx.now().date()
+        if phone(request):
+            return admin_day(request, parse_day(d or diena, today, lo=-14, hi=BROWSE_DAYS), regionas)
         try:
-            d = date.fromisoformat(diena) if diena else today
+            d = date.fromisoformat(diena or d) if (diena or d) else today
         except ValueError:
             d = today
         jobs = S.jobs_between(*day_bounds(d), include_cancelled=True)
@@ -1117,10 +1233,63 @@ def create_app(ctx: Ctx) -> FastAPI:
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
                       last_sync_error=S.meta("last_sync_error"), ovs=overrides.all_(S.db))
 
+    def admin_chunk(start: date, region: str, rodyti: str) -> tuple:
+        """Two weeks of the whole-farm calendar: every apartment, cleanings with who cleans, tasks."""
+        today = ctx.now().date()
+        names = cleaner_names()
+        listings = [l for l in S.listings() if not region or region_of(l["city"]) == region]
+        ids = {l["listing_id"] for l in listings}
+        lo = datetime.combine(start, dtime(0), tzinfo=TZ)
+        hi = lo + timedelta(days=CHUNK)
+        stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=S.expand(ids)))
+        jobs = S.jobs_between(lo, hi) if rodyti != "uzduotys" else []
+        marks = task_marks(lambda x: True, lambda x: f"/admin/uzduotys/{x.id}") if rodyti != "valymai" else []
+        return cal.build(listings, stays, jobs, start, today=today, region_of=region_of,
+                         job_url=lambda j: f"/admin/darbas/{j.reservation_id}", tasks=marks, days=CHUNK,
+                         marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta") if j.cleaner_id else "nepriskirta",
+                         label_all=True, clip_right=False,
+                         planned_from=today + timedelta(days=JOB_HORIZON_DAYS) if rodyti != "uzduotys" else None,
+                         planned_url=lambda st: f"/admin?d={st.check_out.date().isoformat()}")
+
+    @app.get("/admin/kalendorius/dalis")
+    def admin_calendar_chunk(request: Request, nuo: str, regionas: str = "", rodyti: str = "visi"):
+        admin_guard(request)
+        today = ctx.now().date()
+        try:
+            start = date.fromisoformat(nuo)
+        except ValueError:
+            raise HTTPException(400)
+        lo, hi = chunk_bounds(today)
+        if not lo <= start <= hi:
+            return Response(status_code=204)
+        cols, rows = admin_chunk(start, regionas, rodyti)
+        return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
+                      chunk_days=CHUNK, fragments=True, occ=False)
+
     @app.get("/admin/kalendorius")
     def admin_calendar(request: Request, nuo: str | None = None, regionas: str = "", rodyti: str = "visi"):
         admin_guard(request)
         today = ctx.now().date()
+        if rodyti not in ("visi", "valymai", "uzduotys"):
+            rodyti = "visi"
+        if phone(request):
+            starts = [today - timedelta(days=CHUNK), today, today + timedelta(days=CHUNK)]
+            chunks = []
+            for st_ in starts:
+                cols, rows = admin_chunk(st_, regionas, rodyti)
+                chunks.append({"start": st_, "cols": cols, "rows": rows, "by_id": {r.listing_id: r for r in rows}})
+            seen: dict[str, set[str]] = {}
+            for ch in chunks:
+                for r in ch["rows"]:
+                    ids_ = seen.setdefault(r.listing_id, set())
+                    r.bars = [b for b in r.bars if b.stay.id not in ids_]
+                    ids_.update(b.stay.id for b in r.bars)
+            lo, hi = chunk_bounds(today)
+            regions = sorted({region_of(l["city"]) for l in S.listings() if l["city"]})
+            return render("admin_cal_m.html", atab="kalendorius", chunks=chunks, rows=chunks[0]["rows"], today=today,
+                          chunk_days=CHUNK, min_start=lo, max_start=hi, occ=False, rodyti=rodyti,
+                          regions=regions if len(regions) > 1 else [], region=regionas,
+                          src=f"/admin/kalendorius/dalis?regionas={quote(regionas)}&rodyti={rodyti}&nuo=")
         start = parse_day(nuo, today)
         ids = None
         regions = sorted({region_of(l["city"]) for l in S.listings()})
@@ -1142,7 +1311,18 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(404)
         log = list(S.db.execute("SELECT * FROM log WHERE reservation_id=? ORDER BY at DESC", (rid,)))
         notifs.mark_read(S.db, None, ctx.now(), url_prefix=f"/admin/darbas/{rid}")
-        return render("admin_job.html", cleaner_name=cleaner_names().get(job.cleaner_id) if job.cleaner_id else None, job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
+        marks = json.loads(day_marks_json(job.listing_id))
+        d0 = max(ctx.now().date(), job.window_start.date())
+        move_opts = []
+        for k in range(4):
+            dd = d0 + timedelta(days=k)
+            m = marks.get(dd.isoformat(), {})
+            move_opts.append({"iso": dd.isoformat(), "wd": ["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"][dd.weekday()],
+                              "md": dd.strftime("%m-%d"), "k": m.get("k", "free"), "t": m.get("t", ""),
+                              "rel": rel_day(dd, ctx.now().date())})
+        return render("admin_job_m.html" if phone(request) else "admin_job.html", move_opts=move_opts,
+                      address=S.addresses().get(job.listing_id), visits=tasks_for_job(job), cover_lid=S.canonical(job.listing_id),
+                      cleaner_name=cleaner_names().get(job.cleaner_id) if job.cleaner_id else None, job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
                       cleaners={c["id"]: c for c in S.cleaners(include_inactive=True, include_deleted=True)},
                       active_cleaners=job_cleaners(), ov=overrides.get(S.db, rid), REASONS=overrides.REASONS,
@@ -1423,10 +1603,10 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse("/admin/objektai#" + listing_id, status_code=303)
 
     @app.post("/admin/sinchronizuoti")
-    def admin_sync(request: Request):
+    def admin_sync(request: Request, back: str = Form("/admin")):
         admin_guard(request)
         ctx.sync_now()
-        return RedirectResponse("/admin", status_code=303)
+        return RedirectResponse(back if back.startswith("/admin") else "/admin", status_code=303)
 
     @app.exception_handler(HTTPException)
     async def http_exc(request: Request, exc: HTTPException):

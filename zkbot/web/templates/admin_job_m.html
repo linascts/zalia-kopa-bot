@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{# Admin cleaning page on a phone: the cleaner's job page look, with the admin's actions in sheets. #}
+{% block title %}{{ job.listing_name|short }} · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}adm{% endblock %}
+{% block body %}
+{% set STATUS = {'naujas': 'Laukia', 'priimta': 'Laukia', 'vyksta': 'Valoma', 'problema': 'Problema', 'baigta': 'Baigta', 'atsaukta': 'Atšaukta'} %}
+{% set step = {'naujas': 0, 'priimta': 0, 'vyksta': 1, 'problema': 1, 'baigta': 2, 'atsaukta': 0}[job.status] %}
+{% set editable = job.status != 'baigta' and (job.status != 'atsaukta' or ov) %}
+{% set back_url = "/admin/darbas/" ~ job.reservation_id %}
+<div class="top">
+  <a class="back" href="/admin?d={{ job.window_start.date().isoformat() }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Lenta</a>
+  <div class="hi">{{ job.listing_name|short }}</div>
+  <div class="date">{{ lt_date(job.window_start.date()) }} · {{ job.window_start.strftime("%H:%M") }}</div>
+  {% if address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">{{ icon("pin") }} {{ address }}</a>{% endif %}
+</div>
+{% set _cov = cover(cover_lid, 390, 150) %}
+{% if _cov %}<div class="job-cover short"><img src="{{ _cov }}" alt="" decoding="async"></div>{% endif %}
+<main>
+  {% if done %}<div class="banner ok" role="status">{{ {'perkelta': 'Valymas perkeltas. Valytoja gaus pranešimą.', 'nereikia': 'Pažymėta: valymo nereikia. Valytoja gaus pranešimą.', 'grazinta': 'Grąžinta kaip Guesty.'}.get(done, 'Išsaugota.') }}</div>{% endif %}
+  {% if bad_move %}<div class="err" style="margin:0 0 14px">Patikrinkite datą ir laiką.</div>{% endif %}
+
+  {% if job.status == 'atsaukta' and not ov %}
+  <div class="banner">Rezervacija atšaukta Guesty – valymo nebus.</div>
+  {% else %}
+  <ol class="stepper big-stepper" aria-label="Eiga">
+    <li class="{% if step > 0 %}done{% elif step == 0 %}cur{% endif %}">Laukia</li>
+    <li class="{% if step > 1 %}done{% elif step == 1 %}cur{% endif %}{% if job.status == 'problema' %} bad{% endif %}">{% if job.status == 'problema' %}Problema{% else %}Valoma{% endif %}</li>
+    <li class="{% if step == 2 %}done cur{% endif %}">Baigta</li>
+  </ol>
+  {% endif %}
+  {% if job.status == 'problema' and job.note %}<div class="banner">{{ icon("alert") }} {{ job.note }}</div>{% endif %}
+
+  {% if ov %}
+  <div class="card ovcard">
+    <b>{% if ov.kind == 'skip' %}Valymo nereikia{% else %}Valymas perkeltas{% endif %}</b>
+    <div class="muted small">{% if ov.kind == 'skip' %}{{ ov.reason_text }}{% if ov.note %} · {{ ov.note }}{% endif %}{% else %}Pagal Guesty buvo {{ ov.orig_start.strftime('%m-%d %H:%M') }}{% endif %} · pakeista {{ ov.created_at.strftime('%m-%d %H:%M') }}</div>
+    <form method="post" action="/admin/darbas/{{ job.reservation_id }}/grazinti"><button class="big light">{{ icon("refresh") }} Grąžinti kaip Guesty</button></form>
+  </div>
+  {% endif %}
+
+  {# who cleans: tap to change #}
+  <button type="button" class="who-card" data-msheet="sh-who" {% if job.status == 'atsaukta' %}disabled{% endif %}>
+    {% if job.cleaner_id %}<span class="av lg">{{ (cleaner_name or '?')[:1] }}</span>
+      <span class="who-t"><small>Valytoja</small><b>{{ cleaner_name }}</b>
+        {% if job.status not in ('baigta', 'atsaukta') %}<span class="{% if job.acked_at %}seen{% else %}unseen{% endif %}">{% if job.acked_at %}matė {{ job.acked_at.strftime('%m-%d %H:%M') }}{% else %}dar nematė{% endif %}</span>{% endif %}</span>
+    {% else %}<span class="av lg free">?</span><span class="who-t"><small>Valytoja</small><b class="unassigned">Nepriskirta – paspauskite</b></span>{% endif %}
+    {% if job.status != 'atsaukta' %}<span class="who-ch">Keisti</span>{% endif %}
+  </button>
+
+  <div class="acts">
+    {% if editable %}
+    <button type="button" class="act" data-msheet="sh-move">{{ icon("calendar") }}<span>Perkelti</span></button>
+    {% if not ov or ov.kind != 'skip' %}<button type="button" class="act" data-msheet="sh-skip">{{ icon("x") }}<span>Nereikia</span></button>{% endif %}
+    {% endif %}
+    {% if job.status != 'atsaukta' %}<button type="button" class="act" data-msheet="sh-status">{{ icon("check") }}<span>Būsena</span></button>{% endif %}
+    <a class="act" href="/admin/uzduotys?nauja=1&amp;objektas={{ job.listing_id|urlencode }}&amp;is_rid={{ job.reservation_id|urlencode }}&amp;saltinis={{ ('Valytoja ' ~ (cleaner_name or '') ~ (', problema' if job.status == 'problema' else ''))|urlencode }}&amp;title={{ (job.note or '')[:110]|urlencode }}#nauja">{{ icon("wrench") }}<span>Meistrui</span></a>
+    <a class="act" href="#pokalbis">{{ icon("chat") }}<span>Rašyti</span></a>
+  </div>
+
+  {% for x in visits %}
+  <a class="visit-box" href="/admin/uzduotys/{{ x.id }}">{{ icon("wrench") }}<span><b>Meistras {{ x.plan_from.strftime('%H:%M') }}</b>{% if x.who %} ({{ x.who }}){% endif %}<br>{{ x.title }}</span></a>
+  {% endfor %}
+
+  {% include "_stays.html" %}
+
+  {% if checks or job.status in ('vyksta', 'baigta', 'problema') %}<div class="lbl">Valytojos patikra · {{ checks|length }} iš {{ CHECKLIST|length }}</div>
+  <div class="card">{% for item in CHECKLIST %}<div class="row ck{% if loop.index0 in checks %} on{% endif %}"><span>{{ item }}</span><b>{% if loop.index0 in checks %}{{ icon("check") }}{% else %}–{% endif %}</b></div>{% endfor %}</div>{% endif %}
+  {% if photos %}<div class="lbl">Nuotraukos</div><div class="card"><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div></div>{% endif %}
+
+  {% set chat_url = "/admin/darbas/" ~ job.reservation_id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Raktai pas kaimyną", "Atvešiu iki vakaro"] %}
+  {% include "_chat.html" %}
+
+  <details class="card hist"><summary>Istorija ({{ log|length }})</summary>
+    {% for l in log %}<div class="row"><span>{{ l.at[5:16].replace('T',' ') }}</span><b>{{ l.event }}</b></div>{% else %}<p class="muted">Įrašų nėra.</p>{% endfor %}
+  </details>
+</main>
+
+{# ---- sheets ---- #}
+<div class="sheet" id="sh-who" role="dialog" aria-label="Kas valo"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Kas valo?</h3>
+  <form method="post" action="/admin/darbas/{{ job.reservation_id }}/valytoja" class="pick-list" data-autosubmit-radio>
+    <input type="hidden" name="back" value="{{ back_url }}">
+    {% for c in active_cleaners %}
+    <label class="pl"><input type="radio" name="cleaner_id" value="{{ c.id }}" {% if c.id == job.cleaner_id %}checked{% endif %}>
+      <span class="av">{{ c.name[:1] }}</span><b>{{ c.name }}</b>{{ icon("check", "tick") }}</label>
+    {% endfor %}
+    <label class="pl"><input type="radio" name="cleaner_id" value="" {% if not job.cleaner_id %}checked{% endif %}><span class="av free">?</span><b>Nepriskirta</b>{{ icon("check", "tick") }}</label>
+  </form>
+  <p class="hint">Valytoja iškart gaus pranešimą.</p>
+</div></div>
+
+<div class="sheet" id="sh-status" role="dialog" aria-label="Būsena"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Būsena</h3>
+  <form method="post" action="/admin/darbas/{{ job.reservation_id }}/busena" class="pick-list" data-autosubmit-radio>
+    {% for s_, l_ in [('naujas','Laukia'),('vyksta','Valoma'),('baigta','Baigta'),('problema','Problema')] %}
+    <label class="pl st-{{ s_ }}"><input type="radio" name="status" value="{{ s_ }}" {% if s_ == job.status or (s_ == 'naujas' and job.status == 'priimta') %}checked{% endif %}>
+      <span class="pill p-{{ s_ }}">{{ l_ }}</span>{{ icon("check", "tick") }}</label>
+    {% endfor %}
+  </form>
+</div></div>
+
+{% if editable %}
+<div class="sheet" id="sh-move" role="dialog" aria-label="Perkelti valymą"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Perkelti valymą</h3>
+  {% if next_in %}<p class="hint" style="margin-top:0">Kiti svečiai atvyksta {{ next_in.strftime('%m-%d %H:%M') }}.</p>{% endif %}
+  <form method="post" action="/admin/darbas/{{ job.reservation_id }}/perkelti" class="mform">
+    {% set d0 = ov.start.date() if ov and ov.start else job.window_start.date() %}
+    <span class="flabel">Diena</span>
+    <div class="daychips">
+      {% for o in move_opts %}<button type="button" class="dch k-{{ o.k }}" data-set-date="{{ o.iso }}" aria-label="{{ o.wd }} {{ o.md }}{% if o.t %}, {{ o.t }}{% endif %}">
+        <small>{{ o.rel or o.wd }}</small><b>{{ o.md }}</b><i>{% if o.k == 'busy' %}gyvena{% elif o.k == 'turn' %}{{ o.t }}{% else %}laisva{% endif %}</i></button>{% endfor %}
+    </div>
+    <input type="date" name="diena" value="{{ (ov.start.date().isoformat() if ov and ov.start else move_day) }}" min="{{ today.isoformat() }}" data-days='{{ day_marks }}' required>
+    <div class="two">
+      <label><span class="flabel">Nuo</span><select name="nuo">{% for t in times %}<option {% if t == ((ov.start.strftime('%H:%M') if ov and ov.start else '11:00')) %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+      <label><span class="flabel">Iki</span><select name="iki"><option value="">iki svečių</option>{% for t in times %}<option>{{ t }}</option>{% endfor %}</select></label>
+    </div>
+    <button class="big">{{ icon("calendar") }} Perkelti</button>
+    <p class="hint">Jei tą naktį butas neturi būti išnuomotas, užblokuokite datą Guesty kalendoriuje.</p>
+  </form>
+</div></div>
+
+{% if not ov or ov.kind != 'skip' %}
+<div class="sheet" id="sh-skip" role="dialog" aria-label="Valymo nereikia"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Valymo nereikia</h3>
+  <form method="post" action="/admin/darbas/{{ job.reservation_id }}/nereikia" class="mform">
+    <div class="pick-list">
+    {% for k, l in REASONS.items() %}<label class="pl"><input type="radio" name="priezastis" value="{{ k }}" {% if loop.first %}checked{% endif %}><b>{{ l }}</b>{{ icon("check", "tick") }}</label>{% endfor %}
+    </div>
+    <input type="text" name="pastaba" placeholder="Pastaba (nebūtina)" maxlength="300" class="tfield">
+    <button class="big sec">Pažymėti: valymo nereikia</button>
+    <p class="hint">Valytoja gaus pranešimą. Galėsite grąžinti kaip Guesty.</p>
+  </form>
+</div></div>
+{% endif %}
+{% endif %}
+{% endblock %}

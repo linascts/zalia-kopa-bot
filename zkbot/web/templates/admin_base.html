@@ -22,15 +22,7 @@
   <a href="/admin/kalendorius" class="{% if page=='calendar' %}on{% endif %}">{{ icon("calendar") }}<span>Kalendorius</span></a>
   <a href="/admin/uzduotys" class="{% if page=='tasks' %}on{% endif %}">{{ icon("wrench") }}<span>Užduotys</span>{% if tasks_open %}<i class="badge">{{ tasks_open }}</i>{% endif %}</a>
   <a href="/admin/pokalbiai" class="{% if page=='chat' %}on{% endif %}">{{ icon("chat") }}<span>Pokalbiai</span>{% if chat_unread %}<i class="badge">{{ chat_unread }}</i>{% endif %}</a>
-  <details class="more{% if page in ('cleaners','off','reports','inv','props') %} on{% endif %}"><summary>{{ icon("menu") }}<span>Daugiau</span></summary>
-    <div class="more-menu">
-      <a href="/admin/valytojos">{{ icon("users") }} Komanda</a>
-      <a href="/admin/nedirba">{{ icon("pause") }} Nedirba</a>
-      <a href="/admin/ataskaitos">{{ icon("note") }} Ataskaitos</a>
-      <a href="/admin/inventorius">{{ icon("package") }} Inventorius</a>
-      <a href="/admin/objektai">{{ icon("key") }} Objektai</a>
-      <a href="/atsijungti">{{ icon("x") }} Atsijungti</a>
-    </div></details>
+  <a href="/admin/daugiau" class="{% if page in ('cleaners','off','reports','inv','props','more') %}on{% endif %}">{{ icon("menu") }}<span>Daugiau</span></a>
 </nav>{% endif %}
 <main>{% block main %}{% endblock %}</main>
 <script src="/static/datepicker.js?v={{ v }}" defer></script>
