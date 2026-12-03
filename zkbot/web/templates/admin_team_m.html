@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{# The team on a phone: one card per person, add someone from a sheet. #}
+{% block title %}Komanda · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/admin/daugiau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Daugiau</a>
+  <div class="hi">Komanda</div>
+  <div class="date">{{ rows|selectattr('c.active')|list|length }} dirba{% set off_n = rows|rejectattr('c.active')|list|length %}{% if off_n %} · {{ off_n }} išjungt.{% endif %}</div>
+</div>
+<main class="tasks-m">
+  {% if deleted %}<div class="banner ok" role="status"><b>{{ deleted }}</b> ištrinta. Jos butai ir būsimi valymai liko nepriskirti.</div>{% endif %}
+  {% for r in rows %}{% set c = r.c %}
+  <a class="card person{% if not c.active %} off{% endif %}" href="/admin/valytojos/{{ c.id }}">
+    <span class="av lg">{{ c.name[:1] }}</span>
+    <span class="person-main">
+      <b>{{ c.name }}{% if not c.active %} <small>(išjungta)</small>{% endif %}</b>
+      <span class="person-roles">{% for l in r.roles %}<i>{{ l }}</i>{% endfor %}<span>{{ c.region }}</span></span>
+      <span class="person-meta">
+        {% if r.ok %}<span class="ok-t">{{ icon("bell") }} Pranešimai veikia</span>{% elif r.subs %}<span class="warn-t">{{ icon("bell") }} Pranešimai neišbandyti</span>{% else %}<span class="bad-t">{{ icon("bell") }} Pranešimai neįjungti</span>{% endif %}
+      </span>
+      <span class="person-meta">{% if c.last_seen %}Atidarė {{ c.last_seen[5:16].replace('T', ' ') }}{% else %}Dar neatidarė programėlės{% endif %}
+        {% if r.count %} · {{ r.count }} but.{% endif %}{% if r.tasks %} · {{ r.tasks }} užd.{% endif %}</span>
+    </span>
+    <span class="person-pin">{% if r.pin %}<small>PIN</small><b>{{ r.pin }}</b>{% else %}<small>PIN</small><b class="unassigned">?</b>{% endif %}</span>
+  </a>
+  {% else %}
+  <div class="card empty-chat">{{ icon("users") }}<p>Komandos dar nėra. Pridėkite pirmą žmogų.</p></div>
+  {% endfor %}
+
+  <div class="lbl">Jūsų pranešimai šiame telefone</div>
+  <section class="card">
+    {% include "_push_banner.html" %}
+    <p class="muted small" style="margin-top:0">{% if admin_subs %}Įjungta įrenginių: {{ admin_subs|length }}.{% else %}Šiame telefone pranešimai dar neįjungti.{% endif %}</p>
+    <form method="post" action="/api/push/test" onsubmit="fetch(this.action,{method:'POST'});return false"><button class="big light">{{ icon("bell") }} Siųsti man bandomąjį</button></form>
+  </section>
+</main>
+
+<button type="button" class="fab" data-msheet="sh-add">{{ icon("user") }}<span>Pridėti</span></button>
+
+<div class="sheet" id="sh-add" role="dialog" aria-label="Pridėti žmogų"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Pridėti žmogų</h3>
+  <form method="post" action="/admin/valytojos" class="mform">
+    <span class="flabel">Vardas</span>
+    <input type="text" name="name" class="tfield nomt" required maxlength="60" autocomplete="off">
+    <span class="flabel">Regionas</span>
+    <div class="who-chips">{% for r_ in ["Vilnius", "Kaunas", "Pajūris"] %}<label class="wch"><input type="radio" name="region" value="{{ r_ }}" {% if loop.first %}checked{% endif %}>{{ r_ }}</label>{% endfor %}</div>
+    <button class="big">{{ icon("check") }} Pridėti ir sukurti PIN</button>
+    <p class="hint">Kitame lange matysite PIN kodą ir galėsite pažymėti, ar tai valytoja, meistras ar administratorius.</p>
+  </form>
+</div></div>
+{% include "_admin_tabs.html" %}
+{% endblock %}

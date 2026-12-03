@@ -140,3 +140,17 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 .jcard .st{grid-row:1;grid-column:3}
 .jcard .m b{color:var(--ink)}.jcard .m .unseen,.jcard .m .seen{display:inline;font-size:14px}
 .jcard .ovn{grid-column:2 / 4;font-size:13px;color:var(--orange);font-weight:700}
+/* phone: wide tables marked .stack become one block per row */
+@media (max-width:760px){
+  table.stack thead{display:none}
+  table.stack,table.stack tbody{display:block}
+  table.stack tr{display:block;padding:12px 2px;border-bottom:1px solid var(--line)}
+  table.stack tr:last-child{border-bottom:0}
+  table.stack td{display:block;border:0;padding:3px 0}
+  table.stack td:empty{display:none}
+  table.stack td .btn{margin:4px 6px 0 0}
+  table.stack textarea,table.stack input[type=text],table.stack select{width:100%}
+  .panel.scroll{overflow-x:visible}
+}
+.ml{display:none}
+@media (max-width:760px){ table.stack .ml{display:inline;color:var(--soft)} }

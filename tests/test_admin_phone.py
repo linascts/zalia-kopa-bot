@@ -191,3 +191,17 @@ def test_pin_admin_sees_mano(env):
     c.post("/prisijungti", data={"pin": "4821", "admin": "1"})
     page = c.get("/admin/uzduotys?kas=mano", headers=IPHONE).text
     assert ">Mano" in page and "Užsakyti medžiagas" in page
+
+
+def test_phone_team_apartments_and_notifications(env):
+    c, store, _ = env
+    guesty(store)
+    admin(c)
+    team = c.get("/admin/valytojos", headers=IPHONE).text
+    assert "Komanda" in team and 'id="sh-add"' in team and "Asta" in team and 'class="tabs five"' in team
+    props = c.get("/admin/objektai", headers=IPHONE).text
+    assert 'id="sh-pcl"' in props and 'id="sh-acc"' in props and "Krokuvos 60" in props
+    assert 'id="sujungimai"' in c.get("/admin/objektai?pilnas=1", headers=IPHONE).text  # merging stays on the full page
+    notes = c.get("/admin/pranesimai", headers=IPHONE).text
+    assert "Pranešimai" in notes and 'class="tabs five"' in notes
+    assert 'class="tabs five"' not in c.get("/admin/pranesimai").text   # a computer keeps the table page

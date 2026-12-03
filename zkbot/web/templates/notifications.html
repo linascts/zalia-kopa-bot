@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Pranešimai{% endblock %}
+{% block head %}{% if admin %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endif %}{% endblock %}
+{% block bodyclass %}{% if admin %}has-tabs adm{% endif %}{% endblock %}
 {% block body %}
 <div class="top">
-  <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
+  <a class="back" href="{{ back_url or '/' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Atgal</a>
   <div class="hi">Pranešimai</div>
   <div class="date">{% if notif_unread %}{{ notif_unread }} neperskaityti{% else %}Viskas perskaityta ✓{% endif %}</div>
 </div>
@@ -14,7 +16,7 @@
     {% for n in rows %}
     <a class="notif{% if not n.read_at %} unread{% endif %}" href="/pranesimai/{{ n.id }}">
       <span class="notif-dot" aria-hidden="true"></span>
-      {% if n.url.startswith('/uzduotys') %}<span class="notif-ic" aria-hidden="true">{{ icon("wrench") }}</span>{% endif %}
+      {% if '/uzduotys' in n.url and 'pokalb' not in n.url %}<span class="notif-ic" aria-hidden="true">{{ icon("wrench") }}</span>{% elif 'pokalb' in n.url %}<span class="notif-ic" aria-hidden="true">{{ icon("chat") }}</span>{% endif %}
       <span class="notif-main"><b>{{ n.title }}</b>{% if n.body %}<span class="notif-body">{{ n.body }}</span>{% endif %}</span>
       <time>{{ n.created_at[11:16] }}</time>
     </a>
@@ -24,4 +26,5 @@
   <p class="muted" style="margin-top:20px;font-size:18px">Pranešimų dar nėra. Čia matysite visus pranešimus apie valymus ir žinutes.</p>
   {% endfor %}
 </main>
+{% if admin %}{% include "_admin_tabs.html" %}{% endif %}
 {% endblock %}

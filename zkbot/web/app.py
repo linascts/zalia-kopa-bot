@@ -196,7 +196,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     env.globals.update(cover=cover, initials=initials, CAT_ICONS=inv.CATEGORY_ICONS, icon=icons.svg)
 
     def render(name: str, **kw) -> HTMLResponse:
-        if name.startswith("admin_") and name != "admin_login.html":  # unread chat badge in the menu
+        if (name.startswith("admin_") and name != "admin_login.html") or kw.get("admin") is True:  # badges in the menu
             kw.setdefault("chat_unread", chat.unread_admin_total(S.db))
             kw.setdefault("notif_unread", notifs.unread(S.db, None))
             kw.setdefault("tasks_open", S.db.execute("SELECT COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma')").fetchone()[0])
@@ -513,7 +513,10 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.get("/admin/pranesimai")
     def admin_notif_list(request: Request):
         admin_guard(request)
-        return render("admin_notifications.html", page="notif", groups=notif_groups(notifs.listing(S.db, None)))
+        groups = notif_groups(notifs.listing(S.db, None))
+        if phone(request):
+            return render("notifications.html", groups=groups, admin=True, back_url="/admin/daugiau", atab="daugiau")
+        return render("admin_notifications.html", page="notif", groups=groups)
 
     @app.get("/pranesimai/{nid}")
     def notif_open(request: Request, nid: int):
@@ -1525,6 +1528,14 @@ def create_app(ctx: Ctx) -> FastAPI:
             ok = any(s["last_ok"] and not s["last_error"] for s in subs)
             rows.append({"c": c, "subs": subs, "ok": ok, "pin": ctx.decrypt_pin(c["pin_enc"]),
                          "count": len(S.db.execute("SELECT 1 FROM properties WHERE cleaner_id=?", (c["id"],)).fetchall())})
+        if phone(request):
+            open_tasks = dict(S.db.execute("SELECT assignee_id, COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma') "
+                                           "GROUP BY assignee_id"))
+            for r in rows:
+                r["roles"] = [tk.ROLES[k] for k in tk.ROLES if k in tk.roles_of(r["c"])]
+                r["tasks"] = open_tasks.get(r["c"]["id"], 0)
+            return render("admin_team_m.html", atab="daugiau", rows=rows, deleted=istrinta, admin_subs=S.subs_for(None),
+                          today=ctx.now().date())
         return render("admin_cleaners.html", rows=rows, new_pin=naujas_pin, new_pin_for=kam, deleted=istrinta,
                       admin_subs=S.subs_for(None))
 
@@ -1636,8 +1647,21 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse("/admin/valytojos", status_code=303)
 
     @app.get("/admin/objektai")
-    def admin_properties(request: Request, klaida: str = "", ok: str = ""):
+    def admin_properties(request: Request, klaida: str = "", ok: str = "", pilnas: int = 0):
         admin_guard(request)
+        if phone(request) and not pilnas:
+            ls = S.listings()
+            names = {c["id"]: c["name"] for c in S.cleaners(include_inactive=True)}
+            by_city: dict[str, list] = {}
+            for l in sorted(ls, key=lambda l: l["listing_name"]):
+                by_city.setdefault(l["city"] or "Kita", []).append(l)
+            raw = S.raw_listings()
+            lo, _ = day_bounds(ctx.now().date() - timedelta(days=CALENDAR_PAST_DAYS))
+            _, hi = day_bounds(ctx.now().date() + timedelta(days=BROWSE_DAYS))
+            return render("admin_props_m.html", atab="daugiau", by_city=sorted(by_city.items()), names=names,
+                          cleaners=job_cleaners(), n=len(ls), units=S.units(), error=klaida, ok=ok,
+                          n_suggest=len(units_mod.suggest(raw, S.stays_overlapping(lo, hi))),
+                          unassigned=sum(1 for l in ls if not l["cleaner_id"]))
         lo, _ = day_bounds(ctx.now().date() - timedelta(days=CALENDAR_PAST_DAYS))
         _, hi = day_bounds(ctx.now().date() + timedelta(days=BROWSE_DAYS))
         raw = S.raw_listings()

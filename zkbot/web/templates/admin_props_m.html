@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{# Apartments on a phone: who cleans each one and how to get in, changed in a bottom sheet. #}
+{% block title %}Objektai · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/admin/daugiau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Daugiau</a>
+  <div class="hi">Objektai</div>
+  <div class="date">{{ n }} butų{% if unassigned %} · <b>{{ unassigned }} be valytojos</b>{% endif %}</div>
+</div>
+<main>
+  {% if ok %}<div class="banner ok" role="status">{{ ok }}</div>{% endif %}
+  {% if error %}<div class="banner" role="alert">{{ error }}</div>{% endif %}
+  <p class="muted small" style="margin:0 4px 6px">Pakeitus valytoją, visi būsimi buto valymai pereina jai. Patekimo informaciją valytoja mato tik savo valyme.</p>
+
+  {% for city, ls in by_city %}
+  <div class="lbl">{{ city }} · {{ ls|length }}</div>
+  <div class="card plist">
+    {% for l in ls %}
+    <div class="prow" id="{{ l.listing_id }}">
+      {% with lid=l.listing_id, name=l.listing_name, px=48 %}{% include "_thumb.html" %}{% endwith %}
+      <div class="prow-main">
+        <b>{{ l.listing_name|short }}{% if l.unit_id %} <small class="muted">· sujungtas</small>{% endif %}</b>
+        <div class="prow-btns">
+          <button type="button" class="pchip{% if not l.cleaner_id %} free{% endif %}" data-msheet="sh-pcl" data-assign="/admin/objektai/{{ l.listing_id }}"
+                  data-cur="{{ l.cleaner_id or '' }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
+            {% if l.cleaner_id %}<span class="av">{{ names.get(l.cleaner_id, '?')[:1] }}</span>{{ names.get(l.cleaner_id, '?') }}{% else %}<span class="av free">?</span>Nepriskirta{% endif %}</button>
+          <button type="button" class="pchip key{% if not l.access_info %} empty{% endif %}" data-msheet="sh-acc" data-assign="/admin/objektai/{{ l.listing_id }}"
+                  data-cur="{{ l.cleaner_id or '' }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
+            {{ icon("key") }}Patekimas</button>
+          <a class="pchip icon" href="/admin/atmintine/{{ l.listing_id }}" aria-label="Buto atmintinė">{{ icon("book") }}</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card empty-chat">{{ icon("home") }}<p>Objektai atsiras po pirmo atnaujinimo iš Guesty.</p></div>
+  {% endfor %}
+
+  <a class="card chat-link" href="/admin/objektai?pilnas=1#sujungimai">{{ icon("shuffle") }}<span><b>Sujungti butai{% if units %} · {{ units|length }}{% endif %}</b>
+    <small>{% if n_suggest %}{{ n_suggest }} pasiūlym. sujungti (tas pats butas keliuose skelbimuose){% else %}Kai tas pats butas turi kelis Guesty skelbimus{% endif %}</small></span>{{ icon("chev", "chev") }}</a>
+</main>
+
+{# one sheet for all apartments: the tapped chip fills in which one #}
+<div class="sheet" id="sh-pcl" role="dialog" aria-label="Kas valo butą"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Kas valo?<span class="sheet-sub" data-assign-title></span></h3>
+  <form method="post" action="" class="pick-list" data-autosubmit-radio>
+    <input type="hidden" name="access_info" data-fill="access">
+    {% for c in cleaners %}
+    <label class="pl"><input type="radio" name="cleaner_id" value="{{ c.id }}"><span class="av">{{ c.name[:1] }}</span><b>{{ c.name }}<small class="pl-sub">{{ c.region }}</small></b>{{ icon("check", "tick") }}</label>
+    {% endfor %}
+    <label class="pl"><input type="radio" name="cleaner_id" value=""><span class="av free">?</span><b>Nepriskirta</b>{{ icon("check", "tick") }}</label>
+  </form>
+  <p class="hint">Būsimi šio buto valymai pereis pasirinktai valytojai.</p>
+</div></div>
+
+<div class="sheet" id="sh-acc" role="dialog" aria-label="Patekimas"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Patekimas<span class="sheet-sub" data-assign-title></span></h3>
+  <form method="post" action="" class="mform">
+    <input type="hidden" name="cleaner_id" data-fill="cur">
+    <textarea name="access_info" rows="4" class="tfield nomt" maxlength="500" data-fill="access" placeholder="Pvz.: durų kodas 4821, raktai dėžutėje prie durų"></textarea>
+    <button class="big">{{ icon("check") }} Išsaugoti</button>
+    <p class="hint">Valytoja tai mato tik atsidariusi savo valymą.</p>
+  </form>
+</div></div>
+{% include "_admin_tabs.html" %}
+{% endblock %}

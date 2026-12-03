@@ -24,7 +24,7 @@
       <td><b>{{ i.name }}</b><br><span class="note">{{ i.category }}</span></td>
       <td><a href="/admin/inventorius/{{ p.listing_id }}">{{ short(p.listing_name) }}</a><br><span class="note">{{ p.city }}</span></td>
       <td class="t">{{ i.label }}{% if i.hint %} <span class="note">· {{ i.hint }}</span>{% endif %}</td>
-      <td>{% if i.updated_at %}{{ i.updated_at.strftime("%m-%d %H:%M") }} · {{ i.who or "administratorius" }}{% endif %}</td>
+      <td>{% if i.updated_at %}<span class="ml">Pažymėjo </span>{{ i.updated_at.strftime("%m-%d %H:%M") }} · {{ i.who or "administratorius" }}{% endif %}</td>
     </tr>{% else %}<tr><td colspan="5">{% if checked %}Viskas gerai – niekas nepažymėta kaip trūkstama ✓{% else %}Nėra objektų.{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
 </div>
@@ -36,9 +36,9 @@
     <thead><tr><th>Objektas</th><th>Paskutinį kartą pažymėta</th><th>Trūksta</th><th>Dar nežymėta (laikoma, kad yra)</th><th></th></tr></thead>
     <tbody>{% for p in props %}{% if p.listing_id in checked %}{% set ck = checked[p.listing_id] %}<tr>
       <td><b>{{ short(p.listing_name) }}</b> <span class="note">{{ p.city }}</span></td>
-      <td>{% if ck[0] %}{{ ck[0].strftime("%Y-%m-%d %H:%M") }}{% else %}<span class="note">dar niekada</span>{% endif %}</td>
-      <td>{% if ck[1] %}<b style="color:var(--red)">{{ ck[1] }}</b>{% else %}0{% endif %}</td>
-      <td>{{ ck[2] }} / {{ ck[3] }}</td>
+      <td><span class="ml">Pažymėta: </span>{% if ck[0] %}{{ ck[0].strftime("%Y-%m-%d %H:%M") }}{% else %}<span class="note">dar niekada</span>{% endif %}</td>
+      <td><span class="ml">Trūksta: </span>{% if ck[1] %}<b style="color:var(--red)">{{ ck[1] }}</b>{% else %}0{% endif %}</td>
+      <td><span class="ml">Dar nežymėta: </span>{{ ck[2] }} / {{ ck[3] }}</td>
       <td style="white-space:nowrap"><a class="btn" href="/inventorius/{{ p.listing_id }}">Likučiai</a> <a class="btn" href="/admin/inventorius/{{ p.listing_id }}">Nustatymai</a></td>
     </tr>{% endif %}{% endfor %}</tbody>
   </table>

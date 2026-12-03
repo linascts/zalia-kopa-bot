@@ -372,6 +372,7 @@
     f.action = btn.dataset.assign;
     f.classList.remove('busy');
     f.querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.value === btn.dataset.cur; });
+    sh.querySelectorAll('[data-fill]').forEach(el => { el.value = btn.dataset[el.dataset.fill] || ''; });
     const t = sh.querySelector('[data-assign-title]');
     if (t) t.textContent = btn.dataset.title || '';
   };

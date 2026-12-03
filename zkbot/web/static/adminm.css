@@ -335,3 +335,38 @@ details.more .tfield { margin-top: 4px; }
 .ext-more { border-top: 1px solid var(--line); margin-top: 14px; }
 .ext-more .mform .tfield { margin-top: 8px; }
 .plan-box.as-btn { width: 100%; border: 0; font: inherit; font-size: 17px; text-align: left; cursor: pointer; }
+
+/* ---- team ---- */
+.person { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--ink); margin-bottom: 10px; }
+.person:active { transform: scale(.985); }
+.person.off { opacity: .55; }
+.person-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.person-main > b { font-size: 20px; }
+.person-main > b small { font-weight: 400; color: var(--soft); font-size: 15px; }
+.person-roles { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 14px; color: var(--soft); }
+.person-roles i { font-style: normal; font-weight: 700; color: var(--green2); background: var(--green-soft); border-radius: 99px; padding: 2px 9px; }
+.person-meta { font-size: 15px; color: var(--soft); }
+.person-meta .ic { width: 15px; height: 15px; vertical-align: -2px; }
+.ok-t { color: var(--green2); font-weight: 700; } .warn-t { color: #a77400; font-weight: 700; } .bad-t { color: var(--red); font-weight: 700; }
+.person-pin { flex: none; display: grid; justify-items: center; line-height: 1.1; }
+.person-pin small { font-size: 12px; color: var(--soft); font-weight: 700; letter-spacing: .5px; }
+.person-pin b { font-size: 19px; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
+
+/* ---- apartments ---- */
+.plist { padding: 0; overflow: hidden; }
+.prow { display: flex; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); scroll-margin-top: 80px; }
+.prow:last-child { border-bottom: 0; }
+.prow:target { background: var(--green-soft); }
+.prow-main { flex: 1; min-width: 0; display: grid; gap: 8px; }
+.prow-main > b { font-size: 18px; line-height: 1.2; }
+.prow-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.pchip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 6px; border: 0; border-radius: 99px;
+  background: var(--bg); font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); text-decoration: none; cursor: pointer; }
+.pchip .av { width: 28px; height: 28px; font-size: 13px; }
+.pchip > .ic, .pchip > svg { width: 18px; height: 18px; color: var(--green2); margin-left: 4px; }
+.pchip.free { color: var(--orange); background: var(--orange-soft); }
+.pchip.key.empty { color: var(--soft); }
+.pchip:active { transform: scale(.96); }
+.pchip.key.empty { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+.pchip.icon { padding: 0; width: 40px; justify-content: center; }
+.pchip.icon > svg, .pchip.icon > .ic { margin: 0; }
