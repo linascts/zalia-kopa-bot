@@ -1266,13 +1266,13 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def cal_style(request: Request) -> str:
         v = request.cookies.get(CALSTYLE_COOKIE, "")
-        return v if v in ("dabar", "ramus", "juosta") else "dabar"
+        return v if v in ("dabar", "ramus", "juosta") else "ramus"
 
     @app.get("/admin/kalendorius/stilius")
     def admin_cal_style(request: Request, v: str = "dabar"):
         admin_guard(request)
         r = RedirectResponse("/admin/kalendorius", status_code=303)
-        r.set_cookie(CALSTYLE_COOKIE, v if v in ("dabar", "ramus", "juosta") else "dabar", max_age=365 * 24 * 3600,
+        r.set_cookie(CALSTYLE_COOKIE, v if v in ("dabar", "ramus", "juosta") else "ramus", max_age=365 * 24 * 3600,
                      httponly=True, samesite="lax", secure=ctx.secure_cookies)
         return r
 

@@ -56,6 +56,18 @@
     <h3>Kalendoriaus išvaizda</h3>
     <nav class="seg styleseg" aria-label="Išvaizda">{% for k, l in [("dabar", "Ženkliukai"), ("ramus", "Rami"), ("juosta", "Su laikais")] %}<a href="/admin/kalendorius/stilius?v={{ k }}" class="{% if cal_style == k %}on{% endif %}">{{ l }}</a>{% endfor %}</nav>
     <h3>Ką reiškia ženklai</h3>
+    {% if cal_style == 'ramus' %}
+    <div class="lg"><span class="c2-mk demo"><span class="dmk">A</span></span>Valymas, raidė – kas valo</div>
+    <div class="lg"><span class="c2-mk fast demo"><span class="dmk">A</span></span>Svečiai atvyksta tą pačią dieną</div>
+    <div class="lg"><span class="c2-mk st-vyksta demo"><span class="dmk">A</span></span>Valoma dabar</div>
+    <div class="lg"><span class="c2-mk st-baigta demo"><span class="dmk">✓</span></span>Išvalyta</div>
+    <div class="lg"><span class="c2-mk st-problema demo"><span class="dmk">!</span></span>Problema</div>
+    <div class="lg"><span class="c2-mk free demo"><span class="dmk">?</span></span>Valytoja nepriskirta</div>
+    <div class="lg"><span class="c2-mk st-planuojamas demo"><span class="dmk">·</span></span>Planuojamas (toliau nei 2 savaitės)</div>
+    <div class="lg"><span class="lg-edge ch-airbnb"></span>Juostos kraštas: Airbnb</div>
+    <div class="lg"><span class="lg-edge ch-booking"></span>Juostos kraštas: Booking.com</div>
+    <div class="lg"><span class="lg-edge ch-direct"></span>Juostos kraštas: tiesioginė</div>
+    {% else %}
     <div class="lg"><span class="c2-mk st-naujas demo"><span class="chip">{% include "_broom.svg" %}<i class="who">A</i></span></span>Valymas, raidė – kas valo</div>
     <div class="lg"><span class="c2-mk st-naujas free demo"><span class="chip">{% include "_broom.svg" %}<i class="who free">?</i></span></span>Valytoja nepriskirta</div>
     <div class="lg"><span class="c2-mk st-vyksta demo"><span class="chip">{% include "_broom.svg" %}</span></span>Valoma dabar</div>
@@ -63,6 +75,7 @@
     <div class="lg"><span class="c2-mk st-problema demo"><span class="chip">!</span></span>Problema</div>
     <div class="lg"><span class="c2-mk st-planuojamas demo"><span class="chip">{% include "_broom.svg" %}</span></span>Planuojamas (toliau nei 2 savaitės)</div>
     <div class="lg"><span class="c2-mk st-naujas fast demo"><span class="chip">{% include "_broom.svg" %}<i class="zap">{{ icon("zap") }}</i></span></span>Svečiai atvyksta tą pačią dieną</div>
+    {% endif %}
     <div class="lg"><span class="c2-task st-nauja demo">{{ icon("wrench") }}</span>Meistro užduotis</div>
     <div class="lg"><span class="lg-bar"></span>Svečiai gyvena (paspauskite – pamatysite kiek)</div>
   </div></div>
