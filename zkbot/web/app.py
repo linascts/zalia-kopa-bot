@@ -1258,7 +1258,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of,
                          job_url=lambda j: f"/admin/darbas/{j.reservation_id}", tasks=marks, days=CHUNK,
                          marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta") if j.cleaner_id else "nepriskirta",
-                         label_all=True, clip_right=False,
+                         label_all=True, clip_right=False, occupancy_only=rodyti == "uzduotys",
                          planned_from=today + timedelta(days=JOB_HORIZON_DAYS) if rodyti != "uzduotys" else None,
                          planned_url=lambda st: f"/admin?d={st.check_out.date().isoformat()}")
         name_bars(rows)
@@ -1289,7 +1289,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             return Response(status_code=204)
         cols, rows = admin_chunk(start, regionas, rodyti)
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
-                      chunk_days=CHUNK, fragments=True, occ=False, admin_names=True, cal_style=cal_style(request))
+                      chunk_days=CHUNK, fragments=True, occ=rodyti == "uzduotys", admin_names=True,
+                      cal_style=cal_style(request))
 
     @app.get("/admin/kalendorius")
     def admin_calendar(request: Request, nuo: str | None = None, regionas: str = "", rodyti: str = "visi"):
@@ -1312,7 +1313,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             lo, hi = chunk_bounds(today)
             regions = sorted({region_of(l["city"]) for l in S.listings() if l["city"]})
             return render("admin_cal_m.html", atab="kalendorius", admin_names=True, cal_style=cal_style(request), chunks=chunks, rows=chunks[0]["rows"], today=today,
-                          chunk_days=CHUNK, min_start=lo, max_start=hi, occ=False, rodyti=rodyti,
+                          chunk_days=CHUNK, min_start=lo, max_start=hi, occ=rodyti == "uzduotys", rodyti=rodyti,
                           regions=regions if len(regions) > 1 else [], region=regionas,
                           src=f"/admin/kalendorius/dalis?regionas={quote(regionas)}&rodyti={rodyti}&nuo=")
         start = parse_day(nuo, today)

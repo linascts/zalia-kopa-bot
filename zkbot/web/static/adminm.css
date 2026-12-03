@@ -152,7 +152,6 @@ a.visit-box { text-decoration: none; color: inherit; }
   font-weight: 700; font-size: 15px; color: var(--soft); }
 .seg a.on { background: var(--green2); color: #fff; }
 .c2-task.demo { position: relative; bottom: auto; width: auto; display: inline-grid; margin-right: 10px; }
-.adm .c2-task { transform: translateX(32%); z-index: 3; }
 
 /* reservations as in Guesty's calendar: one green, the channel's mark, the guest's name (admin only) */
 .adm .c2-bar.gx { top: 3px; height: 21px; background: #54a18a; color: #fff; border: 0; box-shadow: none; padding: 0 6px 0 2px;
@@ -192,3 +191,18 @@ a.visit-box { text-decoration: none; color: inherit; }
 .styleseg { display: flex; margin: 0 0 18px; } .styleseg a { flex: 1; justify-content: center; }
 .lg-edge { flex: none; width: 44px; height: 20px; border-radius: 6px; background: #54a18a; border-left: 5px solid #54a18a; }
 .lg-edge.ch-airbnb { border-left-color: #ff6b70; } .lg-edge.ch-booking { border-left-color: #1f3f8f; } .lg-edge.ch-direct { border-left-color: #8fd3ff; }
+
+/* the calendar fits above the bottom bar (the filter row takes ~54px) */
+.adm.cal-page .c2 { height: calc(100dvh - var(--appbar-h,52px) - 68px - var(--safe-b) - 54px); }
+.adm .c2-inner { padding-bottom: 16px; }
+/* calm looks: taller rows; cleaning circle on top, the handyman's visit as a small tag below it */
+.cs-ramus .c2, .cs-juosta .c2 { --rh: 78px; }
+.cs-ramus .c2-mk, .cs-juosta .c2-mk { top: 28px; bottom: auto; height: 30px; }
+.c2-task.tp { bottom: 4px; z-index: 3; }
+.c2-task.tp > span { display: inline-flex; align-items: center; gap: 2px; height: 20px; padding: 0 6px 0 4px; border-radius: 6px;
+  background: #fff3d6; color: #7a5300; box-shadow: inset 0 0 0 1.5px #e3b448; font-size: 11.5px; font-weight: 800; line-height: 1; }
+.c2-task.tp .ic { width: 13px; height: 13px; padding: 0; background: none; box-shadow: none; color: inherit; stroke-width: 2.4; border-radius: 0; }
+.c2-task.tp small { font-size: 11px; font-weight: 700; opacity: .85; margin-left: 1px; }
+.c2-task.tp.free > span { background: var(--paper); color: var(--orange); box-shadow: inset 0 0 0 1.5px var(--orange); }
+.c2-task.tp.st-atlikta > span { background: var(--green-soft); color: var(--green2); box-shadow: none; }
+.c2-task.tp.demo { bottom: auto; }
