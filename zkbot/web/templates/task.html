@@ -13,7 +13,7 @@
   <h2 class="lbl" id="planas">{% if plan %}Pakeisti, kada atvyksite{% else %}Kada atvyksite?{% endif %}</h2>
   <form class="card off-form plan-form" method="post" action="/uzduotys/{{ x.id }}/planas" style="padding:12px 16px">
     {% if request_error %}<div class="banner">Patikrinkite datą ir laiką.</div>{% endif %}
-    <label class="plan-lbl">Diena<input type="date" name="diena" value="{{ plan_day }}" min="{{ today.isoformat() }}" aria-label="Diena"></label>
+    <label class="plan-lbl">Diena<input type="date" name="diena" value="{{ plan_day }}" min="{{ today.isoformat() }}" aria-label="Diena" data-days='{{ day_marks }}'></label>
     <div class="off-dates">
       <label>Nuo<select name="nuo" class="off-note">{% for h in range(7, 22) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if (x.plan_from and x.plan_from.strftime('%H:%M') == v) or (not x.plan_from and v == '11:00') %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
       <label>Iki<select name="iki" class="off-note"><option value="">—</option>{% for h in range(7, 23) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if x.plan_to and x.plan_to.strftime('%H:%M') == v %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>

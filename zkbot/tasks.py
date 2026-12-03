@@ -172,6 +172,30 @@ def free_windows(stays: list, now: datetime, days: int = 14, limit: int = 3) -> 
     return out[:limit]
 
 
+def day_marks(stays: list, start: date, days: int = 120) -> dict[str, dict[str, str]]:
+    """For the visit date picker: which days the apartment is occupied or changes guests.
+    {"2026-12-05": {"k": "turn", "t": "11:00–15:00"}, "2026-12-06": {"k": "busy"}}; free days are absent.
+    `turn` = guests leave and/or arrive that day; `t` is when it is empty that day."""
+    end = start + timedelta(days=days)
+    out: dict[str, dict[str, str]] = {}
+    spans = [(s.check_in, s.check_out) for s in stays if s.check_out.date() >= start and s.check_in.date() <= end]
+    d = start
+    while d <= end:
+        outs = [co for ci, co in spans if co.date() == d]
+        ins = [ci for ci, co in spans if ci.date() == d]
+        if outs or ins:
+            a, b = (max(outs) if outs else None), (min(ins) if ins else None)
+            t = f"{a:%H:%M}–{b:%H:%M}" if a and b else f"nuo {a:%H:%M}" if a else f"iki {b:%H:%M}"
+            if a and b and b <= a:
+                out[d.isoformat()] = {"k": "busy"}
+            else:
+                out[d.isoformat()] = {"k": "turn", "t": t}
+        elif any(ci.date() < d < co.date() for ci, co in spans):
+            out[d.isoformat()] = {"k": "busy"}
+        d += timedelta(days=1)
+    return out
+
+
 WD = ["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"]
 
 

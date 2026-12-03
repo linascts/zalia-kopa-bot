@@ -7,6 +7,7 @@ Opening a job counts as "I saw it" and stops the reminders.
 from __future__ import annotations
 
 import base64
+import json
 import re
 import hashlib
 from dataclasses import replace
@@ -1501,6 +1502,12 @@ def create_app(ctx: Ctx) -> FastAPI:
         stays = S.stays_overlapping(now - timedelta(days=30), now + timedelta(days=15), listing_ids=S.expand({lid}))
         return tk.free_windows(stays, now)
 
+    def day_marks_json(lid: str) -> str:
+        """Occupied / guest-change days for the visit date picker (no guest data)."""
+        now = ctx.now()
+        stays = S.stays_overlapping(now - timedelta(days=30), now + timedelta(days=125), listing_ids=S.expand({lid}))
+        return json.dumps(tk.day_marks(stays, now.date()), separators=(",", ":"))
+
     def window_text(w) -> str:
         a, b = w
         now = ctx.now()
@@ -1585,7 +1592,8 @@ def create_app(ctx: Ctx) -> FastAPI:
                       plan_day=(x.plan_from.date() if x.plan_from else (ws[0][0].date() if ws else ctx.now().date())).isoformat(),
                       today=ctx.now().date(), pname=prop_name(x.listing_id), windows=[window_text(w) for w in ws],
                       free_now=free_now(ws), photos=task_photos(tid), address=S.addresses().get(x.listing_id),
-                      access=prop["access_info"] if prop else None, mine=x.assignee_id == c["id"])
+                      access=prop["access_info"] if prop else None, mine=x.assignee_id == c["id"],
+                      day_marks=day_marks_json(x.listing_id))
 
     @app.post("/uzduotys/{tid}/{action}")
     async def task_action(request: Request, tid: int, action: str):
@@ -1775,7 +1783,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         ws = windows_for(x.listing_id)
         return render("admin_task.html", page="tasks", x=x, plan=tk.plan_text(x), pname=prop_name(x.listing_id), men=handymen(),
                       KINDS=tk.KINDS, STATUSES=tk.STATUSES, photos=task_photos(tid), sukurta=sukurta,
-                      windows=[window_text(w) for w in ws], props=S.listings(), short=_short)
+                      windows=[window_text(w) for w in ws], props=S.listings(), short=_short,
+                      day_marks=day_marks_json(x.listing_id))
 
     @app.post("/admin/uzduotys/{tid}")
     async def admin_task_save(request: Request, tid: int):

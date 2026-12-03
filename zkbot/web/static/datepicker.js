@@ -49,6 +49,17 @@
 .ltdp-day.in.first::before{left:50%}.ltdp-day.in.last::before{right:50%}
 .ltdp-day.sel span{background:var(--green2,#5b6139);color:#fff;font-weight:700}
 .ltdp-day:not(:disabled):active span{transform:scale(.92)}
+.ltdp.marks .ltdp-day{height:58px}
+.ltdp.marks .ltdp-day span{width:42px;height:42px;border-radius:12px}
+.ltdp-day.free span{background:#e3ecd3;color:#2f4a1c}
+.ltdp-day.busy span{background:repeating-linear-gradient(135deg,#e4e2d6 0 5px,#d9d7c8 5px 10px);color:#8a8c7c;text-decoration:line-through;text-decoration-thickness:1px}
+.ltdp-day.turn span{background:linear-gradient(135deg,#d9d7c8 50%,#e3ecd3 50%);color:#3d4224;font-weight:700}
+.ltdp-day.sel span{background:var(--green2,#5b6139)!important;color:#fff;text-decoration:none}
+.ltdp-day small{position:absolute;left:0;right:0;bottom:0;font-size:10.5px;line-height:1;color:#7a5a1e;font-weight:700;white-space:nowrap}
+.ltdp-legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;margin-top:8px;font-size:14px;color:var(--soft,#5e6352)}
+.ltdp-legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
+.ltdp-legend .lf{background:#e3ecd3}.ltdp-legend .lt{background:linear-gradient(135deg,#d9d7c8 50%,#e3ecd3 50%)}
+.ltdp-legend .lb{background:repeating-linear-gradient(135deg,#e4e2d6 0 3px,#d9d7c8 3px 6px)}
 .ltdp-foot{display:flex;gap:10px;margin-top:12px}
 .ltdp-foot button{flex:1;min-height:52px;border-radius:14px;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
 .ltdp-today{border:2px solid var(--green2,#5b6139);background:var(--paper,#fff);color:var(--green2,#5b6139)}
@@ -77,7 +88,7 @@
       '<div class="ltdp-title" aria-live="polite"></div>' +
       '<button type="button" class="ltdp-nav" data-m="-1" aria-label="Ankstesnis mėnuo">' + ARROW('M15 5l-7 7 7 7') + '</button>' +
       '<button type="button" class="ltdp-nav" data-m="1" aria-label="Kitas mėnuo">' + ARROW('M9 5l7 7-7 7') + '</button></div>' +
-      '<div class="ltdp-grid"></div><div class="ltdp-foot">' +
+      '<div class="ltdp-grid"></div><div class="ltdp-legend" hidden><span><i class="lf"></i>Laisva</span><span><i class="lt"></i>Keičiasi svečiai</span><span><i class="lb"></i>Gyvena svečiai</span></div><div class="ltdp-foot">' +
       '<button type="button" class="ltdp-today">Šiandien</button><button type="button" class="ltdp-cancel">Atšaukti</button></div>';
     document.body.append(back, sheet);
     back.addEventListener('click', close);
@@ -111,7 +122,10 @@
     sheet.querySelector('[data-m="-1"]').disabled = !!(min && prevEnd < min);
     sheet.querySelector('[data-m="1"]').disabled = !!(max && nextStart > max);
     const today = iso(new Date()), lead = wdIdx(new Date(y, mo, 1)), days = new Date(y, mo + 1, 0).getDate();
-    const rs = state.rangeStart, sel = state.value;
+    const rs = state.rangeStart, sel = state.value, marks = state.days || null;
+    sheet.classList.toggle('marks', !!marks);
+    sheet.querySelector('.ltdp-legend').hidden = !marks;
+    const horizon = marks ? iso(new Date(Date.now() + 119 * 864e5)) : null;  // the server marks 120 days ahead
     let h = WD.map((w, i) => `<div class="ltdp-wd${i > 4 ? ' we' : ''}">${w}</div>`).join('');
     for (let i = 0; i < lead; i++) h += '<button type="button" class="ltdp-day out" tabindex="-1" aria-hidden="true"></button>';
     for (let d = 1; d <= days; d++) {
@@ -121,7 +135,14 @@
       if (s === today) cls.push('today');
       if (s === sel || (rs && s === rs)) cls.push('sel');
       if (rs && sel && s >= rs && s <= sel && rs !== sel) { cls.push('in'); if (s === rs) cls.push('first'); if (s === sel) cls.push('last'); }
-      h += `<button type="button" class="${cls.join(' ')}" data-d="${s}"${off ? ' disabled' : ''} aria-label="${label(s)}"${s === sel ? ' aria-pressed="true"' : ''}><span>${d}</span></button>`;
+      let sub = '', note = '';
+      if (marks && !off) {
+        const mk = marks[s];
+        if (mk && mk.k === 'busy') { cls.push('busy'); note = ', gyvena svečiai'; }
+        else if (mk && mk.k === 'turn') { cls.push('turn'); sub = `<small>${mk.t.replace(/:00/g, '')}</small>`; note = ', keičiasi svečiai, laisva ' + mk.t; }
+        else if (s <= horizon) { cls.push('free'); note = ', laisva'; }
+      }
+      h += `<button type="button" class="${cls.join(' ')}" data-d="${s}"${off ? ' disabled' : ''} aria-label="${label(s)}${note}"${s === sel ? ' aria-pressed="true"' : ''}><span>${d}</span>${sub}</button>`;
     }
     sheet.querySelector('.ltdp-grid').innerHTML = h;
   }
@@ -182,6 +203,7 @@
       open({
         value: inp.value, min: (other && other.value) || inp.min || inp.getAttribute('min'), max: inp.getAttribute('max'),
         rangeStart: other ? other.value : null,
+        days: inp.dataset.days ? JSON.parse(inp.dataset.days) : null,
         onPick: v => {
           inp.value = v;
           show();

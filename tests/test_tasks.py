@@ -122,3 +122,17 @@ def test_external_specialist_admin_plans_visit_and_calendars(env):
     login(c, "1937")                                      # handyman calendar: occupancy, no cleanings
     cal = c.get("/kalendorius").text
     assert 'href="/darbas/' not in cal and "Svečiai:" not in cal
+
+
+def test_day_marks_for_visit_picker():
+    from datetime import date, datetime
+    from types import SimpleNamespace as NS
+    from zkbot.tasks import day_marks
+    st = [NS(check_in=datetime(2026, 12, 1, 15), check_out=datetime(2026, 12, 4, 11)),
+          NS(check_in=datetime(2026, 12, 4, 15), check_out=datetime(2026, 12, 6, 11))]
+    m = day_marks(st, date(2026, 12, 1), days=10)
+    assert m["2026-12-01"] == {"k": "turn", "t": "iki 15:00"}
+    assert m["2026-12-02"] == {"k": "busy"} and m["2026-12-03"] == {"k": "busy"}
+    assert m["2026-12-04"] == {"k": "turn", "t": "11:00–15:00"}
+    assert m["2026-12-06"] == {"k": "turn", "t": "nuo 11:00"}
+    assert "2026-12-07" not in m  # free

@@ -24,7 +24,7 @@
   <h2>Atvykimas{% if x.who %} · {{ x.who }}{% endif %}</h2>
   {% if x.ext_phone %}<p><a class="btn" href="tel:{{ x.ext_phone }}">Skambinti {{ x.ext_phone }}</a></p>{% endif %}
   <form method="post" action="/admin/uzduotys/{{ x.id }}/planas" class="bar">
-    <input type="date" name="diena" value="{{ x.plan_from.date().isoformat() if x.plan_from else '' }}" aria-label="Diena">
+    <input type="date" name="diena" value="{{ x.plan_from.date().isoformat() if x.plan_from else '' }}" aria-label="Diena" data-days='{{ day_marks }}'>
     <label>nuo <select name="nuo">{% for h in range(7, 22) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if (x.plan_from and x.plan_from.strftime('%H:%M') == v) or (not x.plan_from and v == '11:00') %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
     <label>iki <select name="iki"><option value="">—</option>{% for h in range(7, 23) %}{% for m in ['00', '30'] %}{% set v = '%02d:%s' % (h, m) %}<option {% if x.plan_to and x.plan_to.strftime('%H:%M') == v %}selected{% endif %}>{{ v }}</option>{% endfor %}{% endfor %}</select></label>
     <button class="btn primary">{% if plan %}Pakeisti{% else %}Nustatyti{% endif %}</button>
