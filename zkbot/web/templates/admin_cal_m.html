@@ -3,7 +3,7 @@
 {% from "_cal_macros.html" import header_chunk, row_chunk, sheets with context %}
 {% block title %}Kalendorius · Žalia Kopa{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}"><link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
-{% block bodyclass %}has-tabs cal-page adm{% endblock %}
+{% block bodyclass %}has-tabs cal-page adm cs-{{ cal_style }}{% endblock %}
 {% block body %}
 {% set bell_url = '/admin/pranesimai' %}
 <header class="calbar" id="appbar">
@@ -53,6 +53,8 @@
 
   <div class="sheet" id="legend" role="dialog" aria-label="Ženklų reikšmės"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
     <a class="sheet-x" href="#" data-close aria-label="Uždaryti">✕</a>
+    <h3>Kalendoriaus išvaizda</h3>
+    <nav class="seg styleseg" aria-label="Išvaizda">{% for k, l in [("dabar", "Ženkliukai"), ("ramus", "Rami"), ("juosta", "Su laikais")] %}<a href="/admin/kalendorius/stilius?v={{ k }}" class="{% if cal_style == k %}on{% endif %}">{{ l }}</a>{% endfor %}</nav>
     <h3>Ką reiškia ženklai</h3>
     <div class="lg"><span class="c2-mk st-naujas demo"><span class="chip">{% include "_broom.svg" %}<i class="who">A</i></span></span>Valymas, raidė – kas valo</div>
     <div class="lg"><span class="c2-mk st-naujas free demo"><span class="chip">{% include "_broom.svg" %}<i class="who free">?</i></span></span>Valytoja nepriskirta</div>

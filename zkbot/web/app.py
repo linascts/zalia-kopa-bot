@@ -64,6 +64,7 @@ MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis",
               "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"]
 COOKIE = "zk"
 CAL_COOKIE = "zk_cal"
+CALSTYLE_COOKIE = "zk_calstyle"  # admin calendar look: dabar | ramus | juosta
 VIEW_COOKIE = "zk_view"  # admin: "pilnas" = desktop pages on a phone, "telefonas" = phone pages anywhere
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
 
@@ -1263,6 +1264,18 @@ def create_app(ctx: Ctx) -> FastAPI:
         name_bars(rows)
         return cols, rows
 
+    def cal_style(request: Request) -> str:
+        v = request.cookies.get(CALSTYLE_COOKIE, "")
+        return v if v in ("dabar", "ramus", "juosta") else "dabar"
+
+    @app.get("/admin/kalendorius/stilius")
+    def admin_cal_style(request: Request, v: str = "dabar"):
+        admin_guard(request)
+        r = RedirectResponse("/admin/kalendorius", status_code=303)
+        r.set_cookie(CALSTYLE_COOKIE, v if v in ("dabar", "ramus", "juosta") else "dabar", max_age=365 * 24 * 3600,
+                     httponly=True, samesite="lax", secure=ctx.secure_cookies)
+        return r
+
     @app.get("/admin/kalendorius/dalis")
     def admin_calendar_chunk(request: Request, nuo: str, regionas: str = "", rodyti: str = "visi"):
         admin_guard(request)
@@ -1276,7 +1289,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return Response(status_code=204)
         cols, rows = admin_chunk(start, regionas, rodyti)
         return render("_cal_chunk.html", chunk={"start": start, "cols": cols, "rows": rows}, today=today,
-                      chunk_days=CHUNK, fragments=True, occ=False, admin_names=True)
+                      chunk_days=CHUNK, fragments=True, occ=False, admin_names=True, cal_style=cal_style(request))
 
     @app.get("/admin/kalendorius")
     def admin_calendar(request: Request, nuo: str | None = None, regionas: str = "", rodyti: str = "visi"):
@@ -1298,7 +1311,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                     ids_.update(b.stay.id for b in r.bars)
             lo, hi = chunk_bounds(today)
             regions = sorted({region_of(l["city"]) for l in S.listings() if l["city"]})
-            return render("admin_cal_m.html", atab="kalendorius", admin_names=True, chunks=chunks, rows=chunks[0]["rows"], today=today,
+            return render("admin_cal_m.html", atab="kalendorius", admin_names=True, cal_style=cal_style(request), chunks=chunks, rows=chunks[0]["rows"], today=today,
                           chunk_days=CHUNK, min_start=lo, max_start=hi, occ=False, rodyti=rodyti,
                           regions=regions if len(regions) > 1 else [], region=regionas,
                           src=f"/admin/kalendorius/dalis?regionas={quote(regionas)}&rodyti={rodyti}&nuo=")
