@@ -17,11 +17,6 @@
     <a href="/admin/objektai">{{ icon("key") }}<span>Objektai ir patekimas</span>{{ icon("chev", "chev") }}</a>
     <a href="/admin/inventorius">{{ icon("package") }}<span>Inventorius</span>{{ icon("chev", "chev") }}</a>
   </nav>
-  <h2 class="lbl">Aš esu</h2>
-  <form method="post" action="/admin/as" class="card who-me" data-autosubmit-radio>
-    <div class="who-chips">{% for p in people %}<label class="wch"><input type="radio" name="person_id" value="{{ p.id }}" {% if p.id == me %}checked{% endif %}><span class="av">{{ p.name[:1] }}</span>{{ p.name }}</label>{% endfor %}</div>
-    <p class="hint" style="margin-bottom:0">Pagal tai užduotyse rodoma „Mano“ ir tik jūsų skubios užduotys švyti raudonai.</p>
-  </form>
   <h2 class="lbl">Kita</h2>
   <nav class="card menu">
     <a href="/admin/pranesimai">{{ icon("bell") }}<span>Pranešimai</span>{% if notif_unread %}<i class="mbadge">{{ notif_unread }}</i>{% endif %}{{ icon("chev", "chev") }}</a>

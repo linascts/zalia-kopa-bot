@@ -237,8 +237,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         return bool(s) and s["cleaner_id"] is None
 
     def admin_person(request: Request) -> int | None:
-        """The person behind an admin session: the PIN they logged in with, or who they said they are
-        ("Aš esu" in Daugiau); with the password login and one administrator in the team, that one."""
+        """The person behind an admin session: the PIN they logged in with; for the password login, the owner."""
         s = session(request)
         if not s or s["cleaner_id"] is not None:
             return None
@@ -247,9 +246,11 @@ def create_app(ctx: Ctx) -> FastAPI:
                 return s["person_id"]
         except (IndexError, KeyError):
             pass
-        # the password login is the owner: the one administrator who isn't also a cleaner ("Aš esu" picks otherwise)
-        admins = [x["id"] for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)]
-        return admins[0] if len(admins) == 1 else None
+        # a PIN login knows its person; the password login is the owner: the administrator who isn't also
+        # a handyman (or simply the only administrator); a cleaner with admin rights is never the owner
+        admins = [x for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)]
+        owners = [x["id"] for x in admins if not ({"valytoja", "meistras"} & tk.roles_of(x))]
+        return owners[0] if len(owners) == 1 else admins[0]["id"] if len(admins) == 1 and not owners else None
 
     def throttled(request: Request) -> bool:
         ip = request.client.host if request.client else "?"
@@ -1215,18 +1216,7 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.get("/admin/daugiau")
     def admin_more(request: Request):
         admin_guard(request)
-        me = admin_person(request)
-        return render("admin_more.html", atab="daugiau", ph=phone(request), me=me,
-                      people=[x for x in S.cleaners() if {"admin", "meistras"} & tk.roles_of(x)])
-
-    @app.post("/admin/as")
-    def admin_set_person(request: Request, person_id: str = Form("")):
-        """Who is using this admin login (for "Mano" tasks)."""
-        admin_guard(request)
-        tok = request.cookies.get(COOKIE)
-        S.db.execute("UPDATE sessions SET person_id=? WHERE token=?", (int(person_id) if person_id.isdigit() else None, tok))
-        S.db.commit()
-        return RedirectResponse("/admin/daugiau", status_code=303)
+        return render("admin_more.html", atab="daugiau", ph=phone(request))
 
     def admin_planned(start: date, end: date, ids: set[str] | None) -> dict[date, list[dict]]:
         """Beyond the job horizon: every check-out is a planned cleaning (from stored reservations)."""
