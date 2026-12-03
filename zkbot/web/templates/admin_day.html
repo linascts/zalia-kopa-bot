@@ -137,15 +137,16 @@
   {% endfor %}
 
   {% if visits %}
-  <section class="team" aria-label="Meistrų darbai">
-    <h2 class="team-h">Meistrų darbai</h2>
+  <section class="team" aria-label="Užduotys">
+    <h2 class="team-h">Užduotys</h2>
     {% for x in visits %}
     <a class="tc tk-visit st-{{ x.status }}" href="/admin/uzduotys/{{ x.id }}">
-      {% with lid=x.listing_id, name=lname.get(x.listing_id, ''), px=44 %}{% include "_thumb.html" %}{% endwith %}
+      {% if x.listing_id %}{% with lid=x.listing_id, name=lname.get(x.listing_id, ''), px=44 %}{% include "_thumb.html" %}{% endwith %}
+      {% else %}<span class="thumb office" style="--t:44px"><i>{{ icon("note") }}</i></span>{% endif %}
       <div class="tc-main">
-        <span class="tc-time">{{ x.plan_from.strftime("%H:%M") }}</span>
+        <span class="tc-time">{% if x.plan_to or x.plan_from.hour or x.plan_from.minute %}{{ x.plan_from.strftime("%H:%M") }}{% else %}Diena{% endif %}</span>
         <span class="tc-name">{{ x.title }}</span>
-        <span class="tc-meta">{{ lname.get(x.listing_id, '')|short }} · <b>{{ x.who or 'nepriskirta' }}</b></span>
+        <span class="tc-meta">{{ (lname.get(x.listing_id, '')|short) if x.listing_id else 'Administravimas' }} · <b>{{ x.who or 'nepriskirta' }}</b></span>
       </div>
       {{ icon("wrench") }}
     </a>

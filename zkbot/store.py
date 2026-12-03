@@ -166,6 +166,9 @@ class Store:
             self.db.execute("ALTER TABLE listings ADD COLUMN address TEXT NOT NULL DEFAULT ''")
         if "unit_id" not in lcols:
             self.db.execute("ALTER TABLE listings ADD COLUMN unit_id INTEGER")
+        if "person_id" not in {r[1] for r in self.db.execute("PRAGMA table_info(sessions)")}:
+            # an admin session opened with a person's PIN remembers who it is (for "Mano" tasks)
+            self.db.execute("ALTER TABLE sessions ADD COLUMN person_id INTEGER")
         scols = {r[1] for r in self.db.execute("PRAGMA table_info(stays)")}
         if "cleaner_note" not in scols:
             self.db.execute("ALTER TABLE stays ADD COLUMN cleaner_note TEXT NOT NULL DEFAULT ''")
@@ -423,8 +426,9 @@ class Store:
         self.db.commit()
 
     # ---- sessions -------------------------------------------------------------------------
-    def create_session(self, token: str, cleaner_id: int | None) -> None:
-        self.db.execute("INSERT INTO sessions VALUES (?,?,?)", (token, cleaner_id, self._now()))
+    def create_session(self, token: str, cleaner_id: int | None, person_id: int | None = None) -> None:
+        self.db.execute("INSERT INTO sessions (token, cleaner_id, created_at, person_id) VALUES (?,?,?,?)",
+                        (token, cleaner_id, self._now(), person_id if person_id is not None else cleaner_id))
         self.db.commit()
 
     def session(self, token: str) -> sqlite3.Row | None:

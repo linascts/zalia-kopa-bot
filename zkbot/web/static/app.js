@@ -364,10 +364,21 @@
     sh.classList.add('open');
     history.pushState({ sheet: id }, '');   // the phone's Back button closes the sheet
   };
+  // One "who does it" sheet for a whole list: the tapped button says which task and who has it now.
+  const prepAssign = btn => {
+    const sh = document.getElementById(btn.dataset.msheet);
+    const f = sh && sh.querySelector('form');
+    if (!f) return;
+    f.action = btn.dataset.assign;
+    f.classList.remove('busy');
+    f.querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.value === btn.dataset.cur; });
+    const t = sh.querySelector('[data-assign-title]');
+    if (t) t.textContent = btn.dataset.title || '';
+  };
   const closeSheets = () => document.querySelectorAll('.sheet.open').forEach(s => s.classList.remove('open'));
   document.addEventListener('click', e => {
     const o = e.target.closest('[data-msheet]');
-    if (o) { e.preventDefault(); openSheet(o.dataset.msheet); return; }
+    if (o) { e.preventDefault(); if (o.dataset.assign) prepAssign(o); openSheet(o.dataset.msheet); return; }
     const c = e.target.closest('.sheet [data-close]');
     if (c && !document.getElementById('c2')) { e.preventDefault(); if (history.state && history.state.sheet) history.back(); else closeSheets(); }
   });
@@ -378,6 +389,18 @@
     f.classList.add('busy');
     setTimeout(() => f.submit(), 180);   // let the tick show first
   }));
+  document.querySelectorAll('.sheet[data-open-now]').forEach(sh => openSheet(sh.id));
+  // New task: "in an apartment" needs the apartment; an administration to-do doesn't.
+  document.querySelectorAll('form[data-newtask]').forEach(f => {
+    const t = f.elements.title;
+    const sync = () => {
+      const office = f.elements.vieta.value === 'admin';
+      f.classList.toggle('office', office);
+      f.elements.objektas.required = !office;
+      t.placeholder = office ? t.dataset.phOffice : t.dataset.phFlat;
+    };
+    f.addEventListener('change', sync); sync();
+  });
   document.querySelectorAll('[data-set-date]').forEach(b => {
     const inp = b.closest('form').querySelector('input[name=diena]');
     const mark = () => b.closest('.daychips').querySelectorAll('.dch').forEach(x => x.classList.toggle('on', x.dataset.setDate === inp.value));

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{# Admin tasks on a phone: everyone's tasks on one screen, grouped by who does them; tap the person to give it to someone else. #}
+{% block title %}Užduotys · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+{% set bell_url = '/admin/pranesimai' %}
+{% set STATUSES_LT = {'nauja': 'Nauja', 'vykdoma': 'Vykdoma', 'atlikta': 'Atlikta', 'atsaukta': 'Atšaukta'} %}
+{% set back_here = '/admin/uzduotys?kas=' ~ kas ~ ('&busena=atliktos' if done else '') %}
+{% macro who_btn(x) -%}
+<button type="button" class="tk2-who" data-msheet="sh-assign" data-assign="/admin/uzduotys/{{ x.id }}/priskirti"
+        data-cur="{{ x.assignee_id or ('ext' if x.ext_name else '') }}" data-title="{{ x.title }}">
+  {% if x.assignee_id %}<span class="av">{{ x.assignee[:1] }}</span><b>{{ x.assignee }}</b>
+  {% elif x.ext_name %}<span class="av ext">{{ icon("user") }}</span><b>{{ x.ext_name }}</b>
+  {% else %}<span class="av free">?</span><b class="unassigned">Nepriskirta</b>{% endif %}
+  <span class="tk2-ch">{% if x.assignee_id or x.ext_name %}Perduoti{% else %}Priskirti{% endif %}</span>
+</button>
+{%- endmacro %}
+{% macro card(d) %}{% set x = d.t %}{% set n = unread.get('task-' ~ x.id, 0) %}
+<div class="tk2{% if x.urgent and x.open %} urgent{% endif %}{% if x.status == 'vykdoma' %} doing{% endif %}{% if not x.open %} closed{% endif %}">
+  <a class="tk2-main" href="/admin/uzduotys/{{ x.id }}">
+    {% if x.listing_id %}{% with lid=x.listing_id, name=d.name, px=52 %}{% include "_thumb.html" %}{% endwith %}
+    {% else %}<span class="thumb office" style="--t:52px"><i>{{ icon("note") }}</i></span>{% endif %}
+    <span class="tk-main">
+      <span class="tk-top"><b class="tk-title">{{ x.title }}</b>
+        {% if not x.open %}<i class="pill {{ 'p-baigta' if x.status == 'atlikta' else 'p-off' }}">{{ STATUSES_LT[x.status] }}</i>
+        {% elif x.urgent %}<i class="pill p-problema">Skubu</i>{% elif x.status == 'vykdoma' %}<i class="pill p-vyksta">Vykdoma</i>{% endif %}</span>
+      <span class="tk-prop">{% if x.listing_id %}{{ d.name|short }}{% else %}Administravimas{% endif %}{% if n %} · <span class="tk2-msg">{{ icon("chat") }} {{ n }}</span>{% endif %}</span>
+      {% if not x.open %}<span class="tk-free">{{ x.done_at.strftime('%m-%d') if x.done_at else '' }}{% if x.done_note %} · {{ x.done_note[:60] }}{% endif %}</span>
+      {% elif d.plan %}<span class="tk-plan">{{ icon("calendar") }} <b>{{ d.plan }}</b></span>
+      {% elif d.windows %}<span class="tk-free{% if d.free_now %} now{% endif %}">{% if d.free_now %}Butas dabar laisvas{% else %}Laisvas {{ d.windows[0] }}{% endif %}</span>{% endif %}
+    </span>
+  </a>
+  {% if x.open %}{{ who_btn(x) }}{% endif %}
+</div>
+{% endmacro %}
+
+<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Užduotys</h1>{% include "_bell.html" %}</div></header>
+<nav class="regbar inbox-f" aria-label="Kieno užduotys">
+  {% for k, l in chips %}
+  <a href="/admin/uzduotys?kas={{ k }}{% if done %}&amp;busena=atliktos{% endif %}" class="{% if kas == k %}on{% endif %}">{{ l }}{% if counts.get(k) %} <i class="cnt">{{ counts[k] }}</i>{% endif %}</a>
+  {% endfor %}
+</nav>
+<main class="daypane tasks-m">
+  <div class="seg tseg">
+    <a href="/admin/uzduotys?kas={{ kas }}" class="{% if not done %}on{% endif %}">Atviros</a>
+    <a href="/admin/uzduotys?kas={{ kas }}&amp;busena=atliktos" class="{% if done %}on{% endif %}">Atliktos</a>
+  </div>
+
+  {% for g in groups %}
+    {% if g.name %}<h2 class="grp">{% if g.key == '' %}<span class="av free">?</span>{% elif g.key == 'ext' %}<span class="av ext">{{ icon("user") }}</span>{% else %}<span class="av">{{ g.name[:1] }}</span>{% endif %}
+      <span>{{ g.name }}{% if g.me %} <small>(jūs)</small>{% endif %}</span><i class="cnt">{{ g.cards|length }}</i></h2>{% endif %}
+    {% for d in g.cards %}{{ card(d) }}{% endfor %}
+  {% endfor %}
+  {% if not groups or not groups[0].cards %}
+  <div class="card empty-chat">{{ icon("check") }}<p>{% if done %}Atliktų užduočių dar nėra.{% elif kas == 'laisvos' %}Visos užduotys priskirtos.{% else %}Atvirų užduočių nėra.{% endif %}</p></div>
+  {% endif %}
+  <p class="hint tk2-hint">Paspauskite žmogų kortelės apačioje, kad perduotumėte užduotį kitam.</p>
+</main>
+
+<button type="button" class="fab" data-msheet="sh-new">{{ icon("pencil") }}<span>Nauja</span></button>
+
+{# ---- give a task to someone: one sheet, the button sets which task ---- #}
+<div class="sheet" id="sh-assign" role="dialog" aria-label="Kas atliks"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Kas atliks?<span class="sheet-sub" data-assign-title></span></h3>
+  <form method="post" action="" class="pick-list" data-autosubmit-radio>
+    <input type="hidden" name="back" value="{{ back_here }}">
+    {% for p in people %}
+    <label class="pl"><input type="radio" name="assignee" value="{{ p.id }}">
+      <span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}
+        <small class="pl-sub">{{ counts.get(p.id|string, 0) }} atvir.{% if 'admin' in (p.roles or '') and 'meistras' not in (p.roles or '') %} · administratorius{% endif %}</small></b>{{ icon("check", "tick") }}</label>
+    {% endfor %}
+    <label class="pl"><input type="radio" name="assignee" value=""><span class="av free">?</span><b>Laisva<small class="pl-sub">niekam nepriskirta</small></b>{{ icon("check", "tick") }}</label>
+  </form>
+  <p class="hint">Žmogus iškart gaus pranešimą telefone.</p>
+</div></div>
+
+{# ---- new task ---- #}
+<div class="sheet" id="sh-new" role="dialog" aria-label="Nauja užduotis"{% if pre.open %} data-open-now{% endif %}><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+  <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+  <h3>Nauja užduotis</h3>
+  <form method="post" action="/admin/uzduotys" enctype="multipart/form-data" class="mform newtask" data-newtask>
+    <input type="hidden" name="saltinis" value="{{ pre.saltinis or 'Administratorius' }}">
+    <input type="hidden" name="is_rid" value="{{ pre.is_rid }}"><input type="hidden" name="is_msg" value="{{ pre.is_msg or '' }}">
+    <div class="seg two-way" role="radiogroup" aria-label="Kur">
+      <label><input type="radio" name="vieta" value="butas" {% if pre.objektas or not pre.open %}checked{% endif %}>{{ icon("home") }} Bute</label>
+      <label><input type="radio" name="vieta" value="admin">{{ icon("note") }} Administravimas</label>
+    </div>
+    <span class="flabel">Ką padaryti</span>
+    <input type="text" name="title" class="tfield nomt" required maxlength="120" value="{{ pre.title }}" placeholder="Pvz. pakeisti lemputę vonioje" data-ph-flat="Pvz. pakeisti lemputę vonioje" data-ph-office="Pvz. suderinti fotografą, užsakyti medžiagas">
+    <div class="only-flat">
+      <span class="flabel">Butas</span>
+      <select name="objektas"><option value="">Pasirinkite butą</option>
+        {% for p in props %}<option value="{{ p.listing_id }}" {% if p.listing_id == pre.objektas %}selected{% endif %}>{{ short(p.listing_name) }} · {{ p.city }}</option>{% endfor %}</select>
+    </div>
+    <span class="flabel">Kas atliks</span>
+    <div class="who-chips">
+      {% for p in people %}<label class="wch"><input type="radio" name="assignee" value="{{ p.id }}"><span class="av">{{ p.name[:1] }}</span>{{ p.name }}{% if p.id == me %} (aš){% endif %}</label>{% endfor %}
+      <label class="wch"><input type="radio" name="assignee" value="" checked><span class="av free">?</span>Laisva</label>
+    </div>
+    <span class="flabel">Kada <small>(nebūtina)</small></span>
+    <div class="daychips five">
+      <button type="button" class="dch" data-set-date=""><small>&nbsp;</small><b>Be datos</b><i>&nbsp;</i></button>
+      {% for o in new_days %}<button type="button" class="dch" data-set-date="{{ o.iso }}"><small>{{ o.rel or o.wd }}</small><b>{{ o.md }}</b><i>&nbsp;</i></button>{% endfor %}
+    </div>
+    <div class="two">
+      <input type="date" name="diena" value="" min="{{ today.isoformat() }}" aria-label="Diena" data-placeholder="Kita diena">
+      <select name="nuo" aria-label="Laikas"><option value="">Be laiko</option>{% for t in times %}<option>{{ t }}</option>{% endfor %}</select>
+    </div>
+    <label class="chk"><input type="checkbox" name="urgent" value="1"> <span>Skubu</span></label>
+    <details class="more"><summary>Aprašymas ir nuotraukos</summary>
+      <textarea name="details" rows="3" class="tfield" placeholder="Detalės (nebūtina)">{{ pre.details }}</textarea>
+      <label class="photo">{{ icon("camera") }}<span>Pridėti nuotraukų</span><input type="file" name="photo" accept="image/*" multiple></label>
+      {% if pre.saltinis %}<p class="hint">Šaltinis: {{ pre.saltinis }}{% if pre.is_rid or pre.is_msg %} (nuotraukos bus pridėtos){% endif %}</p>{% endif %}
+    </details>
+    <button class="big">{{ icon("check") }} Sukurti</button>
+  </form>
+</div></div>
+{% include "_admin_tabs.html" %}
+{% endblock %}

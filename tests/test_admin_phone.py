@@ -137,3 +137,57 @@ def test_phone_chat_inbox_and_conversation(env):
     feed = c.get("/admin/darbas/B/pokalbis").json()
     assert feed["messages"][0]["text"] == "Raktų nėra" and "seen" in feed
     assert c.get("/admin/pokalbiai/nera").status_code == 404
+
+
+def test_phone_tasks_board_assign_and_office_todos(env):
+    from zkbot import tasks as tk
+    c, store, pushes = env
+    jurga = store.get("B").cleaner_id
+    asta = store.get("A").cleaner_id
+    admin(c)
+    c.post(f"/admin/valytojos/{jurga}", data={"name": "Jurga", "region": "Vilnius", "roles": ["meistras"]})
+    c.post(f"/admin/valytojos/{asta}", data={"name": "Asta", "region": "Kaunas", "roles": ["valytoja", "admin"]})
+    # an apartment task for Jurga, and an administration to-do with a day and no apartment
+    c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Pakeisti lemputę", "assignee": str(jurga)})
+    r = c.post("/admin/uzduotys", data={"vieta": "admin", "title": "Suderinti fotografą", "diena": "2026-12-05"},
+               follow_redirects=False)
+    office = int(r.headers["location"].split("/")[-1].split("?")[0])
+    x = tk.get(store.db, office)
+    assert x.listing_id == "" and x.office and tk.plan_text(x) == "Št 12-05"
+    page = c.get("/admin/uzduotys", headers=IPHONE).text
+    assert 'id="sh-assign"' in page and 'id="sh-new"' in page and "Suderinti fotografą" in page
+    assert "Nepriskirta" in page and "Jurga" in page and "Administravimas" in page
+    assert page.index("Nepriskirta") < page.index("Pakeisti lemputę")  # free ones first, then by person
+    # one tap: give the office to-do to Asta (an administrator)
+    r = c.post(f"/admin/uzduotys/{office}/priskirti", data={"assignee": str(asta), "back": "/admin/uzduotys?kas=visi"},
+               follow_redirects=False)
+    assert r.headers["location"] == "/admin/uzduotys?kas=visi"
+    assert tk.get(store.db, office).assignee_id == asta
+    assert any(cid == asta and m["title"].startswith("Jums užduotis") for cid, m in pushes)
+    # status from the sheet
+    c.post(f"/admin/uzduotys/{office}/busena", data={"status": "atlikta"})
+    assert tk.get(store.db, office).status == "atlikta" and tk.get(store.db, office).done_at
+    assert "Suderinti fotografą" in c.get("/admin/uzduotys?busena=atliktos", headers=IPHONE).text
+    # the phone task page
+    tpage = c.get(f"/admin/uzduotys/{office}", headers=IPHONE).text
+    for part in ('id="sh-who"', 'id="sh-plan"', 'id="sh-status"', 'id="sh-edit"', "Administravimas"):
+        assert part in tpage
+    # an office to-do nobody has is not offered to handymen as a free job
+    c.post(f"/admin/uzduotys/{office}/busena", data={"status": "nauja"})
+    c.post(f"/admin/uzduotys/{office}/priskirti", data={"assignee": ""})
+    c.get("/atsijungti")
+    c.post("/prisijungti", data={"pin": "1937"})
+    assert "Suderinti fotografą" not in c.get("/uzduotys").text
+    assert c.get(f"/uzduotys/{office}").status_code == 404
+
+
+def test_pin_admin_sees_mano(env):
+    c, store, _ = env
+    asta = store.get("A").cleaner_id
+    admin(c)
+    c.post(f"/admin/valytojos/{asta}", data={"name": "Asta", "region": "Kaunas", "roles": ["valytoja", "admin"]})
+    c.post("/admin/uzduotys", data={"vieta": "admin", "title": "Užsakyti medžiagas", "assignee": str(asta)})
+    c.get("/atsijungti")
+    c.post("/prisijungti", data={"pin": "4821", "admin": "1"})
+    page = c.get("/admin/uzduotys?kas=mano", headers=IPHONE).text
+    assert ">Mano" in page and "Užsakyti medžiagas" in page

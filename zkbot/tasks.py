@@ -92,6 +92,11 @@ class Task:
         return KINDS.get(self.kind, KINDS["kita"])[0]
 
     @property
+    def office(self) -> bool:
+        """An administration to-do without an apartment (order material, arrange a photographer…)."""
+        return not self.listing_id
+
+    @property
     def icon(self) -> str:
         return "wrench"   # every task looks like a task; the kind is in the text
 
@@ -205,4 +210,6 @@ def plan_text(x: Task) -> str:
         return ""
     a = x.plan_from
     s = f"{WD[a.weekday()]} {a:%m-%d} "
+    if not x.plan_to and (a.hour, a.minute) == (0, 0):
+        return s.strip()   # a day without a time (an administration to-do)
     return s + (f"{a:%H:%M}–{x.plan_to:%H:%M}" if x.plan_to and x.plan_to > a else f"apie {a:%H:%M}")

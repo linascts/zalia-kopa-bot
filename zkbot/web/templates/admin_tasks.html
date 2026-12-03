@@ -8,7 +8,7 @@
     <input type="hidden" name="saltinis" value="{{ pre.saltinis or 'Administratorius' }}">
     <input type="hidden" name="is_rid" value="{{ pre.is_rid }}"><input type="hidden" name="is_msg" value="{{ pre.is_msg or '' }}">
     <div class="grid2">
-      <p><label>Butas<br><select name="objektas" required style="width:100%"><option value="">— pasirinkite —</option>
+      <p><label>Butas<br><select name="objektas" required style="width:100%"><option value="">— pasirinkite —</option><option value="admin" {% if pre.objektas == 'admin' %}selected{% endif %}>Administravimas (be buto)</option>
         {% for p in props %}<option value="{{ p.listing_id }}" {% if p.listing_id == pre.objektas %}selected{% endif %}>{{ short(p.listing_name) }} ({{ p.city }})</option>{% endfor %}</select></label></p>
       <p><label>Kas atliks<br><select name="assignee" style="width:100%" onchange="this.form.querySelector('.ext').hidden = this.value !== 'ext'"><option value="">Laisva – kas pirmas paims</option>
         {% for m in men %}<option value="{{ m.id }}">{{ m.name }}</option>{% endfor %}<option value="ext">Išorinis specialistas (nenaudoja programėlės)…</option></select></label>
@@ -44,7 +44,7 @@
   <tbody>{% for d in cards %}{% set x = d.t %}<tr>
     <td style="width:24px">{{ icon(x.icon) }}</td>
     <td><a href="/admin/uzduotys/{{ x.id }}"><b>{{ x.title }}</b></a>{% if x.urgent %} <span class="st problema">Skubu</span>{% endif %}<br><span class="note">{{ x.created_at.strftime("%m-%d %H:%M") }}{% if x.source %} · {{ x.source }}{% endif %}</span></td>
-    <td>{{ short(d.name) }}</td>
+    <td>{{ short(d.name) if d.t.listing_id else "Administravimas" }}</td>
     <td>{{ x.who or "—" }}{% if x.ext_name %} <span class="note">(išorinis)</span>{% endif %}{% if d.plan %}<br><span class="note">atvyks {{ d.plan }}</span>{% endif %}</td>
     <td><span class="st {{ {'nauja': 'priimta', 'vykdoma': 'vyksta', 'atlikta': 'baigta', 'atsaukta': 'atsaukta'}[x.status] }}">{{ STATUSES[x.status] }}</span></td>
     <td class="note">{% if d.free_now %}<b style="color:var(--green2)">Dabar laisvas</b><br>{% endif %}{{ d.windows[0] if d.windows else "" }}</td>

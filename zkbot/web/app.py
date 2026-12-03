@@ -227,6 +227,14 @@ def create_app(ctx: Ctx) -> FastAPI:
         s = session(request)
         return bool(s) and s["cleaner_id"] is None
 
+    def admin_person(request: Request) -> int | None:
+        """The person behind an admin session opened with a PIN (None for the password login)."""
+        s = session(request)
+        try:
+            return s["person_id"] if s and s["cleaner_id"] is None else None
+        except (IndexError, KeyError):
+            return None
+
     def throttled(request: Request) -> bool:
         ip = request.client.host if request.client else "?"
         recent = [t for t in ctx.failures[ip] if time.time() - t < 600]
@@ -236,9 +244,9 @@ def create_app(ctx: Ctx) -> FastAPI:
     def fail(request: Request) -> None:
         ctx.failures[request.client.host if request.client else "?"].append(time.time())
 
-    def login_response(cleaner_id: int | None, to: str) -> RedirectResponse:
+    def login_response(cleaner_id: int | None, to: str, person_id: int | None = None) -> RedirectResponse:
         tok = secrets.token_urlsafe(32)
-        S.create_session(tok, cleaner_id)
+        S.create_session(tok, cleaner_id, person_id)
         r = RedirectResponse(to, status_code=303)
         r.set_cookie(COOKIE, tok, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
                      secure=ctx.secure_cookies)
@@ -291,7 +299,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return RedirectResponse(back + "?klaida=1", status_code=303)
         if "admin" in roles and (admin or roles == {"admin"}):
             S.log(None, row["id"], "prisijungė kaip administratorius")
-            return login_response(None, "/admin")  # an admin session, like the password login
+            return login_response(None, "/admin", row["id"])  # an admin session, like the password login
         return login_response(row["id"], "/")
 
     @app.post("/admin/perjungti")
@@ -300,7 +308,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         c = cleaner_or_redirect(request)
         if not c or "admin" not in tk.roles_of(c):
             raise HTTPException(404)
-        return login_response(None, "/admin")
+        return login_response(None, "/admin", c["id"])
 
     @app.get("/atsijungti")
     def logout(request: Request):
@@ -819,6 +827,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         return sorted(ids, key=prop_name)
 
     def prop_name(lid: str) -> str:
+        if not lid:
+            return "Administravimas"
         n = S.display_name(lid)
         if not n:
             r = S.db.execute("SELECT listing_name FROM jobs WHERE listing_id=? ORDER BY window_start DESC LIMIT 1",
@@ -1848,13 +1858,21 @@ def create_app(ctx: Ctx) -> FastAPI:
     def handymen():
         return [x for x in S.cleaners() if "meistras" in tk.roles_of(x)]
 
+    def task_people():
+        """Who a task can be given to: handymen and administrators."""
+        return [x for x in S.cleaners() if {"meistras", "admin"} & tk.roles_of(x)]
+
     def windows_for(lid: str):
+        if not lid:
+            return []
         now = ctx.now()
         stays = S.stays_overlapping(now - timedelta(days=30), now + timedelta(days=15), listing_ids=S.expand({lid}))
         return tk.free_windows(stays, now)
 
     def day_marks_json(lid: str) -> str:
         """Occupied / guest-change days for the visit date picker (no guest data)."""
+        if not lid:
+            return "{}"
         now = ctx.now()
         stays = S.stays_overlapping(now - timedelta(days=30), now + timedelta(days=125), listing_ids=S.expand({lid}))
         return json.dumps(tk.day_marks(stays, now.date()), separators=(",", ":"))
@@ -1882,11 +1900,13 @@ def create_app(ctx: Ctx) -> FastAPI:
     def notify_task(x, title: str, to: list[int | None]) -> None:
         body = f"{x.title}\n{_short(prop_name(x.listing_id))}"
         for cid in dict.fromkeys(to):
+            if cid is not None and not ({"meistras", "valytoja"} & tk.roles_of(S.cleaner(cid) or {})):
+                cid = None   # an administrator without the worker app gets it on the admin side
             notify_now(cid, title, body, f"/admin/uzduotys/{x.id}" if cid is None else f"/uzduotys/{x.id}", f"task-{x.id}")
 
     def task_cleaners(x) -> dict[int, Job]:
         """Cleaners with a cleaning of this apartment on the day the handyman plans to come."""
-        if not x.plan_from or not x.open:
+        if not x.plan_from or not x.open or not x.listing_id:
             return {}
         lo, hi = day_bounds(x.plan_from.date())
         ids = S.expand({x.listing_id})
@@ -1899,7 +1919,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                 if x.plan_from and x.plan_from.date() == job.window_start.date()]
 
     def can_see_task(c, x) -> bool:
-        return (x.assignee_id == c["id"] or (x.assignee_id is None and x.open and "meistras" in tk.roles_of(c))
+        return (x.assignee_id == c["id"] or (x.assignee_id is None and x.open and x.listing_id and "meistras" in tk.roles_of(c))
                 or c["id"] in task_cleaners(x))
 
     def can_chat_task(c, x) -> bool:
@@ -1920,7 +1940,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/admin/uzduotys" if is_admin(request) else "/prisijungti", status_code=303)
         mine = [task_card(x) for x in tk.listing(S.db, assignee_id=c["id"], open_only=True)]
-        free = [task_card(x) for x in tk.listing(S.db, open_only=True) if x.assignee_id is None] \
+        free = [task_card(x) for x in tk.listing(S.db, open_only=True) if x.assignee_id is None and x.listing_id] \
             if "meistras" in tk.roles_of(c) else []
         for group in (mine, free):
             group.sort(key=lambda d: (not d["t"].urgent, not d["free_now"], d["t"].created_at))
@@ -2052,6 +2072,10 @@ def create_app(ctx: Ctx) -> FastAPI:
                     nauja: int = 0, title: str = "", details: str = "", saltinis: str = "", is_rid: str = "",
                     is_msg: int = 0):
         admin_guard(request)
+        pre = {"open": bool(nauja or title or is_rid or is_msg), "objektas": objektas, "title": title,
+               "details": details, "saltinis": saltinis, "is_rid": is_rid, "is_msg": is_msg}
+        if phone(request):
+            return admin_tasks_m(request, busena, kas, pre)
         rows = tk.listing(S.db, listing_id=objektas or None, open_only=busena == "atviros")
         if busena in tk.STATUSES:
             rows = [x for x in rows if x.status == busena]
@@ -2060,11 +2084,70 @@ def create_app(ctx: Ctx) -> FastAPI:
         elif kas.isdigit():
             rows = [x for x in rows if x.assignee_id == int(kas)]
         cards = [task_card(x) for x in rows]
-        return render("admin_tasks.html", page="tasks", cards=cards, props=S.listings(), men=handymen(),
+        return render("admin_tasks.html", page="tasks", cards=cards, props=S.listings(), men=task_people(),
                       KINDS=tk.KINDS, STATUSES=tk.STATUSES, f_busena=busena, f_kas=kas, f_obj=objektas,
-                      pre={"open": bool(nauja or title or is_rid or is_msg), "objektas": objektas, "title": title,
-                           "details": details, "saltinis": saltinis, "is_rid": is_rid, "is_msg": is_msg},
-                      short=_short, name_of=prop_name)
+                      pre=pre, short=_short, name_of=prop_name)
+
+    def day_opts(lid: str, d0: date, n: int = 4) -> list[dict]:
+        """Quick day chips for a date picker, with the apartment's occupancy (no guest data)."""
+        marks = json.loads(day_marks_json(lid))
+        out = []
+        for k in range(n):
+            dd = d0 + timedelta(days=k)
+            m = marks.get(dd.isoformat(), {})
+            out.append({"iso": dd.isoformat(), "wd": tk.WD[dd.weekday()], "md": dd.strftime("%m-%d"),
+                        "k": m.get("k", "free"), "t": m.get("t", ""), "rel": rel_day(dd, ctx.now().date())})
+        return out
+
+    def admin_tasks_m(request: Request, busena: str, kas: str, pre: dict):
+        """Phone: every task of every person on one screen, grouped by who does it, with one-tap reassigning."""
+        people = task_people()
+        me = admin_person(request)
+        open_all = tk.listing(S.db, open_only=True, limit=500)
+        known = {p["id"] for p in people}
+        extra = {x.assignee_id: x.assignee for x in open_all if x.assignee_id and x.assignee_id not in known}
+        counts = {"visi": len(open_all), "laisvos": sum(1 for x in open_all if not x.assignee_id and not x.ext_name),
+                  "mano": sum(1 for x in open_all if me and x.assignee_id == me)}
+        for x in open_all:
+            if x.assignee_id:
+                counts[str(x.assignee_id)] = counts.get(str(x.assignee_id), 0) + 1
+        if kas not in counts and not kas.isdigit():
+            kas = "visi"
+        done = busena == "atliktos"
+        rows = [x for x in tk.listing(S.db, limit=120) if not x.open][:60] if done else open_all
+        if kas == "mano":
+            rows = [x for x in rows if me and x.assignee_id == me]
+        elif kas == "laisvos":
+            rows = [x for x in rows if not x.assignee_id and not x.ext_name]
+        elif kas.isdigit():
+            rows = [x for x in rows if x.assignee_id == int(kas)]
+        cards = [task_card(x) for x in rows]
+        far = datetime.max.replace(tzinfo=TZ)
+        if not done:
+            cards.sort(key=lambda d: (not d["t"].urgent, d["t"].plan_from or far, d["t"].created_at))
+        groups = []
+        if not done and kas == "visi":
+            by: dict = {}
+            for d in cards:
+                x = d["t"]
+                key = x.assignee_id or ("ext" if x.ext_name else "")
+                by.setdefault(key, []).append(d)
+            order = [""] + [p["id"] for p in people] + list(extra) + ["ext"]
+            for key in order:
+                if key in by:
+                    name = ("Nepriskirta" if key == "" else "Išoriniai specialistai" if key == "ext"
+                            else next((p["name"] for p in people if p["id"] == key), extra.get(key, "?")))
+                    groups.append({"key": key, "name": name, "cards": by[key], "me": key == me})
+        else:
+            groups.append({"key": None, "name": None, "cards": cards})
+        chips = [("visi", "Visi")] + ([("mano", "Mano")] if me in known else []) + \
+                [(str(p["id"]), p["name"]) for p in people if p["id"] != me] + [("laisvos", "Nepriskirta")]
+        today = ctx.now().date()
+        return render("admin_tasks_m.html", atab="uzduotys", groups=groups, chips=chips, counts=counts, kas=kas,
+                      done=done, people=people, me=me, props=S.listings(), pre=pre, short=_short, today=today,
+                      new_days=day_opts("", today), times=[f"{h:02d}:{m}" for h in range(7, 23) for m in ("00", "30")],
+                      unread=dict(S.db.execute("SELECT reservation_id, COUNT(*) FROM messages WHERE cleaner_id IS NOT NULL "
+                                               "AND read_at IS NULL AND reservation_id LIKE 'task-%' GROUP BY reservation_id")))
 
     @app.post("/admin/uzduotys")
     async def admin_task_create(request: Request):
@@ -2072,13 +2155,18 @@ def create_app(ctx: Ctx) -> FastAPI:
         form = await request.form()
         lid = str(form.get("objektas") or "")
         title = str(form.get("title") or "").strip()
-        if not lid or not title:
+        office = lid == "admin" or form.get("vieta") == "admin"
+        if (not lid and not office) or not title:
             return RedirectResponse("/admin/uzduotys?nauja=1", status_code=303)
+        lid = "" if office else S.canonical(lid)
         who = str(form.get("assignee") or "")
         assignee = int(who) if who.isdigit() else None
         ext = str(form.get("ext_name") or "").strip()[:60] if who == "ext" else ""
-        tid = tk.create(S.db, S.canonical(lid), title, str(form.get("details") or ""), str(form.get("kind") or "kita"),
+        tid = tk.create(S.db, lid, title, str(form.get("details") or ""), str(form.get("kind") or "kita"),
                         bool(form.get("urgent")), assignee, str(form.get("saltinis") or "Administratorius"), ctx.now())
+        when = plan_from_form(str(form.get("diena") or ""), str(form.get("nuo") or ""), "")
+        if when:
+            tk.update(S.db, tid, plan_from=when[0].isoformat(timespec="minutes"))
         if ext:
             tk.update(S.db, tid, ext_name=ext, ext_phone=str(form.get("ext_phone") or "").strip()[:30] or None)
         await save_photos(f"task-{tid}", form.getlist("photo"), "task")
@@ -2094,10 +2182,84 @@ def create_app(ctx: Ctx) -> FastAPI:
             if m and m["photo"]:
                 S.add_photo(f"task-{tid}", m["photo"], "task")
         x = tk.get(S.db, tid)
-        if not ext:  # an outside specialist isn't in the app: nobody to push
+        me = admin_person(request)
+        if not ext and not (assignee and assignee == me):  # an outside specialist isn't in the app: nobody to push
             notify_task(x, "Nauja užduotis" + (" (skubu)" if x.urgent else ""),
-                        [assignee] if assignee else [m_["id"] for m_ in handymen()])
+                        [assignee] if assignee else ([] if office else [m_["id"] for m_ in handymen()]))
+        if form.get("back") == "list":
+            return RedirectResponse("/admin/uzduotys?sukurta=" + str(tid), status_code=303)
         return RedirectResponse(f"/admin/uzduotys/{tid}?sukurta=1", status_code=303)
+
+    def plan_from_form(diena: str, nuo: str, iki: str):
+        """(from, until or None) from a day and optional times; a day without a time is stored at 00:00."""
+        try:
+            d = date.fromisoformat(diena)
+            h1 = dtime.fromisoformat(nuo) if nuo else dtime(0)
+            h2 = dtime.fromisoformat(iki) if (iki and nuo) else None
+        except ValueError:
+            return None
+        a_ = datetime.combine(d, h1, tzinfo=TZ)
+        return a_, (datetime.combine(d, h2, tzinfo=TZ) if h2 and h2 > h1 else None)
+
+    def task_back(form, tid: int) -> str:
+        b = str(form.get("back") or "")
+        return b if b.startswith("/admin/uzduotys") else f"/admin/uzduotys/{tid}"
+
+    @app.post("/admin/uzduotys/{tid}/priskirti")
+    async def admin_task_assign(request: Request, tid: int):
+        """One tap: give the task to someone else (or leave it free / to an outside specialist)."""
+        admin_guard(request)
+        x = tk.get(S.db, tid)
+        if not x:
+            raise HTTPException(404)
+        form = await request.form()
+        who = str(form.get("assignee") or "")
+        assignee = int(who) if who.isdigit() else None
+        if assignee is not None and assignee not in {p["id"] for p in task_people()} | {x.assignee_id}:
+            raise HTTPException(400)
+        ext = str(form.get("ext_name") or "").strip()[:60] if who == "ext" else ""
+        if who == "ext" and not ext:
+            ext = x.ext_name or ""
+        tk.update(S.db, tid, assignee_id=assignee, ext_name=ext or None,
+                  ext_phone=((str(form.get("ext_phone") or "").strip()[:30] or x.ext_phone) if ext else None))
+        if assignee and assignee != x.assignee_id and x.open and assignee != admin_person(request):
+            notify_task(tk.get(S.db, tid), "Jums užduotis" + (" (skubu)" if x.urgent else ""), [assignee])
+        elif not assignee and not ext and x.assignee_id and x.listing_id and x.open:
+            notify_task(tk.get(S.db, tid), "Laisva užduotis", [m_["id"] for m_ in handymen()])
+        return RedirectResponse(task_back(form, tid), status_code=303)
+
+    @app.post("/admin/uzduotys/{tid}/busena")
+    async def admin_task_status(request: Request, tid: int):
+        admin_guard(request)
+        x = tk.get(S.db, tid)
+        form = await request.form()
+        st = str(form.get("status") or "")
+        if not x or st not in tk.STATUSES:
+            raise HTTPException(404 if not x else 400)
+        now = ctx.now().isoformat(timespec="seconds")
+        f = {"status": st}
+        if st == "vykdoma" and not x.started_at:
+            f["started_at"] = now
+        if st in ("atlikta", "atsaukta") and x.open:
+            f["done_at"] = now
+        if st in ("nauja", "vykdoma"):
+            f["done_at"] = None
+        tk.update(S.db, tid, **f)
+        return RedirectResponse(task_back(form, tid), status_code=303)
+
+    @app.post("/admin/uzduotys/{tid}/redaguoti")
+    async def admin_task_edit(request: Request, tid: int):
+        admin_guard(request)
+        x = tk.get(S.db, tid)
+        if not x:
+            raise HTTPException(404)
+        form = await request.form()
+        lid = str(form.get("objektas") or "")
+        tk.update(S.db, tid, title=(str(form.get("title") or "").strip()[:120] or x.title),
+                  details=str(form.get("details") or "").strip()[:2000], urgent=int(bool(form.get("urgent"))),
+                  listing_id="" if lid == "admin" else (S.canonical(lid) if lid else x.listing_id))
+        await save_photos(f"task-{tid}", form.getlist("photo"), "task")
+        return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
 
     @app.post("/admin/uzduotys/{tid}/planas")
     def admin_task_plan(request: Request, tid: int, diena: str = Form(""), nuo: str = Form("10:00"), iki: str = Form("")):
@@ -2109,19 +2271,16 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not diena:
             tk.update(S.db, tid, plan_from=None, plan_to=None)
             return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
-        try:
-            d = date.fromisoformat(diena)
-            h1, h2 = dtime.fromisoformat(nuo), (dtime.fromisoformat(iki) if iki else None)
-        except ValueError:
+        when = plan_from_form(diena, nuo, iki)
+        if not when:
             return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
-        a_ = datetime.combine(d, h1, tzinfo=TZ)
-        b_ = datetime.combine(d, h2, tzinfo=TZ) if h2 and h2 > h1 else None
+        a_, b_ = when
         if (a_, b_) != (x.plan_from, x.plan_to):
             tk.update(S.db, tid, plan_from=a_.isoformat(timespec="minutes"), plan_to=b_.isoformat(timespec="minutes") if b_ else None)
             y = tk.get(S.db, tid)
             tell_cleaners_about_visit(y)
-            if y.assignee_id:
-                notify_task(y, f"Atvykimas: {tk.plan_text(y)}", [y.assignee_id])
+            if y.assignee_id and y.assignee_id != admin_person(request):
+                notify_task(y, f"{'Kada' if y.office else 'Atvykimas'}: {tk.plan_text(y)}", [y.assignee_id])
         return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
 
     @app.get("/admin/uzduotys/{tid}")
@@ -2132,7 +2291,20 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(404)
         notifs.mark_read(S.db, None, ctx.now(), url_prefix=f"/admin/uzduotys/{tid}")
         ws = windows_for(x.listing_id)
-        return render("admin_task.html", page="tasks", x=x, plan=tk.plan_text(x), pname=prop_name(x.listing_id), men=handymen(),
+        if phone(request):
+            rid = f"task-{tid}"
+            d0 = x.plan_from.date() if x.plan_from and x.plan_from.date() > ctx.now().date() else ctx.now().date()
+            return render("admin_task_m.html", atab="uzduotys", x=x, plan=tk.plan_text(x), pname=prop_name(x.listing_id),
+                          people=task_people(), me=admin_person(request), STATUSES=tk.STATUSES, photos=task_photos(tid),
+                          sukurta=sukurta, windows=[window_text(w) for w in ws], free_now=free_now(ws),
+                          props=S.listings(), short=_short, address=S.addresses().get(x.listing_id) if x.listing_id else None,
+                          day_marks=day_marks_json(x.listing_id), plan_opts=day_opts(x.listing_id, ctx.now().date()),
+                          today=ctx.now().date(), times=[f"{h:02d}:{m}" for h in range(7, 23) for m in ("00", "30")],
+                          plan_day=(x.plan_from.date() if x.plan_from else d0).isoformat(),
+                          cl_last=S.db.execute("SELECT * FROM messages WHERE reservation_id=? ORDER BY id DESC LIMIT 1", (rid,)).fetchone(),
+                          cl_unread=S.db.execute("SELECT COUNT(*) FROM messages WHERE reservation_id=? AND cleaner_id IS NOT NULL "
+                                                 "AND read_at IS NULL", (rid,)).fetchone()[0])
+        return render("admin_task.html", page="tasks", x=x, plan=tk.plan_text(x), pname=prop_name(x.listing_id), men=task_people(),
                       KINDS=tk.KINDS, STATUSES=tk.STATUSES, photos=task_photos(tid), sukurta=sukurta,
                       windows=[window_text(w) for w in ws], props=S.listings(), short=_short,
                       day_marks=day_marks_json(x.listing_id))
