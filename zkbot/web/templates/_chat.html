@@ -1,6 +1,6 @@
 {# Chat about one cleaning. `chat_url` = feed/post URL, `me_admin` = viewer is the admin. #}
-<section class="chat" id="pokalbis" data-url="{{ chat_url }}" data-admin="{{ 1 if me_admin else 0 }}" data-me="{{ c.id if c and not me_admin else '' }}">
-  <h2 class="chat-h">{{ icon("chat") }} {{ chat_title or ("Pokalbis su valytoja" if me_admin else "Pokalbis su Linu") }}</h2>
+<section class="chat {{ chat_cls or '' }}" id="pokalbis" data-url="{{ chat_url }}" data-admin="{{ 1 if me_admin else 0 }}" data-me="{{ c.id if c and not me_admin else '' }}">
+  {% if chat_cls != 'full' %}<h2 class="chat-h">{{ icon("chat") }} {{ chat_title or ("Pokalbis su valytoja" if me_admin else "Pokalbis su Linu") }}</h2>{% endif %}
   <div class="chat-log" aria-live="polite"><p class="chat-empty">Žinučių dar nėra.</p></div>
   {% if quick %}<div class="chat-quick">{% for q in quick %}<button type="button" data-q="{{ q }}">{{ q }}</button>{% endfor %}</div>{% endif %}
   <form class="chat-form" method="post" action="{{ chat_url }}" enctype="multipart/form-data">

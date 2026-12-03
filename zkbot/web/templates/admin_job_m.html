@@ -56,7 +56,7 @@
     {% endif %}
     {% if job.status != 'atsaukta' %}<button type="button" class="act" data-msheet="sh-status">{{ icon("check") }}<span>Būsena</span></button>{% endif %}
     <a class="act" href="/admin/uzduotys?nauja=1&amp;objektas={{ job.listing_id|urlencode }}&amp;is_rid={{ job.reservation_id|urlencode }}&amp;saltinis={{ ('Valytoja ' ~ (cleaner_name or '') ~ (', problema' if job.status == 'problema' else ''))|urlencode }}&amp;title={{ (job.note or '')[:110]|urlencode }}#nauja">{{ icon("wrench") }}<span>Meistrui</span></a>
-    <a class="act" href="#pokalbis">{{ icon("chat") }}<span>Rašyti</span></a>
+    <a class="act" href="/admin/pokalbiai/{{ job.reservation_id }}">{{ icon("chat") }}<span>Rašyti</span>{% if cl_unread %}<i class="act-n">{{ cl_unread }}</i>{% endif %}</a>
   </div>
 
   {% for x in visits %}
@@ -69,8 +69,9 @@
   <div class="card">{% for item in CHECKLIST %}<div class="row ck{% if loop.index0 in checks %} on{% endif %}"><span>{{ item }}</span><b>{% if loop.index0 in checks %}{{ icon("check") }}{% else %}–{% endif %}</b></div>{% endfor %}</div>{% endif %}
   {% if photos %}<div class="lbl">Nuotraukos</div><div class="card"><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div></div>{% endif %}
 
-  {% set chat_url = "/admin/darbas/" ~ job.reservation_id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Raktai pas kaimyną", "Atvešiu iki vakaro"] %}
-  {% include "_chat.html" %}
+  <a class="card chat-link{% if cl_unread %} unread{% endif %}" href="/admin/pokalbiai/{{ job.reservation_id }}">
+    {{ icon("chat") }}<span><b>Pokalbis su valytoja{% if cl_unread %} · {{ cl_unread }} nauj.{% endif %}</b>
+    <small>{% if cl_last %}{% if cl_last.cleaner_id is none %}Jūs: {% endif %}{{ (cl_last.text or 'Nuotrauka')[:80] }}{% else %}Parašykite valytojai{% endif %}</small></span>{{ icon("chev", "chev") }}</a>
 
   <details class="card hist"><summary>Istorija ({{ log|length }})</summary>
     {% for l in log %}<div class="row"><span>{{ l.at[5:16].replace('T',' ') }}</span><b>{{ l.event }}</b></div>{% else %}<p class="muted">Įrašų nėra.</p>{% endfor %}

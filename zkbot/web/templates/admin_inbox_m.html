@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{# Admin conversations on a phone: like a messaging app's chat list. #}
+{% block title %}Pokalbiai · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+{% set bell_url = '/admin/pranesimai' %}
+{% macro when(at) -%}
+{%- set d = (today - at.date()).days -%}
+{%- if d == 0 %}{{ at.strftime('%H:%M') }}{% elif d == 1 %}Vakar{% elif d < 7 %}{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][at.weekday()] }}{% else %}{{ at.strftime('%m-%d') }}{% endif -%}
+{%- endmacro %}
+<header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Pokalbiai</h1>{% include "_bell.html" %}</div></header>
+<nav class="regbar inbox-f" aria-label="Rodyti">
+  {% for k, l in [("visi", "Visi"), ("neskaityti", "Neskaityti"), ("valymai", "Valymai"), ("uzduotys", "Užduotys")] %}
+  <a href="/admin/pokalbiai?rodyti={{ k }}" class="{% if rodyti == k %}on{% endif %}">{{ l }}{% if counts[k] and k == 'neskaityti' %} <i class="mbadge sm">{{ counts[k] }}</i>{% endif %}</a>
+  {% endfor %}
+</nav>
+<main class="inbox">
+  {% for i in items %}
+  <a class="conv{% if i.unread %} unread{% endif %}{% if i.done %} done{% endif %}" href="/admin/pokalbiai/{{ i.rid }}">
+    <span class="conv-av">{% if i.lid %}{% with lid=i.lid, name=i.place if i.kind == "task" else i.title, px=52 %}{% include "_thumb.html" %}{% endwith %}{% else %}<span class="thumb" style="--t:52px"><i>{{ icon("note") }}</i></span>{% endif %}
+      {% if i.kind == 'task' %}<span class="conv-kind">{{ icon("wrench") }}</span>{% endif %}</span>
+    <span class="conv-main">
+      <span class="conv-top"><b>{{ i.title }}</b><time>{{ when(i.at) }}</time></span>
+      <span class="conv-sub">{{ i.who }} · {{ i.place }}</span>
+      <span class="conv-last">{% if i.mine %}<span class="you">Jūs:</span> {% endif %}{% if i.photo and not i.text %}{{ icon("camera") }} Nuotrauka{% else %}{{ i.text }}{% endif %}
+        {% if i.unread %}<i class="conv-n" aria-label="{{ i.unread }} neskaityt.">{{ i.unread }}</i>{% endif %}</span>
+    </span>
+  </a>
+  {% else %}
+  <div class="card empty-chat">{{ icon("chat") }}<p>{% if rodyti == 'neskaityti' %}Visos žinutės perskaitytos.{% else %}Pokalbių dar nėra. Rašyti galite iš valymo ar užduoties puslapio.{% endif %}</p></div>
+  {% endfor %}
+</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}

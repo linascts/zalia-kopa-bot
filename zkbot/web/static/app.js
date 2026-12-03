@@ -93,26 +93,51 @@
     let last = 0, busy = false, timer;
     const n0 = new Date(), today = n0.getFullYear() + '-' + String(n0.getMonth() + 1).padStart(2, '0') + '-' + String(n0.getDate()).padStart(2, '0');
     const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const add = msgs => {
-      if (!msgs.length) return;
+    const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const yesterday = ymd(new Date(n0.getTime() - 864e5));
+    const MON = ['saus.', 'vas.', 'kov.', 'bal.', 'geg.', 'birž.', 'liep.', 'rugpj.', 'rugs.', 'spal.', 'lapkr.', 'gruod.'];
+    const dayName = d => d === today ? 'Šiandien' : d === yesterday ? 'Vakar' : MON[+d.slice(5, 7) - 1] + ' ' + (+d.slice(8, 10)) + ' d.';
+    let lastDay = '', lastWho = null, seen = 0;
+    const receipt = () => {   // "Išsiųsta" / "Matė" under my newest message, like messaging apps
+      log.querySelectorAll('.seen-tag').forEach(x => x.remove());
+      const mineAll = log.querySelectorAll('.msg.me');
+      const lastMine = mineAll[mineAll.length - 1];
+      if (!lastMine) return;
+      const t = document.createElement('div');
+      t.className = 'seen-tag' + (+lastMine.dataset.id <= seen ? ' ok' : '');
+      t.textContent = +lastMine.dataset.id <= seen ? 'Matė' : 'Išsiųsta';
+      lastMine.after(t);
+    };
+    const add = (msgs, s) => {
+      if (s !== undefined) seen = Math.max(seen, s);
+      if (!msgs.length) { receipt(); return; }
       const empty = log.querySelector('.chat-empty'); if (empty) empty.remove();
       const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
       msgs.forEach(m => {
         if (m.id <= last) return;
         last = m.id;
         const mine = meAdmin ? m.admin : (!m.admin && String(m.cid) === chatEl.dataset.me);
+        if (m.day !== lastDay) {
+          const sep = document.createElement('div');
+          sep.className = 'day-sep'; sep.innerHTML = '<span>' + dayName(m.day) + '</span>';
+          log.appendChild(sep); lastDay = m.day; lastWho = null;
+        }
+        const who = (m.admin ? 'a' : 'c' + m.cid);
         const d = document.createElement('div');
-        d.className = 'msg ' + (mine ? 'me' : 'them');
-        d.innerHTML = (mine ? '' : '<b class="msg-who">' + esc(m.who) + '</b>') +
+        d.className = 'msg ' + (mine ? 'me' : 'them') + (who === lastWho ? ' cont' : '');
+        d.dataset.id = m.id;
+        d.innerHTML = (mine || who === lastWho ? '' : '<b class="msg-who">' + esc(m.who) + '</b>') +
           (m.photo ? '<a href="' + m.photo + '" target="_blank"><img src="' + m.photo + '" alt="Nuotrauka" loading="lazy"></a>' : '') +
           (m.text ? '<span class="msg-text">' + esc(m.text) + '</span>' : '') +
-          '<small>' + (m.day !== today ? m.day.slice(5) + ' ' : '') + m.at + '</small>';
+          '<small>' + m.at + '</small>';
         log.appendChild(d);
+        lastWho = who;
       });
+      receipt();
       if (near || busy) log.scrollTop = log.scrollHeight;
     };
     const poll = () => fetch(url + '?after=' + last, { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
-      .then(j => j && add(j.messages)).catch(() => {});
+      .then(j => j && add(j.messages, j.seen)).catch(() => {});
     const loop = () => { clearTimeout(timer); if (!document.hidden) poll(); timer = setTimeout(loop, 3000); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loop(); });
     poll().then(() => { log.scrollTop = log.scrollHeight; timer = setTimeout(loop, 3000); });
@@ -125,7 +150,7 @@
       form.classList.add('sending');
       return fetch(url, { method: 'POST', body, headers: { 'x-fetch': '1' } })
         .then(r => r.ok ? r.json() : Promise.reject(r))
-        .then(j => { add(j.messages); ta.value = ''; file.value = ''; ta.style.height = ''; chatEl.classList.remove('has-photo'); })
+        .then(j => { add(j.messages, j.seen); ta.value = ''; file.value = ''; ta.style.height = ''; chatEl.classList.remove('has-photo'); })
         .catch(() => alert('Nepavyko išsiųsti. Patikrinkite internetą.'))
         .finally(() => { busy = false; form.classList.remove('sending'); });
     };

@@ -122,3 +122,18 @@ def test_sync_keeps_a_known_guest_name():
     sync_stays(s, [replace(st, guest_name="Jonas")], **kw)
     sync_stays(s, [st], **kw)  # the next sync did not look the name up again
     assert s.get_stay("R").guest_name == "Jonas"
+
+
+def test_phone_chat_inbox_and_conversation(env):
+    c, store, _ = env
+    guesty(store)
+    from zkbot import chat
+    chat.add(store.db, "B", store.get("B").cleaner_id, "Raktų nėra", None, NOW)
+    admin(c)
+    inbox = c.get("/admin/pokalbiai", headers=IPHONE).text
+    assert "Raktų nėra" in inbox and 'href="/admin/pokalbiai/B"' in inbox and "conv unread" in inbox
+    page = c.get("/admin/pokalbiai/B", headers=IPHONE).text
+    assert 'class="chat full"' in page and 'data-url="/admin/darbas/B/pokalbis"' in page
+    feed = c.get("/admin/darbas/B/pokalbis").json()
+    assert feed["messages"][0]["text"] == "Raktų nėra" and "seen" in feed
+    assert c.get("/admin/pokalbiai/nera").status_code == 404

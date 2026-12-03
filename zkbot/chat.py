@@ -60,7 +60,7 @@ def unread_admin_total(db: sqlite3.Connection) -> int:
 
 def inbox(db: sqlite3.Connection, limit: int = 100) -> list[sqlite3.Row]:
     return list(db.execute("""
-        SELECT m.reservation_id, j.listing_name, j.window_start, j.cleaner_id, c.name AS cleaner,
+        SELECT m.reservation_id, j.listing_name, j.listing_id, j.window_start, j.cleaner_id, c.name AS cleaner,
                last.text AS last_text, last.photo AS last_photo, last.cleaner_id AS last_from, last.created_at AS last_at,
                SUM(CASE WHEN m.cleaner_id IS NOT NULL AND m.read_at IS NULL THEN 1 ELSE 0 END) AS unread
         FROM messages m
@@ -74,3 +74,11 @@ def as_json(r: sqlite3.Row, names: dict[int, str]) -> dict:
     return {"id": r["id"], "admin": r["cleaner_id"] is None, "cid": r["cleaner_id"], "who": "Linas" if r["cleaner_id"] is None else names.get(r["cleaner_id"], "?"),
             "text": r["text"], "photo": f"/zinute/{r['id']}/foto" if r["photo"] else None,
             "at": r["created_at"][11:16], "day": r["created_at"][:10], "read": bool(r["read_at"])}
+
+
+def seen_upto(db: sqlite3.Connection, rid: str, by_admin: bool) -> int:
+    """Newest message of the viewer's side that the other side has read (for "Matė")."""
+    side = "IS NULL" if by_admin else "IS NOT NULL"
+    r = db.execute(f"SELECT MAX(id) FROM messages WHERE reservation_id=? AND cleaner_id {side} AND read_at IS NOT NULL",
+                   (rid,)).fetchone()
+    return r[0] or 0

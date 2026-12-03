@@ -912,7 +912,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         if msgs:
             chat.mark_read(S.db, rid, by_admin, ctx.now())
         names = cleaner_names()
-        return JSONResponse({"messages": [chat.as_json(m, names) for m in msgs]},
+        return JSONResponse({"messages": [chat.as_json(m, names) for m in msgs],
+                             "seen": chat.seen_upto(S.db, rid, by_admin)},
                             headers={"Cache-Control": "no-store"})
 
     @app.get("/darbas/{rid}/pokalbis")
@@ -936,7 +937,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(400)
         chat.add(S.db, rid, c["id"], text, photo, ctx.now())
         notify_now(None, f"Žinutė: {c['name']} · {_short(job.listing_name)}", text or "Nuotrauka",
-                   f"/admin/darbas/{rid}#pokalbis", f"chat-{rid}")
+                   f"/admin/pokalbiai/{rid}", f"chat-{rid}")
         if request.headers.get("x-fetch"):
             return chat_feed(rid, int(form.get("after") or 0), by_admin=False)
         return RedirectResponse(f"/darbas/{rid}#pokalbis", status_code=303)
@@ -983,10 +984,58 @@ def create_app(ctx: Ctx) -> FastAPI:
                 raise HTTPException(404)
         return FileResponse(ctx.photo_dir / row["photo"])
 
+    def chat_meta(rid: str) -> dict | None:
+        """Title, photo, people and links of one conversation (a cleaning or a task)."""
+        if rid.startswith("task-") and rid[5:].isdigit():
+            x = tk.get(S.db, int(rid[5:]))
+            if not x:
+                return None
+            return {"rid": rid, "kind": "task", "title": x.title, "lid": x.listing_id,
+                    "place": _short(prop_name(x.listing_id)) if x.listing_id else "Administravimas",
+                    "who": x.who or "nepriskirta", "open": f"/admin/uzduotys/{x.id}", "open_label": "Užduotis",
+                    "url": f"/admin/uzduotys/{x.id}/pokalbis", "when": x.plan_from, "done": not x.open,
+                    "quick": ["Gerai, ačiū!", "Kada galėsi?", "Skambinsiu", "Atsiųsk nuotrauką"]}
+        job = S.get(rid)
+        if not job:
+            return None
+        return {"rid": rid, "kind": "job", "title": _short(job.listing_name), "lid": job.listing_id,
+                "place": lt_date(job.window_start.date()) + job.window_start.strftime(", %H:%M"),
+                "who": cleaner_names().get(job.cleaner_id, "nepriskirta") if job.cleaner_id else "nepriskirta",
+                "open": f"/admin/darbas/{rid}", "open_label": "Valymas", "url": f"/admin/darbas/{rid}/pokalbis",
+                "when": job.window_start, "done": job.status == "baigta",
+                "quick": ["Gerai, ačiū!", "Skambinsiu", "Raktai pas kaimyną", "Atvešiu iki vakaro", "Atsiųsk nuotrauką"]}
+
     @app.get("/admin/pokalbiai")
-    def admin_inbox(request: Request):
+    def admin_inbox(request: Request, rodyti: str = "visi"):
         admin_guard(request)
-        return render("admin_inbox.html", page="chat", rows=chat.inbox(S.db), short=_short)
+        rows = chat.inbox(S.db, limit=200)
+        if not phone(request):
+            return render("admin_inbox.html", page="chat", rows=rows, short=_short)
+        items = []
+        for r in rows:
+            meta = chat_meta(r["reservation_id"])
+            if not meta:
+                continue
+            items.append({**meta, "unread": r["unread"], "mine": r["last_from"] is None,
+                          "text": r["last_text"] or ("Nuotrauka" if r["last_photo"] else ""), "photo": bool(r["last_photo"]),
+                          "at": datetime.fromisoformat(r["last_at"])})
+        counts = {"visi": len(items), "neskaityti": sum(1 for i in items if i["unread"]),
+                  "valymai": sum(1 for i in items if i["kind"] == "job"), "uzduotys": sum(1 for i in items if i["kind"] == "task")}
+        if rodyti == "neskaityti":
+            items = [i for i in items if i["unread"]]
+        elif rodyti in ("valymai", "uzduotys"):
+            items = [i for i in items if i["kind"] == ("job" if rodyti == "valymai" else "task")]
+        return render("admin_inbox_m.html", atab="pokalbiai", items=items, counts=counts, rodyti=rodyti,
+                      today=ctx.now().date())
+
+    @app.get("/admin/pokalbiai/{rid}")
+    def admin_chat_page(request: Request, rid: str):
+        admin_guard(request)
+        meta = chat_meta(rid)
+        if not meta:
+            raise HTTPException(404)
+        notifs.mark_read(S.db, None, ctx.now(), url_prefix=f"/admin/pokalbiai/{rid}")
+        return render("admin_chat_m.html", m=meta, today=ctx.now().date())
 
     async def save_photos(rid: str, files: list[UploadFile], kind: str) -> None:
         for f in files or []:
@@ -1348,6 +1397,9 @@ def create_app(ctx: Ctx) -> FastAPI:
                               "md": dd.strftime("%m-%d"), "k": m.get("k", "free"), "t": m.get("t", ""),
                               "rel": rel_day(dd, ctx.now().date())})
         return render("admin_job_m.html" if phone(request) else "admin_job.html", move_opts=move_opts, show_names=True,
+                      cl_last=S.db.execute("SELECT * FROM messages WHERE reservation_id=? ORDER BY id DESC LIMIT 1", (rid,)).fetchone(),
+                      cl_unread=S.db.execute("SELECT COUNT(*) FROM messages WHERE reservation_id=? AND cleaner_id IS NOT NULL "
+                                             "AND read_at IS NULL", (rid,)).fetchone()[0],
                       address=S.addresses().get(job.listing_id), visits=tasks_for_job(job), cover_lid=S.canonical(job.listing_id),
                       cleaner_name=cleaner_names().get(job.cleaner_id) if job.cleaner_id else None, job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
@@ -1968,7 +2020,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not text and not photo:
             raise HTTPException(400)
         chat.add(S.db, f"task-{tid}", c["id"], text, photo, ctx.now())
-        notify_now(None, f"Žinutė: {c['name']} · {x.title}", text or "Nuotrauka", f"/admin/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
+        notify_now(None, f"Žinutė: {c['name']} · {x.title}", text or "Nuotrauka", f"/admin/pokalbiai/task-{tid}", f"chat-task-{tid}")
         for other in {x.assignee_id, *task_cleaners(x)} - {c["id"], None}:
             notify_now(other, f"Žinutė: {c['name']}", text or "Nuotrauka", f"/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
         return chat_feed(f"task-{tid}", int(form.get("after") or 0), by_admin=False)

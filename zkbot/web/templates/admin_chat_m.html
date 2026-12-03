@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{# One conversation, full screen, like a messaging app. #}
+{% block title %}{{ m.title }} · Pokalbis{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}adm chatpage{% endblock %}
+{% block body %}
+<header class="chat-top">
+  <a class="ct-back" href="/admin/pokalbiai" aria-label="Atgal į pokalbius"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  {% if m.lid %}{% with lid=m.lid, name=m.place if m.kind == "task" else m.title, px=40 %}{% include "_thumb.html" %}{% endwith %}{% else %}<span class="thumb" style="--t:40px"><i>{{ icon("note") }}</i></span>{% endif %}
+  <a class="ct-main" href="{{ m.open }}"><b>{{ m.title }}</b><small>{{ m.who }} · {{ m.place }}</small></a>
+  <a class="ct-open" href="{{ m.open }}">{{ m.open_label }} ›</a>
+</header>
+{% set chat_url = m.url %}{% set me_admin = True %}{% set quick = m.quick %}{% set chat_cls = "full" %}
+{% include "_chat.html" %}
+{% endblock %}
