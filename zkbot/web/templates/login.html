@@ -3,16 +3,20 @@
 <div class="top"><img class="brandmark" src="/static/logo-cream.png" alt="Žalia Kopa apartments"></div>
 <main>
   <form method="post" action="/prisijungti">
-    <div style="text-align:center;font-size:22px;font-weight:700;margin-top:18px">Įveskite savo PIN kodą</div>
+    {% if admin_mode %}<input type="hidden" name="admin" value="1">{% endif %}
+    <div style="text-align:center;font-size:22px;font-weight:700;margin-top:18px">{% if admin_mode %}Administravimas<div style="font-size:17px;font-weight:400;color:var(--soft)">Įveskite savo PIN kodą</div>{% else %}Įveskite savo PIN kodą{% endif %}</div>
     <div class="dots"><i></i><i></i><i></i><i></i></div>
     <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off"
            aria-label="PIN kodas" style="position:absolute;opacity:0;width:1px;height:1px">
     <noscript><input name="pin" type="password" inputmode="numeric" maxlength="4"><button class="big">Prisijungti</button></noscript>
-    {% if error %}<div class="err">{% if locked %}Per daug bandymų. Palaukite 10 min.{% else %}Neteisingas PIN. Bandykite dar kartą.{% endif %}</div>{% endif %}
+    {% if error %}<div class="err">{% if locked %}Per daug bandymų. Palaukite 10 min.{% elif admin_mode %}Neteisingas PIN arba šis žmogus nėra administratorius.{% else %}Neteisingas PIN. Bandykite dar kartą.{% endif %}</div>{% endif %}
     <div class="keys">
       {% for k in ["1","2","3","4","5","6","7","8","9"] %}<button type="button" data-k="{{ k }}">{{ k }}</button>{% endfor %}
       <span></span><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Ištrinti">⌫</button>
     </div>
   </form>
+  {% if admin_mode %}<details class="pw-login"{% if pw_error %} open{% endif %}><summary>Prisijungti slaptažodžiu</summary>
+    <form method="post" action="/admin/prisijungti"><input type="password" name="password" placeholder="Slaptažodis" autocomplete="current-password">
+      {% if pw_error %}<div class="err">Neteisingas slaptažodis.</div>{% endif %}<button class="big">Prisijungti</button></form></details>{% endif %}
 </main>
 {% endblock %}

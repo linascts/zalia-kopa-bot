@@ -724,3 +724,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .tk-plan { font-size: 15px; color: var(--ink); }
 .plan-lbl { display: grid; gap: 4px; font-size: 15px; color: var(--soft); font-weight: 700; }
 .notif-ic { flex: none; color: var(--green2); margin-top: 2px; } .notif-ic .ic { width: 20px; height: 20px; }
+
+/* admin login: password as a quiet fallback under the PIN pad */
+.pw-login{margin:22px auto 0;max-width:340px;text-align:center;color:var(--soft)}
+.pw-login summary{cursor:pointer;padding:8px;font-size:16px}
+.pw-login form{display:grid;gap:10px;margin-top:8px}
+.pw-login input{font:inherit;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--paper)}

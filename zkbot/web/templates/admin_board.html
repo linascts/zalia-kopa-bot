@@ -30,7 +30,20 @@
         {% else %}{{ cleaners[j.cleaner_id].name }} dar neatidarė{% endif %}</td></tr>{% endfor %}</table>
 </div>{% endif %}
 
-<div class="panel scroll">
+{% set ST = {'naujas':'Laukia','priimta':'Priimta','vyksta':'Valoma','baigta':'Baigta','problema':'Problema','atsaukta':'Atšaukta'} %}
+<div class="jcards">
+  {% for j in jobs %}{% set ov = ovs.get(j.reservation_id) %}
+  <a class="jcard st-{{ j.status }}" href="/admin/darbas/{{ j.reservation_id }}">
+    <span class="t">{{ j.window_start.strftime('%H:%M') }}</span>
+    <span class="n">{{ j.listing_name|short }}</span>
+    <span class="st {{ j.status }}">{% if ov and ov.kind == 'skip' %}Nereikia{% else %}{{ ST[j.status] }}{% endif %}</span>
+    <span class="m">{% if j.cleaner_id and cleaners.get(j.cleaner_id) %}<b>{{ cleaners[j.cleaner_id].name }}</b>{% if j.status != 'atsaukta' %} · <span class="{% if j.acked_at %}seen{% else %}unseen{% endif %}">{% if j.acked_at %}matė{% else %}dar nematė{% endif %}</span>{% endif %}{% else %}<span class="unseen">Nepriskirta</span>{% endif %}
+      {% if j.next_reservation_id and j.status != 'atsaukta' %} · <span class="pr-{{ j.priority }}">atvyksta {% if j.window_end.date() == j.window_start.date() %}{{ j.window_end.strftime('%H:%M') }}{% else %}{{ j.window_end.strftime('%m-%d') }}{% endif %}</span>{% endif %}</span>
+    {% if ov %}<span class="ovn">{% if ov.kind == 'skip' %}{{ ov.reason_text }}{% else %}Perkelta (Guesty: {{ ov.orig_start.strftime('%m-%d %H:%M') }}){% endif %}</span>{% endif %}
+  </a>
+  {% else %}<div class="panel">Šią dieną valymų nėra.</div>{% endfor %}
+</div>
+<div class="panel scroll desk-only">
 <table class="stack">
   <thead><tr><th>Laikas</th><th>Objektas</th><th class="hide-sm">Miestas</th><th>Atvyksta</th><th>Valytoja</th><th>Būsena</th></tr></thead>
   <tbody>

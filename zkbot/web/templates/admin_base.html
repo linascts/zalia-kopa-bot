@@ -7,16 +7,31 @@
 <link rel="stylesheet" href="/static/admin.css?v={{ v }}">{% block head %}{% endblock %}<title>Žalia Kopa · valdymas</title></head>
 <body data-vapid="{{ vapid_public }}"{% if notif_unread is defined %} data-unread="{{ notif_unread }}"{% endif %}>
 <header><a href="/admin" aria-label="Žalia Kopa"><img class="brandmark" src="/static/logo-cream.png" alt="Žalia Kopa"></a>
-  <a href="/admin" class="{% if page=='board' %}on{% endif %}">Lenta</a>
-  <a href="/admin/kalendorius" class="{% if page=='calendar' %}on{% endif %}">Kalendorius</a>
-  <a href="/admin/valytojos" class="{% if page=='cleaners' %}on{% endif %}">Valytojos</a>
-  <a href="/admin/uzduotys" class="{% if page=='tasks' %}on{% endif %}">Užduotys{% if tasks_open %} <span class="badge" style="background:var(--green2)">{{ tasks_open }}</span>{% endif %}</a>
-  <a href="/admin/pokalbiai" class="{% if page=='chat' %}on{% endif %}">Pokalbiai{% if chat_unread %} <span class="badge">{{ chat_unread }}</span>{% endif %}</a>
-  <a href="/admin/nedirba" class="{% if page=='off' %}on{% endif %}">Nedirba</a>
-  <a href="/admin/ataskaitos" class="{% if page=='reports' %}on{% endif %}">Ataskaitos</a>
-  <a href="/admin/inventorius" class="{% if page=='inv' %}on{% endif %}">Inventorius</a>
-  <a href="/admin/objektai" class="{% if page=='props' %}on{% endif %}">Objektai</a>
-  <span style="flex:1"></span><a href="/atsijungti">Atsijungti</a><a href="/admin/pranesimai" class="{% if page=='notif' %}on{% endif %}" aria-label="Pranešimai">{{ icon("bell") }}{% if notif_unread %} <span class="badge">{{ notif_unread }}</span>{% endif %}</a></header>
+  <a href="/admin" class="nl {% if page=='board' %}on{% endif %}">Lenta</a>
+  <a href="/admin/kalendorius" class="nl {% if page=='calendar' %}on{% endif %}">Kalendorius</a>
+  <a href="/admin/valytojos" class="nl {% if page=='cleaners' %}on{% endif %}">Komanda</a>
+  <a href="/admin/uzduotys" class="nl {% if page=='tasks' %}on{% endif %}">Užduotys{% if tasks_open %} <span class="badge" style="background:var(--green2)">{{ tasks_open }}</span>{% endif %}</a>
+  <a href="/admin/pokalbiai" class="nl {% if page=='chat' %}on{% endif %}">Pokalbiai{% if chat_unread %} <span class="badge">{{ chat_unread }}</span>{% endif %}</a>
+  <a href="/admin/nedirba" class="nl {% if page=='off' %}on{% endif %}">Nedirba</a>
+  <a href="/admin/ataskaitos" class="nl {% if page=='reports' %}on{% endif %}">Ataskaitos</a>
+  <a href="/admin/inventorius" class="nl {% if page=='inv' %}on{% endif %}">Inventorius</a>
+  <a href="/admin/objektai" class="nl {% if page=='props' %}on{% endif %}">Objektai</a>
+  <span style="flex:1"></span><a href="/atsijungti" class="nl">Atsijungti</a><a href="/admin/pranesimai" class="bell {% if page=='notif' %}on{% endif %}" aria-label="Pranešimai">{{ icon("bell") }}{% if notif_unread %} <span class="badge">{{ notif_unread }}</span>{% endif %}</a></header>
+{% if page is defined %}<nav class="mnav" aria-label="Meniu">
+  <a href="/admin" class="{% if page=='board' %}on{% endif %}">{{ icon("home") }}<span>Lenta</span></a>
+  <a href="/admin/kalendorius" class="{% if page=='calendar' %}on{% endif %}">{{ icon("calendar") }}<span>Kalendorius</span></a>
+  <a href="/admin/uzduotys" class="{% if page=='tasks' %}on{% endif %}">{{ icon("wrench") }}<span>Užduotys</span>{% if tasks_open %}<i class="badge">{{ tasks_open }}</i>{% endif %}</a>
+  <a href="/admin/pokalbiai" class="{% if page=='chat' %}on{% endif %}">{{ icon("chat") }}<span>Pokalbiai</span>{% if chat_unread %}<i class="badge">{{ chat_unread }}</i>{% endif %}</a>
+  <details class="more{% if page in ('cleaners','off','reports','inv','props') %} on{% endif %}"><summary>{{ icon("menu") }}<span>Daugiau</span></summary>
+    <div class="more-menu">
+      <a href="/admin/valytojos">{{ icon("users") }} Komanda</a>
+      <a href="/admin/nedirba">{{ icon("pause") }} Nedirba</a>
+      <a href="/admin/ataskaitos">{{ icon("note") }} Ataskaitos</a>
+      <a href="/admin/inventorius">{{ icon("package") }} Inventorius</a>
+      <a href="/admin/objektai">{{ icon("key") }} Objektai</a>
+      <a href="/atsijungti">{{ icon("x") }} Atsijungti</a>
+    </div></details>
+</nav>{% endif %}
 <main>{% block main %}{% endblock %}</main>
 <script src="/static/datepicker.js?v={{ v }}" defer></script>
 <script src="/static/app.js?v={{ v }}" defer></script>

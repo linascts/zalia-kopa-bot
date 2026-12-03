@@ -11,7 +11,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-ROLES = {"valytoja": "Valytoja", "meistras": "Meistras"}
+ROLES = {"valytoja": "Valytoja", "meistras": "Meistras", "admin": "Administratorius"}
 STATUSES = {"nauja": "Nauja", "vykdoma": "Vykdoma", "atlikta": "Atlikta", "atsaukta": "Atšaukta"}
 KINDS = {"remontas": ("Remontas", "pencil"), "elektra": ("Elektra", "bulb"), "santechnika": ("Santechnika", "shower"),
          "baldai": ("Baldai", "bed"), "technika": ("Technika", "washer"), "kita": ("Kita", "package")}

@@ -69,6 +69,7 @@
     {% else %}<p class="muted">Kol kas nepriskirta. Paklauskite Lino.</p>{% endfor %}
   </section>
 
+  {% if roles and 'admin' in roles %}<form method="post" action="/admin/perjungti"><button class="big">{{ icon("users") }} Administravimas</button></form>{% endif %}
   <a class="big sec" href="/atsijungti" data-logout>Atsijungti</a>
 </main>
 {% include "_tabs.html" %}

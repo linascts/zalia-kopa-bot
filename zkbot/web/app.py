@@ -276,15 +276,28 @@ def create_app(ctx: Ctx) -> FastAPI:
         return render("login.html", error=bool(klaida))
 
     @app.post("/prisijungti")
-    def login(request: Request, pin: str = Form(...)):
+    def login(request: Request, pin: str = Form(...), admin: str = Form("")):
+        back = "/admin/prisijungti" if admin else "/prisijungti"
         if throttled(request):
-            return render("login.html", error=True, locked=True)
+            return render("login.html", error=True, locked=True, admin_mode=bool(admin))
         row = S.db.execute("SELECT * FROM cleaners WHERE pin_hash=? AND active=1",
                            (ctx.pin_hash(pin.strip()),)).fetchone()
-        if not row:
+        roles = tk.roles_of(row) if row else set()
+        if not row or (admin and "admin" not in roles):
             fail(request)
-            return RedirectResponse("/prisijungti?klaida=1", status_code=303)
+            return RedirectResponse(back + "?klaida=1", status_code=303)
+        if "admin" in roles and (admin or roles == {"admin"}):
+            S.log(None, row["id"], "prisijungė kaip administratorius")
+            return login_response(None, "/admin")  # an admin session, like the password login
         return login_response(row["id"], "/")
+
+    @app.post("/admin/perjungti")
+    def to_admin(request: Request):
+        """A cleaner who is also an administrator opens the admin side from Profilis."""
+        c = cleaner_or_redirect(request)
+        if not c or "admin" not in tk.roles_of(c):
+            raise HTTPException(404)
+        return login_response(None, "/admin")
 
     @app.get("/atsijungti")
     def logout(request: Request):
@@ -1061,14 +1074,14 @@ def create_app(ctx: Ctx) -> FastAPI:
     # ---- admin -----------------------------------------------------------------------------------
     @app.get("/admin/prisijungti")
     def admin_login_page(klaida: int = 0):
-        return render("admin_login.html", error=bool(klaida))
+        return render("login.html", error=klaida == 1, pw_error=klaida == 2, admin_mode=True)
 
     @app.post("/admin/prisijungti")
     def admin_login(request: Request, password: str = Form(...)):
         if throttled(request) or not ctx.admin_password or not hmac.compare_digest(
                 password.encode(), ctx.admin_password.encode()):
             fail(request)
-            return RedirectResponse("/admin/prisijungti?klaida=1", status_code=303)
+            return RedirectResponse("/admin/prisijungti?klaida=2", status_code=303)
         return login_response(None, "/admin")
 
     def admin_guard(request: Request):
@@ -1102,7 +1115,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         return render("admin_board.html", jobs=jobs, day=d, today=today, regions=regions, region=regionas,
                       cleaners=cleaners, active_cleaners=job_cleaners(), attention=attention, counts=counts, off_ids=off_ids,
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
-                      last_sync_error=S.meta("last_sync_error"))
+                      last_sync_error=S.meta("last_sync_error"), ovs=overrides.all_(S.db))
 
     @app.get("/admin/kalendorius")
     def admin_calendar(request: Request, nuo: str | None = None, regionas: str = "", rodyti: str = "visi"):

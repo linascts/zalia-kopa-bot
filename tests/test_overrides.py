@@ -62,3 +62,29 @@ def test_cleaner_cannot_edit(env):
     r = c.post("/admin/darbas/A/nereikia", data={"priezastis": "kita"}, follow_redirects=False)
     assert r.status_code == 303 and "prisijungti" in r.headers["location"]
     assert store.get("A").status != "atsaukta"
+
+
+
+def test_admin_logs_in_with_pin(env):
+    c, store, _ = env
+    store.db.execute("UPDATE cleaners SET roles='admin' WHERE name='Asta'")
+    store.db.execute("UPDATE cleaners SET roles='valytoja,admin' WHERE name='Jurga'")
+    store.db.commit()
+    # admin-only person: the PIN opens the admin side
+    assert login(c, "4821").headers["location"] == "/admin"
+    assert c.get("/admin").status_code == 200
+    c.get("/atsijungti")
+    # cleaner + admin: the cleaner app, and the admin side from the admin login or Profilis
+    assert login(c, "1937").headers["location"] == "/"
+    assert "Administravimas" in c.get("/profilis").text
+    assert c.post("/admin/perjungti", follow_redirects=False).headers["location"] == "/admin"
+    c.get("/atsijungti")
+    r = c.post("/prisijungti", data={"pin": "1937", "admin": "1"}, follow_redirects=False)
+    assert r.headers["location"] == "/admin"
+    c.get("/atsijungti")
+    # not an admin: refused on the admin login, and cleaner pickers skip admin-only people
+    store.db.execute("UPDATE cleaners SET roles='valytoja' WHERE name='Jurga'")
+    store.db.commit()
+    r = c.post("/prisijungti", data={"pin": "1937", "admin": "1"}, follow_redirects=False)
+    assert r.headers["location"] == "/admin/prisijungti?klaida=1"
+    assert "Administravimas" in c.get("/admin/prisijungti").text
