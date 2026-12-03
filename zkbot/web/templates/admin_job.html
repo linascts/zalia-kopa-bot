@@ -12,6 +12,33 @@
     <option value="{{ s }}" {% if s == job.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form></td></tr>
   {% if job.note %}<tr><th>Pastaba</th><td>{{ job.note }}</td></tr>{% endif %}
 </table></div>
+{% if done %}<div class="panel ok">{{ icon("check") }} {{ {'perkelta': 'Valymas perkeltas. Valytoja gaus pranešimą.', 'nereikia': 'Pažymėta: valymo nereikia. Valytoja gaus pranešimą.', 'grazinta': 'Grąžinta kaip Guesty.'}.get(done, 'Išsaugota.') }}</div>{% endif %}
+{% if ov %}<div class="panel ov-box">
+  <b>{% if ov.kind == 'skip' %}Valymo nereikia{% else %}Valymas perkeltas{% endif %}</b>
+  <div class="note">{% if ov.kind == 'skip' %}{{ ov.reason_text }}{% else %}Pagal Guesty buvo {{ ov.orig_start.strftime('%m-%d %H:%M') }}–{{ ov.orig_end.strftime('%H:%M') if ov.orig_end.date() == ov.orig_start.date() else ov.orig_end.strftime('%m-%d %H:%M') }}{% endif %} · pakeista {{ ov.created_at.strftime('%m-%d %H:%M') }}</div>
+  <form method="post" action="/admin/darbas/{{ job.reservation_id }}/grazinti" style="margin-top:8px"><button class="btn">{{ icon("refresh") }} Grąžinti kaip Guesty</button></form>
+</div>{% endif %}
+{% if job.status != 'baigta' and (job.status != 'atsaukta' or ov) %}
+<h2 class="lbl" id="keisti">Keisti valymą</h2>
+<div class="grid2 edit-job">
+  <form class="panel" method="post" action="/admin/darbas/{{ job.reservation_id }}/perkelti">
+    <h2>{{ icon("calendar") }} Perkelti į kitą dieną ar laiką</h2>
+    {% if bad_move %}<p class="err">Patikrinkite datą ir laiką.</p>{% endif %}
+    {% if next_in %}<p class="note">Kiti svečiai atvyksta {{ next_in.strftime('%m-%d %H:%M') }}.</p>{% endif %}
+    <label>Diena<input type="date" name="diena" value="{{ (ov.start.date().isoformat() if ov and ov.start else move_day) }}" min="{{ today.isoformat() }}" data-days='{{ day_marks }}'></label>
+    <div class="two"><label>Nuo<select name="nuo">{% for t in times %}<option {% if t == ((ov.start.strftime('%H:%M') if ov and ov.start else '11:00')) %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+      <label>Iki<select name="iki"><option value="">iki kitų svečių</option>{% for t in times %}<option>{{ t }}</option>{% endfor %}</select></label></div>
+    <button class="btn primary big">Perkelti</button>
+    <p class="note">Jei tą naktį butas neturi būti išnuomotas, užblokuokite datą Guesty kalendoriuje.</p>
+  </form>
+  {% if not ov or ov.kind != 'skip' %}
+  <form class="panel" method="post" action="/admin/darbas/{{ job.reservation_id }}/nereikia">
+    <h2>{{ icon("x") }} Valymo nereikia</h2>
+    <div class="chips">{% for k, l in REASONS.items() %}<label><input type="radio" name="priezastis" value="{{ k }}" {% if loop.first %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</div>
+    <input type="text" name="pastaba" placeholder="Pastaba (nebūtina)" maxlength="300" style="width:100%">
+    <button class="btn danger big">Pažymėti: valymo nereikia</button>
+  </form>{% endif %}
+</div>{% endif %}
 <div class="bar"><a class="btn primary" href="/admin/uzduotys?nauja=1&amp;objektas={{ job.listing_id|urlencode }}&amp;is_rid={{ job.reservation_id|urlencode }}&amp;saltinis={{ ('Valytoja ' ~ (cleaner_name or '') ~ (', problema' if job.status == 'problema' else ''))|urlencode }}&amp;title={{ (job.note or '')[:110]|urlencode }}#nauja">{{ icon("pencil") }} Sukurti užduotį meistrui</a>
   <span class="note">Pvz. iš valytojos pranešimo ar pokalbio – butas, tekstas ir nuotraukos bus užpildyti.</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 16px">{% include "_stays.html" %}</div>

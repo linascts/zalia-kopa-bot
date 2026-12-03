@@ -1,0 +1,64 @@
+"""Admin moves a cleaning or marks it not needed; the Guesty sync keeps that."""
+from datetime import timedelta
+
+from tests.test_web import NOW, TZ, env, login  # noqa: F401
+from zkbot import overrides
+from zkbot.notify import due_pushes
+from zkbot.sync import sync
+from zkbot.turnovers import Turnover
+
+
+def guesty(store):
+    d = NOW.replace(hour=0)
+    ts = [Turnover("A", "L1", "Dovydaitis 94-1B", "Kaunas", d.replace(hour=11), d.replace(day=3, hour=15), "N", 5, "iprastas"),
+          Turnover("B", "L2", "Krokuvos 60", "Vilnius", d.replace(hour=11), d.replace(hour=15), "N", 2, "atvyksta_siandien")]
+    return sync(store, ts, start=d, end=d + timedelta(days=14), now=NOW)
+
+
+def admin(c):
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+
+
+def test_move_to_next_day_survives_sync_and_tells_cleaner(env):
+    c, store, _ = env
+    guesty(store)  # next guests arrive 12-03 15:00
+    admin(c)
+    page = c.get("/admin/darbas/A").text
+    assert "Perkelti į kitą dieną" in page and "Valymo nereikia" in page
+    r = c.post("/admin/darbas/A/perkelti", data={"diena": "2026-12-02", "nuo": "10:00", "iki": ""}, follow_redirects=False)
+    assert r.status_code == 303
+    j = store.get("A")
+    assert j.window_start == NOW.replace(day=2, hour=10) and j.window_end == NOW.replace(day=3, hour=15)  # until next guests
+    assert j.change_kind == "data" and j.acked_at is None
+    guesty(store)  # Guesty still says 12-01: the move stays
+    j = store.get("A")
+    assert j.window_start == NOW.replace(day=2, hour=10)
+    pushes = [p for _, p in due_pushes(store, NOW)]
+    assert any(p.title == "Pakeista valymo data" for p in pushes)
+    assert "Valymas perkeltas" in c.get("/admin/darbas/A").text
+    c.post("/admin/darbas/A/grazinti")
+    assert store.get("A").window_start == NOW.replace(hour=11) and overrides.get(store.db, "A") is None
+
+
+def test_not_needed_stays_off_and_can_be_restored(env):
+    c, store, _ = env
+    admin(c)
+    c.post("/admin/darbas/B/nereikia", data={"priezastis": "neatvyko", "pastaba": ""})
+    j = store.get("B")
+    assert j.status == "atsaukta" and j.note == "Svečias neatvyko" and j.change_kind == "atsauktas"
+    res = guesty(store)
+    assert store.get("B").status == "atsaukta" and not any(x.reservation_id == "B" for x in res.new)
+    assert any(p.title == "Atšauktas valymas" for _, p in due_pushes(store, NOW))
+    c.post("/admin/darbas/B/grazinti")
+    j = store.get("B")
+    assert j.status == "naujas" and j.change_kind == "naujas"
+    guesty(store)
+    assert store.get("B").status == "naujas"
+
+
+def test_cleaner_cannot_edit(env):
+    c, store, _ = env
+    login(c, "4821")
+    r = c.post("/admin/darbas/A/nereikia", data={"priezastis": "kita"}, follow_redirects=False)
+    assert r.status_code == 303 and "prisijungti" in r.headers["location"]
+    assert store.get("A").status != "atsaukta"

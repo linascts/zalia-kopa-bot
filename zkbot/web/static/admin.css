@@ -83,3 +83,17 @@ header a{transition:opacity .2s}header a:hover{opacity:1}
 .icon-pick input:checked+span{border:2px solid var(--green);background:#eef0e2}
 .icon-pick input:focus-visible+span{outline:2px solid var(--orange)}
 header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-webkit-scrollbar{display:none}header a{white-space:nowrap;flex:none}
+/* edit a cleaning (move / not needed) */
+.ov-box{border:2px solid var(--orange)}
+.edit-job .panel h2{display:flex;align-items:center;gap:8px}
+.edit-job label{display:block;margin:8px 0}
+.edit-job select,.edit-job input[type=text]{width:100%;min-height:44px}
+.edit-job .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn.big{min-height:48px;width:100%;justify-content:center;font-weight:700;margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.chips label{margin:0;font-weight:400}
+.chips input{position:absolute;opacity:0}
+.chips span{display:inline-block;padding:8px 14px;border:1px solid var(--line);border-radius:99px;cursor:pointer}
+.chips input:checked+span{background:var(--green);border-color:var(--green);color:#fff}
+.chips input:focus-visible+span{outline:2px solid var(--orange)}
+.err{color:var(--red);font-weight:700}

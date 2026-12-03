@@ -34,6 +34,7 @@ from .. import guide as guides
 from .. import chat
 from .. import tasks as tk
 from .. import notifs
+from .. import overrides
 from ..notify import is_quiet
 from ..notify import TZ, message
 
@@ -1099,7 +1100,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         counts = {s: sum(1 for j in jobs if j.status == s) for s in
                   ("naujas", "priimta", "vyksta", "baigta", "problema", "atsaukta")}
         return render("admin_board.html", jobs=jobs, day=d, today=today, regions=regions, region=regionas,
-                      cleaners=cleaners, active_cleaners=S.cleaners(), attention=attention, counts=counts, off_ids=off_ids,
+                      cleaners=cleaners, active_cleaners=job_cleaners(), attention=attention, counts=counts, off_ids=off_ids,
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
                       last_sync_error=S.meta("last_sync_error"))
 
@@ -1131,7 +1132,81 @@ def create_app(ctx: Ctx) -> FastAPI:
         return render("admin_job.html", cleaner_name=cleaner_names().get(job.cleaner_id) if job.cleaner_id else None, job=job, show_channel=True, checks=S.checks(rid), photos=S.photos(rid), log=log,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id),
                       cleaners={c["id"]: c for c in S.cleaners(include_inactive=True, include_deleted=True)},
-                      active_cleaners=S.cleaners())
+                      active_cleaners=job_cleaners(), ov=overrides.get(S.db, rid), REASONS=overrides.REASONS,
+                      move_day=(job.window_start.date() + timedelta(days=1)).isoformat(),
+                      today=ctx.now().date(), times=[f"{h:02d}:{m}" for h in range(7, 23) for m in ("00", "30")],
+                      next_in=job.window_end if job.next_reservation_id else None,
+                      bad_move=bool(request.query_params.get("klaida")), done=request.query_params.get("ok", ""),
+                      day_marks=day_marks_json(job.listing_id))
+
+    def tell_cleaner(job: Job, kind: str) -> None:
+        """The cleaner hears about an admin change like about a Guesty change: one push, then it waits."""
+        job.change_kind = kind
+        job.acked_at, job.notify_count, job.last_notified_at, job.admin_alerted = None, 0, None, False
+        if not job.cleaner_id:
+            job.acked_at = ctx.now()
+
+    @app.post("/admin/darbas/{rid}/perkelti")
+    def admin_move(request: Request, rid: str, diena: str = Form(...), nuo: str = Form("11:00"), iki: str = Form("")):
+        admin_guard(request)
+        job = S.get(rid)
+        ov0 = overrides.get(S.db, rid)
+        if not job or job.status == "baigta" or (job.status == "atsaukta" and not ov0):
+            raise HTTPException(404)
+        try:
+            d = date.fromisoformat(diena)
+            a = datetime.combine(d, dtime.fromisoformat(nuo), tzinfo=TZ)
+            b = datetime.combine(d, dtime.fromisoformat(iki), tzinfo=TZ) if iki else None
+        except ValueError:
+            return RedirectResponse(f"/admin/darbas/{rid}?klaida=1#keisti", status_code=303)
+        if b is None or b <= a:
+            # Until the next guests arrive, or the end of that day.
+            nxt = job.window_end if job.next_reservation_id else None
+            b = nxt if nxt and nxt > a else datetime.combine(d, dtime(20, 0), tzinfo=TZ)
+        ov = overrides.get(S.db, rid)
+        orig = (ov.orig_start, ov.orig_end) if ov else (job.window_start, job.window_end)
+        overrides.save(S.db, rid, "move", orig_start=orig[0], orig_end=orig[1], now=ctx.now(), start=a, end=b)
+        was_off = job.status == "atsaukta"
+        job.window_start, job.window_end = a, b
+        if was_off:
+            job.status, job.note = "naujas", None
+        tell_cleaner(job, "naujas" if was_off else "data")
+        S.upsert(job)
+        S.log(rid, None, f"perkelta į {a:%m-%d %H:%M}–{b:%H:%M}")
+        return RedirectResponse(f"/admin/darbas/{rid}?ok=perkelta", status_code=303)
+
+    @app.post("/admin/darbas/{rid}/nereikia")
+    def admin_skip(request: Request, rid: str, priezastis: str = Form("nereikia"), pastaba: str = Form("")):
+        admin_guard(request)
+        job = S.get(rid)
+        ov = overrides.get(S.db, rid)
+        if not job or job.status == "baigta" or (job.status == "atsaukta" and not ov):
+            raise HTTPException(404)
+        orig = (ov.orig_start, ov.orig_end) if ov else (job.window_start, job.window_end)
+        reason = priezastis if priezastis in overrides.REASONS else "kita"
+        overrides.save(S.db, rid, "skip", orig_start=orig[0], orig_end=orig[1], now=ctx.now(),
+                       reason=reason, note=pastaba[:300])
+        job.status, job.note = "atsaukta", overrides.get(S.db, rid).reason_text
+        tell_cleaner(job, "atsauktas")
+        S.upsert(job)
+        S.log(rid, None, f"valymo nereikia: {job.note}")
+        return RedirectResponse(f"/admin/darbas/{rid}?ok=nereikia", status_code=303)
+
+    @app.post("/admin/darbas/{rid}/grazinti")
+    def admin_restore(request: Request, rid: str):
+        admin_guard(request)
+        job = S.get(rid)
+        ov = overrides.clear(S.db, rid)
+        if not job or not ov:
+            return RedirectResponse(f"/admin/darbas/{rid}", status_code=303)
+        was_off = job.status == "atsaukta"
+        job.window_start, job.window_end = ov.orig_start, ov.orig_end
+        if was_off:
+            job.status, job.note = "naujas", None
+        tell_cleaner(job, "naujas" if was_off else "data")
+        S.upsert(job)
+        S.log(rid, None, "grąžinta kaip Guesty")
+        return RedirectResponse(f"/admin/darbas/{rid}?ok=grazinta", status_code=303)
 
     @app.post("/admin/darbas/{rid}/valytoja")
     def admin_assign(request: Request, rid: str, cleaner_id: str = Form(""), back: str = Form("/admin")):
@@ -1493,6 +1568,10 @@ def create_app(ctx: Ctx) -> FastAPI:
     # ---- maintenance tasks (užduotys) ---------------------------------------------------------
     def task_photos(tid: int):
         return S.photos(f"task-{tid}")
+
+    def job_cleaners():
+        """People who can be given a cleaning (not repair-only or admin-only people)."""
+        return [x for x in S.cleaners() if "valytoja" in tk.roles_of(x)]
 
     def handymen():
         return [x for x in S.cleaners() if "meistras" in tk.roles_of(x)]

@@ -39,11 +39,22 @@ def sync(store: Store, turnovers: Iterable[Turnover], *, start: datetime, end: d
     * Gone from Guesty: cancelled (unless already finished).
     * The very first import is marked as already seen, so nobody gets 40 alerts.
     """
+    from . import overrides
     res = SyncResult(initial=store.is_empty())
     fresh = {t.reservation_id: Job.from_turnover(t) for t in turnovers}
+    changes = overrides.all_(store.db)
 
     for rid, job in fresh.items():
         old = store.get(rid)
+        ov = changes.get(rid)
+        if ov and ov.kind == "skip":
+            # The admin said this cleaning isn't needed: it stays off whatever Guesty says.
+            if old is None:
+                job.status, job.note, job.change_kind, job.acked_at = "atsaukta", ov.reason_text, "atsauktas", now
+                store.upsert(job)
+            continue
+        if ov and ov.kind == "move" and ov.start and ov.end:
+            job.window_start, job.window_end = ov.start, ov.end
         if old is None or old.status == "atsaukta":
             job.cleaner_id = store.property_cleaner(job.listing_id)
             job.change_kind = "naujas"
