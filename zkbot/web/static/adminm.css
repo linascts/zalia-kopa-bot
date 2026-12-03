@@ -369,3 +369,6 @@ details.more .tfield { margin-top: 4px; }
 .pchip.key.empty { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .pchip.icon { padding: 0; width: 40px; justify-content: center; }
 .pchip.icon > svg, .pchip.icon > .ic { margin: 0; }
+.pchip .avs { display: inline-flex; } .pchip .avs .av + .av { margin-left: -9px; box-shadow: 0 0 0 2px var(--bg); }
+.pchip.shared { background: var(--green-soft); color: var(--green2); }
+.pl input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; }

@@ -352,6 +352,15 @@ def create_app(ctx: Ctx) -> FastAPI:
                 left_by[j.window_start.date()] = left_by.get(j.window_start.date(), 0) + 1
         # Team cleanings she may see (same rule as "Kiti komandos valymai"): per day, for the strip
         team_counts: dict[date, int] = {}
+        # Free cleanings at apartments she shares with others: any of them may take one.
+        shared = S.shared_listing_ids(c["id"])
+        free_all = [] if not shared else [
+            j for j in S.jobs_between(day_bounds(today)[0], hi)
+            if j.cleaner_id is None and j.status not in ("baigta", "atsaukta") and S.canonical(j.listing_id) in shared]
+        free_ids = {j.reservation_id for j in free_all}
+        for j in free_all:
+            if not c["see_team"]:
+                team_counts[j.window_start.date()] = team_counts.get(j.window_start.date(), 0) + 1
         if c["see_team"]:
             regs = cleaner_regions(c) | {region_of(j.city) for j in S.jobs_for_cleaner(c["id"], lo, hi)}
             for j in S.jobs_between(lo, hi):
@@ -374,7 +383,12 @@ def create_app(ctx: Ctx) -> FastAPI:
                       next=day + timedelta(days=1) if day < last else None,
                       first=first, last=last, tab="darbai", done=done, left=len(jobs) - done,
                       next_job=upcoming[0] if upcoming else None, addr=S.addresses(),
-                      team=(team := team_cleanings(c, day, jobs)), day_off=day in offs,
+                      team=(team := [(reg, [t for t in items if t[0].reservation_id not in free_ids])
+                                     for reg, items in team_cleanings(c, day, jobs)]),
+                      free=[j for j in free_all if j.window_start.date() == day],
+                      free_next=next((j for j in sorted(free_all, key=lambda j: j.window_start)
+                                      if j.window_start.date() != day), None), free_n=len(free_all),
+                      day_off=day in offs,
                       team_n=team_counts.get(day, 0),
                       help_ids={j.reservation_id for _, items in team for j, _, _ in items
                                 if timeoff.is_off(S.db, j.cleaner_id, day)},
@@ -412,7 +426,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         props = list(S.db.execute(
-            "SELECT l.name, l.city, p.listing_id FROM properties p JOIN listings l ON l.listing_id=p.listing_id "
+            "SELECT l.name, l.city, p.listing_id FROM property_cleaners p JOIN listings l ON l.listing_id=p.listing_id "
             "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],)))
         first, nxt = report.month_bounds(men, ctx.now().date())
         rows = report.month_rows(S.db, first, nxt, c["id"], S.canonical)
@@ -544,7 +558,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         """Her region(s): her own setting plus the regions of the properties assigned to her."""
         regions = {c["region"]} if c["region"] else set()
         cities = {r["city"] for r in S.db.execute(
-            "SELECT l.city FROM properties p JOIN listings l ON l.listing_id=p.listing_id WHERE p.cleaner_id=?",
+            "SELECT l.city FROM property_cleaners p JOIN listings l ON l.listing_id=p.listing_id WHERE p.cleaner_id=?",
             (c["id"],))}
         return regions | {region_of(x) for x in cities if x}
 
@@ -557,7 +571,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             return "Valymas nerastas."
         if "valytoja" not in tk.roles_of(c):
             return "Valymus perima tik valytojos."
-        if not c["see_team"]:
+        team = in_team(c, job)
+        if not c["see_team"] and not team:
             return "Perimti valymų negalite. Paklauskite Lino."
         if job.cleaner_id == c["id"]:
             return "Šis valymas jau jūsų."
@@ -565,9 +580,13 @@ def create_app(ctx: Ctx) -> FastAPI:
             return "Šis valymas jau baigtas arba atšauktas."
         if job.window_start.date() < ctx.now().date():
             return "Šis valymas jau praėjo."
-        if region_of(job.city) not in cleaner_regions(c):
+        if not team and region_of(job.city) not in cleaner_regions(c):
             return "Galite perimti tik savo regiono valymus."
         return None
+
+    def in_team(c, job: Job) -> bool:
+        """She is one of the cleaners of this apartment (shared apartments: they divide the cleanings)."""
+        return c["id"] in S.property_team(S.canonical(job.listing_id))
 
     def team_cleanings(c, day: date, mine: list[Job]) -> list[tuple[str, list[tuple[Job, str, bool]]]]:
         """Other cleanings that day in her region(s), for a low-key team overview."""
@@ -594,7 +613,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if job and job.cleaner_id == c["id"]:
             return RedirectResponse(f"/darbas/{rid}", status_code=303)
         problem = take_problem(c, job)
-        if job and problem and region_of(job.city) not in cleaner_regions(c):
+        if job and problem and region_of(job.city) not in cleaner_regions(c) and not in_team(c, job):
             raise HTTPException(404)  # other regions: don't even show the summary
         return render("take.html", c=c, job=job, problem=problem, today=ctx.now().date(),
                       who=cleaner_names().get(job.cleaner_id) if job and job.cleaner_id else None,
@@ -621,8 +640,9 @@ def create_app(ctx: Ctx) -> FastAPI:
         if prev:
             p = message(prev, f"Valymą perėmė {c['name']}", job)
             S.queue(prev, p.title, p.body, f"/?d={job.window_start.date().isoformat()}")
-        p = message(None, f"{c['name']} perėmė valymą (buvo: {prev_name})", job)
-        S.queue(None, p.title, p.body, f"/admin/darbas/{rid}")
+        if prev or not in_team(c, job):  # a shared apartment's free cleaning taken: that's the normal way
+            p = message(None, f"{c['name']} perėmė valymą (buvo: {prev_name})", job)
+            S.queue(None, p.title, p.body, f"/admin/darbas/{rid}")
         return RedirectResponse(f"/darbas/{rid}?perimta=1", status_code=303)
 
     def unit_stays(stays):
@@ -685,6 +705,7 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def cleaner_chunk(c, start: date, scope) -> tuple:
         mine, others, regions = scope
+        shared = S.shared_listing_ids(c["id"])
         names = cleaner_names()
         today = ctx.now().date()
 
@@ -693,7 +714,8 @@ def create_app(ctx: Ctx) -> FastAPI:
                 return f"/darbas/{j.reservation_id}"
             if "valytoja" not in tk.roles_of(c):
                 return None  # handymen see cleanings, they don't take them over
-            return f"/perimti/{j.reservation_id}" if region_of(j.city) in regions and j.window_start.date() >= today else None
+            ok = region_of(j.city) in regions or (j.cleaner_id is None and S.canonical(j.listing_id) in shared)
+            return f"/perimti/{j.reservation_id}" if ok and j.window_start.date() >= today else None
 
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
         hi = lo + timedelta(days=CHUNK)
@@ -1240,8 +1262,11 @@ def create_app(ctx: Ctx) -> FastAPI:
             or timeoff.is_off(S.db, j.cleaner_id, j.window_start.date())
             or (j.acked_at is None and j.last_notified_at and now - j.last_notified_at > timedelta(minutes=30)))]
         why = {}
+        teams = S.teams()
         for j in attention:
-            why[j.reservation_id] = ("Problema" if j.status == "problema" else "Nepriskirta" if j.cleaner_id is None
+            why[j.reservation_id] = ("Problema" if j.status == "problema" else
+                                     ("Niekas dar nepaėmė" if len(teams.get(S.canonical(j.listing_id), [])) > 1 else "Nepriskirta")
+                                     if j.cleaner_id is None
                                      else f"{names.get(j.cleaner_id, '')} nedirba"
                                      if timeoff.is_off(S.db, j.cleaner_id, j.window_start.date())
                                      else f"{names.get(j.cleaner_id, '')} dar nematė")
@@ -1527,7 +1552,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             subs = S.subs_for(c["id"])
             ok = any(s["last_ok"] and not s["last_error"] for s in subs)
             rows.append({"c": c, "subs": subs, "ok": ok, "pin": ctx.decrypt_pin(c["pin_enc"]),
-                         "count": len(S.db.execute("SELECT 1 FROM properties WHERE cleaner_id=?", (c["id"],)).fetchall())})
+                         "count": len(S.db.execute("SELECT 1 FROM property_cleaners WHERE cleaner_id=?", (c["id"],)).fetchall())})
         if phone(request):
             open_tasks = dict(S.db.execute("SELECT assignee_id, COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma') "
                                            "GROUP BY assignee_id"))
@@ -1553,12 +1578,13 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def edit_page(c, error: str = "", saved: str = "") -> HTMLResponse:
         rates = report.rates(S.db, c["id"])
-        mine = [l for l in S.listings() if l["cleaner_id"] == c["id"] or l["listing_id"] in rates]
+        own = S.listing_ids_for_cleaner(c["id"])
+        mine = [l for l in S.listings() if l["listing_id"] in own or l["listing_id"] in rates]
         return render("admin_cleaner.html", c=c, pin=ctx.decrypt_pin(c["pin_enc"]), error=error, saved=saved,
                       ROLES=tk.ROLES, c_roles=tk.roles_of(c),
                       rates=rates, rate_props=mine,
                       props=list(S.db.execute(
-                          "SELECT l.name, l.city FROM properties p LEFT JOIN listings l ON l.listing_id=p.listing_id "
+                          "SELECT l.name, l.city FROM property_cleaners p LEFT JOIN listings l ON l.listing_id=p.listing_id "
                           "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],))))
 
     def live_cleaner(cid: int):
@@ -1618,7 +1644,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         start, _ = day_bounds(ctx.now().date())
         future = [j for j in S.jobs_between(start, start + timedelta(days=60))
                   if j.cleaner_id == cid and j.status != "baigta"]
-        props = S.db.execute("SELECT COUNT(*) FROM properties WHERE cleaner_id=?", (cid,)).fetchone()[0]
+        props = S.db.execute("SELECT COUNT(*) FROM property_cleaners WHERE cleaner_id=?", (cid,)).fetchone()[0]
         return render("admin_cleaner_delete.html", c=c, future=len(future), props=props)
 
     @app.post("/admin/valytojos/{cid}/istrinti")
@@ -1658,15 +1684,16 @@ def create_app(ctx: Ctx) -> FastAPI:
             raw = S.raw_listings()
             lo, _ = day_bounds(ctx.now().date() - timedelta(days=CALENDAR_PAST_DAYS))
             _, hi = day_bounds(ctx.now().date() + timedelta(days=BROWSE_DAYS))
+            teams = S.teams()
             return render("admin_props_m.html", atab="daugiau", by_city=sorted(by_city.items()), names=names,
-                          cleaners=job_cleaners(), n=len(ls), units=S.units(), error=klaida, ok=ok,
+                          cleaners=job_cleaners(), n=len(ls), units=S.units(), error=klaida, ok=ok, teams=teams,
                           n_suggest=len(units_mod.suggest(raw, S.stays_overlapping(lo, hi))),
-                          unassigned=sum(1 for l in ls if not l["cleaner_id"]))
+                          unassigned=sum(1 for l in ls if not teams.get(l["listing_id"])))
         lo, _ = day_bounds(ctx.now().date() - timedelta(days=CALENDAR_PAST_DAYS))
         _, hi = day_bounds(ctx.now().date() + timedelta(days=BROWSE_DAYS))
         raw = S.raw_listings()
         suggestions = units_mod.suggest(raw, S.stays_overlapping(lo, hi))
-        return render("admin_properties.html", listings=S.listings(), cleaners=S.cleaners(), units=S.units(),
+        return render("admin_properties.html", listings=S.listings(), cleaners=job_cleaners(), units=S.units(), teams=S.teams(),
                       suggestions=suggestions, free=[l for l in raw if not l["unit_id"]], error=klaida, ok=ok)
 
     @app.post("/admin/objektai/sujungti")
@@ -1702,18 +1729,25 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse("/admin/objektai?ok=Atskirta#sujungimai", status_code=303)
 
     @app.post("/admin/objektai/{listing_id}")
-    def admin_set_property(request: Request, listing_id: str, cleaner_id: str = Form(""),
-                           access_info: str = Form("")):
+    async def admin_set_property(request: Request, listing_id: str):
         admin_guard(request)
-        new = int(cleaner_id) if cleaner_id else None
-        S.set_property(listing_id, new, access_info.strip()[:500] or None)
-        # Hand over future, unfinished jobs silently: the cleaner sees them in her list.
+        form = await request.form()
+        ids = [int(x) for v in form.getlist("cleaner_id") for x in str(v).split(",") if x.strip().isdigit()]
+        ids = list(dict.fromkeys(ids))
+        S.set_property_team(listing_id, ids, str(form.get("access_info") or "").strip()[:500] or None)
+        # Future, unfinished cleanings follow silently (she sees them in her list): one cleaner gets
+        # them all; with several, each keeps the ones she has and the rest are free to take.
         start = datetime.combine(ctx.now().date(), dtime(0), tzinfo=TZ)
         for j in S.jobs_between(start, start + timedelta(days=60)):
-            if j.listing_id == listing_id and j.status != "baigta" and j.cleaner_id != new:
+            if j.listing_id != listing_id or j.status == "baigta":
+                continue
+            new = ids[0] if len(ids) == 1 else (j.cleaner_id if j.cleaner_id in ids else None)
+            if j.cleaner_id != new:
                 j.cleaner_id, j.acked_at = new, ctx.now()
                 S.upsert(j)
-        return RedirectResponse("/admin/objektai#" + listing_id, status_code=303)
+        back = str(form.get("back") or "")
+        return RedirectResponse((back if back.startswith("/admin/") else "/admin/objektai") + "#" + listing_id,
+                                status_code=303)
 
     @app.post("/admin/sinchronizuoti")
     def admin_sync(request: Request, back: str = Form("/admin")):

@@ -367,11 +367,13 @@
   // One "who does it" sheet for a whole list: the tapped button says which task and who has it now.
   const prepAssign = btn => {
     const sh = document.getElementById(btn.dataset.msheet);
-    const f = sh && sh.querySelector('form');
+    const f = sh && sh.querySelector('form[data-assign-form]') || (sh && sh.querySelector('form'));
     if (!f) return;
     f.action = btn.dataset.assign;
     f.classList.remove('busy');
+    const cur = (btn.dataset.cur || '').split(',');
     f.querySelectorAll('input[type=radio]').forEach(r => { r.checked = r.value === btn.dataset.cur; });
+    f.querySelectorAll('input[type=checkbox][data-multi]').forEach(r => { r.checked = cur.includes(r.value); });
     sh.querySelectorAll('[data-fill]').forEach(el => { el.value = btn.dataset[el.dataset.fill] || ''; });
     const t = sh.querySelector('[data-assign-title]');
     if (t) t.textContent = btn.dataset.title || '';

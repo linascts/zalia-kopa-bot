@@ -26,6 +26,7 @@ from .store import Job, Store
 
 TZ = ZoneInfo("Europe/Vilnius")
 REMIND_AFTER = timedelta(minutes=30)
+FREE_ALERT_BEFORE = timedelta(hours=20)  # a shared apartment's free cleaning nobody took: tell the admin
 QUIET_START, QUIET_END = time(22, 0), time(7, 0)
 DIGEST_AT = time(19, 0)
 
@@ -105,6 +106,11 @@ def due_pushes(store: Store, now: datetime) -> list[tuple[Job, Push]]:
             who = cleaner["name"] if cleaner else "Valytoja"
             out.append((job, message(None, f"{who} dar neatidarė valymo", job, url="/admin",
                                      tag=f"admin-{job.reservation_id}")))
+    # Shared apartments: a free cleaning nobody took by the day before tells the admin once.
+    for job in sorted(store.free_team_jobs(now + FREE_ALERT_BEFORE), key=lambda j: j.window_start):
+        if not job.admin_alerted and job.window_start > now - timedelta(hours=12):
+            out.append((job, message(None, "Niekas nepaėmė valymo", job, url=f"/admin/darbas/{job.reservation_id}",
+                                     tag=f"admin-free-{job.reservation_id}")))
     return out
 
 

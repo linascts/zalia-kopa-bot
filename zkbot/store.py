@@ -208,6 +208,18 @@ class Store:
             CREATE INDEX IF NOT EXISTS log_reservation ON log (reservation_id);
             CREATE INDEX IF NOT EXISTS properties_cleaner ON properties (cleaner_id);
         """)
+        # Several cleaners per apartment (they share the cleanings between themselves).
+        # properties.cleaner_id stays as "the one cleaner" when there is exactly one.
+        fresh = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='property_cleaners'").fetchone()
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS property_cleaners (
+                listing_id TEXT NOT NULL,
+                cleaner_id INTEGER NOT NULL,
+                PRIMARY KEY (listing_id, cleaner_id));
+            CREATE INDEX IF NOT EXISTS property_cleaners_c ON property_cleaners (cleaner_id);""")
+        if fresh:
+            self.db.execute("INSERT OR IGNORE INTO property_cleaners SELECT listing_id, cleaner_id FROM properties "
+                            "WHERE cleaner_id IS NOT NULL")
         self.db.commit()
 
     def _backfill_times(self) -> None:
@@ -326,6 +338,10 @@ class Store:
         """
         import secrets
         self.db.execute("UPDATE properties SET cleaner_id=NULL WHERE cleaner_id=?", (cid,))
+        self.db.execute("DELETE FROM property_cleaners WHERE cleaner_id=?", (cid,))
+        self.db.execute("""UPDATE properties SET cleaner_id =
+                             (SELECT cleaner_id FROM property_cleaners pc WHERE pc.listing_id = properties.listing_id)
+                           WHERE (SELECT COUNT(*) FROM property_cleaners pc WHERE pc.listing_id = properties.listing_id) = 1""")
         self.db.execute("""UPDATE jobs SET cleaner_id=NULL, acked_at=NULL, notify_count=0, last_notified_at=NULL
                            WHERE cleaner_id=? AND window_start >= ? AND status NOT IN ('baigta','atsaukta')""",
                         (cid, now.isoformat()))
@@ -350,10 +366,48 @@ class Store:
         return r[0] if r else None
 
     def set_property(self, listing_id: str, cleaner_id: int | None = None, access_info: str | None = None) -> None:
+        self.set_property_team(listing_id, [cleaner_id] if cleaner_id else [], access_info)
+
+    def set_property_team(self, listing_id: str, cleaner_ids: list[int], access_info: str | None) -> None:
+        """Who cleans this apartment. One person: every cleaning is hers. Several: the cleanings
+        are left free and they take them between themselves."""
+        ids = list(dict.fromkeys(int(i) for i in cleaner_ids))
         self.db.execute("INSERT OR IGNORE INTO properties (listing_id) VALUES (?)", (listing_id,))
         self.db.execute("UPDATE properties SET cleaner_id=?, access_info=? WHERE listing_id=?",
-                        (cleaner_id, access_info, listing_id))
+                        (ids[0] if len(ids) == 1 else None, access_info, listing_id))
+        self.db.execute("DELETE FROM property_cleaners WHERE listing_id=?", (listing_id,))
+        self.db.executemany("INSERT INTO property_cleaners VALUES (?,?)", [(listing_id, i) for i in ids])
         self.db.commit()
+
+    def property_team(self, listing_id: str) -> list[int]:
+        """Everyone who cleans this apartment (active people only)."""
+        return [r[0] for r in self.db.execute(
+            """SELECT pc.cleaner_id FROM property_cleaners pc JOIN cleaners c ON c.id = pc.cleaner_id
+               WHERE pc.listing_id=? AND c.active=1 AND c.deleted=0 ORDER BY c.name""", (listing_id,))]
+
+    def teams(self) -> dict[str, list[int]]:
+        out: dict[str, list[int]] = {}
+        for lid, cid in self.db.execute(
+                """SELECT pc.listing_id, pc.cleaner_id FROM property_cleaners pc JOIN cleaners c ON c.id = pc.cleaner_id
+                   WHERE c.deleted=0 ORDER BY c.name"""):
+            out.setdefault(lid, []).append(cid)
+        return out
+
+    def shared_listing_ids(self, cid: int) -> set[str]:
+        """Her apartments that she shares with other cleaners (their cleanings are free to take)."""
+        return {r[0] for r in self.db.execute(
+            """SELECT pc.listing_id FROM property_cleaners pc WHERE pc.listing_id IN
+                 (SELECT listing_id FROM property_cleaners WHERE cleaner_id=?)
+               GROUP BY pc.listing_id HAVING COUNT(*) > 1""", (cid,))}
+
+    def free_team_jobs(self, until: datetime) -> list[Job]:
+        """Free cleanings at shared apartments that start before `until` (nobody took them yet)."""
+        rows = self.db.execute(
+            """SELECT * FROM jobs WHERE cleaner_id IS NULL AND status NOT IN ('baigta','atsaukta')
+               AND window_start < ? AND listing_id IN
+                 (SELECT listing_id FROM property_cleaners GROUP BY listing_id HAVING COUNT(*) > 1)""",
+            (until.isoformat(),))
+        return [self._row_to_job(r) for r in rows]
 
     def property(self, listing_id: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM properties WHERE listing_id=?", (listing_id,)).fetchone()
@@ -566,6 +620,12 @@ class Store:
         self.db.execute("INSERT OR IGNORE INTO properties (listing_id) VALUES (?)", (primary,))
         self.db.execute("UPDATE properties SET cleaner_id=?, access_info=? WHERE listing_id=?", (cleaner, access, primary))
         self.db.executemany("DELETE FROM properties WHERE listing_id=?", [(i,) for i in ids[1:]])
+        team = list(dict.fromkeys(r[0] for i in ids for r in self.db.execute(
+            "SELECT cleaner_id FROM property_cleaners WHERE listing_id=?", (i,))))
+        self.db.executemany("DELETE FROM property_cleaners WHERE listing_id=?", [(i,) for i in ids])
+        self.db.executemany("INSERT INTO property_cleaners VALUES (?,?)", [(primary, c) for c in team])
+        self.db.execute("UPDATE properties SET cleaner_id=? WHERE listing_id=?",
+                        (team[0] if len(team) == 1 else None, primary))
         self.db.executemany("UPDATE jobs SET listing_id=? WHERE listing_id=?", [(primary, i) for i in ids[1:]])
         self.db.execute("UPDATE jobs SET listing_name=? WHERE listing_id=?", (name, primary))
         self.db.commit()
@@ -615,7 +675,7 @@ class Store:
         return list(self.db.execute("SELECT * FROM listings ORDER BY city, name"))
 
     def listing_ids_for_cleaner(self, cid: int) -> set[str]:
-        return {r[0] for r in self.db.execute("SELECT listing_id FROM properties WHERE cleaner_id=?", (cid,))}
+        return {r[0] for r in self.db.execute("SELECT listing_id FROM property_cleaners WHERE cleaner_id=?", (cid,))}
 
     # ---- outbox ----------------------------------------------------------------------------
     def queue(self, cleaner_id: int | None, title: str, body: str, url: str) -> None:

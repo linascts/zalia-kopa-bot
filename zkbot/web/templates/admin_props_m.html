@@ -12,7 +12,7 @@
 <main>
   {% if ok %}<div class="banner ok" role="status">{{ ok }}</div>{% endif %}
   {% if error %}<div class="banner" role="alert">{{ error }}</div>{% endif %}
-  <p class="muted small" style="margin:0 4px 6px">Pakeitus valytoją, visi būsimi buto valymai pereina jai. Patekimo informaciją valytoja mato tik savo valyme.</p>
+  <p class="muted small" style="margin:0 4px 6px">Paspauskite valytoją: galite pažymėti vieną arba kelias, jei jos dalijasi valymus pačios. Patekimo informaciją valytoja mato tik savo valyme.</p>
 
   {% for city, ls in by_city %}
   <div class="lbl">{{ city }} · {{ ls|length }}</div>
@@ -23,11 +23,14 @@
       <div class="prow-main">
         <b>{{ l.listing_name|short }}{% if l.unit_id %} <small class="muted">· sujungtas</small>{% endif %}</b>
         <div class="prow-btns">
-          <button type="button" class="pchip{% if not l.cleaner_id %} free{% endif %}" data-msheet="sh-pcl" data-assign="/admin/objektai/{{ l.listing_id }}"
-                  data-cur="{{ l.cleaner_id or '' }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
-            {% if l.cleaner_id %}<span class="av">{{ names.get(l.cleaner_id, '?')[:1] }}</span>{{ names.get(l.cleaner_id, '?') }}{% else %}<span class="av free">?</span>Nepriskirta{% endif %}</button>
+          {% set team = teams.get(l.listing_id, []) %}
+          <button type="button" class="pchip{% if not team %} free{% endif %}{% if team|length > 1 %} shared{% endif %}" data-msheet="sh-pcl" data-assign="/admin/objektai/{{ l.listing_id }}"
+                  data-cur="{{ team|join(',') }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
+            {% if not team %}<span class="av free">?</span>Nepriskirta
+            {% elif team|length == 1 %}<span class="av">{{ names.get(team[0], '?')[:1] }}</span>{{ names.get(team[0], '?') }}
+            {% else %}<span class="avs">{% for cid in team[:3] %}<span class="av">{{ names.get(cid, '?')[:1] }}</span>{% endfor %}</span>Dalijasi {{ team|length }}{% endif %}</button>
           <button type="button" class="pchip key{% if not l.access_info %} empty{% endif %}" data-msheet="sh-acc" data-assign="/admin/objektai/{{ l.listing_id }}"
-                  data-cur="{{ l.cleaner_id or '' }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
+                  data-cur="{{ teams.get(l.listing_id, [])|join(',') }}" data-title="{{ l.listing_name|short }}" data-access="{{ l.access_info or '' }}">
             {{ icon("key") }}Patekimas</button>
           <a class="pchip icon" href="/admin/atmintine/{{ l.listing_id }}" aria-label="Buto atmintinė">{{ icon("book") }}</a>
         </div>
@@ -47,14 +50,16 @@
 <div class="sheet" id="sh-pcl" role="dialog" aria-label="Kas valo butą"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
   <h3>Kas valo?<span class="sheet-sub" data-assign-title></span></h3>
-  <form method="post" action="" class="pick-list" data-autosubmit-radio>
+  <form method="post" action="" class="mform" data-assign-form>
     <input type="hidden" name="access_info" data-fill="access">
+    <div class="pick-list">
     {% for c in cleaners %}
-    <label class="pl"><input type="radio" name="cleaner_id" value="{{ c.id }}"><span class="av">{{ c.name[:1] }}</span><b>{{ c.name }}<small class="pl-sub">{{ c.region }}</small></b>{{ icon("check", "tick") }}</label>
+    <label class="pl"><input type="checkbox" name="cleaner_id" value="{{ c.id }}" data-multi><span class="av">{{ c.name[:1] }}</span><b>{{ c.name }}<small class="pl-sub">{{ c.region }}</small></b>{{ icon("check", "tick") }}</label>
     {% endfor %}
-    <label class="pl"><input type="radio" name="cleaner_id" value=""><span class="av free">?</span><b>Nepriskirta</b>{{ icon("check", "tick") }}</label>
+    </div>
+    <p class="hint"><b>Viena valytoja</b> – visi buto valymai jos. <b>Kelios</b> – jos pasidalina pačios: naujas valymas laisvas, visos gauna pranešimą, kuri pirma paspaudžia „Imu“, tos ir valymas. Jei niekas nepaims iki išvakarių, gausite pranešimą.</p>
+    <button class="big">{{ icon("check") }} Išsaugoti</button>
   </form>
-  <p class="hint">Būsimi šio buto valymai pereis pasirinktai valytojai.</p>
 </div></div>
 
 <div class="sheet" id="sh-acc" role="dialog" aria-label="Patekimas"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">

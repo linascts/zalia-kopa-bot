@@ -154,3 +154,5 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 }
 .ml{display:none}
 @media (max-width:760px){ table.stack .ml{display:inline;color:var(--soft)} }
+.teampick{display:flex;flex-wrap:wrap;gap:4px 12px;max-width:340px}
+.teampick label{font-weight:400;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}

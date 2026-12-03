@@ -730,3 +730,15 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .pw-login summary{cursor:pointer;padding:8px;font-size:16px}
 .pw-login form{display:grid;gap:10px;margin-top:8px}
 .pw-login input{font:inherit;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--paper)}
+
+/* free cleanings at shared apartments: whoever can, takes one */
+.freebox { margin: 4px 0 16px; padding: 12px; border-radius: var(--r); background: var(--orange-soft); }
+.free-h { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; font-size: 17px; color: var(--orange); }
+.free-h .ic { width: 20px; height: 20px; }
+.tc.free-job { background: var(--paper); border-color: transparent; text-decoration: none; color: var(--ink); margin-bottom: 8px; box-shadow: var(--shadow); }
+.tc.free-job:last-child { margin-bottom: 0; }
+.tc.free-job .take { background: var(--green2); color: #fff; border-color: var(--green2); }
+.free-next { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; margin: 4px 0 14px; border-radius: 14px;
+  background: var(--orange-soft); color: var(--ink); text-decoration: none; font-size: 17px; }
+.free-next > .ic:first-child { color: var(--orange); width: 22px; height: 22px; }
+.free-next span { flex: 1; } .free-next .chev { width: 18px; height: 18px; color: var(--soft); }

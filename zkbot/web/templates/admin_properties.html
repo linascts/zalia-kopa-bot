@@ -52,13 +52,13 @@
 </details>
 </section>
 
-<p class="note">Kam priklauso kiekvienas butas. Pakeitus valytoją, visi būsimi šio buto valymai pereina jai. Patekimo informaciją valytoja mato tik atsidariusi valymą.</p>
+<p class="note">Kas valo kiekvieną butą. Viena pažymėta valytoja – visi būsimi buto valymai pereina jai. Kelios – jos pasidalina pačios: naujas valymas lieka laisvas, visos gauna pranešimą, kuri pirma paima, tos ir valymas. Patekimo informaciją valytoja mato tik atsidariusi valymą.</p>
 <div class="panel scroll"><table class="stack">
-  <thead><tr><th>Butas</th><th>Miestas</th><th>Valytoja</th><th>Patekimas (durų kodas, raktai)</th><th></th></tr></thead>
+  <thead><tr><th>Butas</th><th>Miestas</th><th>Valytojos</th><th>Patekimas (durų kodas, raktai)</th><th></th></tr></thead>
   <tbody>{% for l in listings %}<tr id="{{ l.listing_id }}"><form method="post" action="/admin/objektai/{{ l.listing_id }}">
     <td><b>{{ l.listing_name }}</b>{% if l.unit_id %} <span class="note">· sujungtas</span>{% endif %}</td><td>{{ l.city }}</td>
-    <td><select name="cleaner_id"><option value="">— nepriskirta —</option>
-      {% for c in cleaners %}<option value="{{ c.id }}" {% if c.id == l.cleaner_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></td>
+    <td>{% set team = teams.get(l.listing_id, []) %}<div class="teampick">{% for c in cleaners %}<label><input type="checkbox" name="cleaner_id" value="{{ c.id }}" {% if c.id in team %}checked{% endif %}> {{ c.name }}</label>{% endfor %}</div>
+      {% if team|length > 1 %}<span class="note">Dalijasi: valymai laisvi, kuri pirma paima</span>{% elif not team %}<span class="note" style="color:var(--orange)">nepriskirta</span>{% endif %}</td>
     <td><textarea name="access_info" rows="2" cols="34" placeholder="Pvz.: kodas 4821, raktai dėžutėje">{{ l.access_info or '' }}</textarea></td>
     <td style="white-space:nowrap"><button class="btn primary">Išsaugoti</button> <a class="btn" href="/admin/atmintine/{{ l.listing_id }}">Atmintinė</a></td></form></tr>
   {% else %}<tr><td colspan="5">Objektai atsiras po pirmo atnaujinimo iš Guesty.</td></tr>{% endfor %}</tbody></table></div>

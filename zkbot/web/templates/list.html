@@ -70,6 +70,25 @@
     {% endif %}
   </section>
 
+  {% if free %}
+  <section class="freebox" aria-label="Laisvi valymai">
+    <h2 class="free-h">{{ icon("users") }} Laisvi valymai – paimkite, jei galite</h2>
+    {% for j in free %}{% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}
+    <a class="tc free-job" href="/perimti/{{ j.reservation_id }}">
+      {% with lid=j.listing_id, name=j.listing_name, px=48 %}{% include "_thumb.html" %}{% endwith %}
+      <div class="tc-main">
+        <span class="tc-time">{{ j.window_start.strftime("%H:%M") }}{% if same %}–{{ j.window_end.strftime("%H:%M") }}{% endif %}</span>
+        <span class="tc-name">{{ j.listing_name|short }}</span>
+        <span class="tc-meta">{% if same %}<b>Svečiai atvyksta {{ j.window_end.strftime("%H:%M") }}</b>{% else %}Niekas dar nepaėmė{% endif %}</span>
+      </div>
+      <span class="take">Imu</span>
+    </a>
+    {% endfor %}
+  </section>
+  {% elif free_next %}
+  <a class="free-next" href="/?d={{ free_next.window_start.date().isoformat() }}">{{ icon("users") }}<span>Laisvų valymų: <b>{{ free_n }}</b> · artimiausias {{ ["pr","an","tr","kt","pn","št","sk"][free_next.window_start.weekday()] }} {{ free_next.window_start.strftime("%m-%d") }}</span>{{ icon("chev", "chev") }}</a>
+  {% endif %}
+
   {% if day_off %}<div class="dayoff">{{ icon("sun") }} Šią dieną pažymėjote, kad nedirbate.{% if jobs %} Šiuos valymus gali perimti kitos – arba Linas perduos.{% endif %}</div>{% endif %}
   {% for j in jobs %}
   {% set same = j.next_reservation_id and j.window_end.date() == j.window_start.date() %}

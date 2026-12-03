@@ -62,6 +62,13 @@ def sync(store: Store, turnovers: Iterable[Turnover], *, start: datetime, end: d
                 job.acked_at = now
             store.upsert(job)
             res.new.append(job)
+            team = store.property_team(store.canonical(job.listing_id)) if job.cleaner_id is None else []
+            if len(team) > 1 and not res.initial and (old is None or old.cleaner_id is None):
+                # A shared apartment: nobody owns it yet; everyone who cleans there may take it.
+                from .notify import message
+                for cid in team:
+                    p = message(cid, "Laisvas valymas: kas paims?", job, url=f"/perimti/{job.reservation_id}")
+                    store.queue(cid, p.title, p.body, p.url)
         elif old.schedule_key() != job.schedule_key():
             job.status, job.note, job.cleaner_id = old.status, old.note, old.cleaner_id
             kind = change_kind(old, job)
@@ -220,6 +227,5 @@ def _bounds(lo: date, hi: date, tz) -> tuple[datetime, datetime]:
 
 def _queue_for_property(store: Store, st: Stay, title: str, body: str) -> None:
     # A merged apartment's listings share one cleaner (kept on the unit's primary listing).
-    cid = store.property_cleaner(store.canonical(st.listing_id))
-    if cid:
+    for cid in store.property_team(store.canonical(st.listing_id)):
         store.queue(cid, title, body, stay_url(st))
