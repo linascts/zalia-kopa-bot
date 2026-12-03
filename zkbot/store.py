@@ -223,6 +223,16 @@ class Store:
         if fresh:
             self.db.execute("INSERT OR IGNORE INTO property_cleaners SELECT listing_id, cleaner_id FROM properties "
                             "WHERE cleaner_id IS NOT NULL")
+        # The administrators who look after an apartment ("Mano butai"); one or several.
+        fresh = not self.db.execute("SELECT 1 FROM sqlite_master WHERE name='property_admins'").fetchone()
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS property_admins (
+                listing_id TEXT NOT NULL,
+                person_id INTEGER NOT NULL,
+                PRIMARY KEY (listing_id, person_id));""")
+        if fresh:   # from the first version, one administrator per apartment
+            self.db.execute("INSERT OR IGNORE INTO property_admins SELECT listing_id, admin_id FROM properties "
+                            "WHERE admin_id IS NOT NULL")
         self.db.commit()
 
     def _backfill_times(self) -> None:
@@ -342,6 +352,7 @@ class Store:
         import secrets
         self.db.execute("UPDATE properties SET cleaner_id=NULL WHERE cleaner_id=?", (cid,))
         self.db.execute("DELETE FROM property_cleaners WHERE cleaner_id=?", (cid,))
+        self.db.execute("DELETE FROM property_admins WHERE person_id=?", (cid,))
         self.db.execute("""UPDATE properties SET cleaner_id =
                              (SELECT cleaner_id FROM property_cleaners pc WHERE pc.listing_id = properties.listing_id)
                            WHERE (SELECT COUNT(*) FROM property_cleaners pc WHERE pc.listing_id = properties.listing_id) = 1""")
@@ -382,14 +393,20 @@ class Store:
         self.db.executemany("INSERT INTO property_cleaners VALUES (?,?)", [(listing_id, i) for i in ids])
         self.db.commit()
 
-    def set_property_admin(self, listing_id: str, person_id: int | None) -> None:
-        self.db.execute("INSERT OR IGNORE INTO properties (listing_id) VALUES (?)", (listing_id,))
-        self.db.execute("UPDATE properties SET admin_id=? WHERE listing_id=?", (person_id, listing_id))
+    def set_property_admins(self, listing_id: str, person_ids: list[int]) -> None:
+        self.db.execute("DELETE FROM property_admins WHERE listing_id=?", (listing_id,))
+        self.db.executemany("INSERT OR IGNORE INTO property_admins VALUES (?,?)",
+                            [(listing_id, int(i)) for i in dict.fromkeys(person_ids)])
         self.db.commit()
 
-    def property_admins(self) -> dict[str, int]:
-        """Apartment -> the administrator who looks after it (apartments with one only)."""
-        return {r[0]: r[1] for r in self.db.execute("SELECT listing_id, admin_id FROM properties WHERE admin_id IS NOT NULL")}
+    def property_admins(self) -> dict[str, list[int]]:
+        """Apartment -> the administrators who look after it (apartments that have any)."""
+        out: dict[str, list[int]] = {}
+        for lid, pid in self.db.execute("""SELECT pa.listing_id, pa.person_id FROM property_admins pa
+                                           JOIN cleaners c ON c.id = pa.person_id
+                                           WHERE c.active=1 AND c.deleted=0 ORDER BY c.name"""):
+            out.setdefault(lid, []).append(pid)
+        return out
 
     def property_team(self, listing_id: str) -> list[int]:
         """Everyone who cleans this apartment (active people only)."""

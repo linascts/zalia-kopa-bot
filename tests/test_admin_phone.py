@@ -271,7 +271,7 @@ def test_admins_switch_between_my_apartments_and_all(env):
     # each apartment gets the administrator who looks after it
     assert c.post("/admin/objektai/L2/admin", data={"admin_id": str(linas)}, follow_redirects=False).status_code == 303
     c.post("/admin/objektai/L1/admin", data={"admin_id": str(aiste)})
-    assert store.property_admins() == {"L2": linas, "L1": aiste}
+    assert store.property_admins() == {"L2": [linas], "L1": [aiste]}
     assert 'id="sh-adm"' in c.get("/admin/objektai", headers=IPHONE).text
     tk.create(store.db, "L1", "Aistės bute", "", "kita", False, None, "x", NOW)
     tk.create(store.db, "L2", "Lino bute", "", "kita", False, None, "x", NOW)
@@ -294,5 +294,13 @@ def test_admins_switch_between_my_apartments_and_all(env):
     # and back to everything
     c.get("/admin/apimtis?v=visi&back=/admin/uzduotys")
     assert "Aistės bute" in c.get("/admin/uzduotys", headers=IPHONE).text
+    # an apartment can have several administrators; both of them see it under "Mano"
+    c.post("/admin/objektai/L1/admin", data={"admin_id": [str(aiste), str(linas)]})
+    assert store.property_admins()["L1"] == sorted([aiste, linas], key=lambda i: store.cleaner(i)["name"])
+    c.get("/admin/apimtis?v=mano&back=/admin/uzduotys")
+    assert "Aistės bute" in c.get("/admin/uzduotys", headers=IPHONE).text
+    c.post("/admin/objektai/L1/admin", data={})   # nobody: everyone sees it
+    assert "L1" not in store.property_admins()
+    c.get("/admin/apimtis?v=visi&back=/admin")
     # an outside address is never a redirect target
     assert c.get("/admin/apimtis?v=mano&back=https://kitur.lt", follow_redirects=False).headers["location"] == "/admin"

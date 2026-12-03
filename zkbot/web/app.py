@@ -274,7 +274,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not me:
             return None
         owners = S.property_admins()
-        return S.expand({l["listing_id"] for l in S.listings() if owners.get(l["listing_id"]) in (None, me)})
+        return S.expand({l["listing_id"] for l in S.listings() if me in owners.get(l["listing_id"], [me])})
 
     def task_in_scope(x, mine: set[str] | None, me: int | None) -> bool:
         if mine is None:
@@ -1267,11 +1267,13 @@ def create_app(ctx: Ctx) -> FastAPI:
         return r
 
     @app.post("/admin/objektai/{lid}/admin")
-    def admin_property_admin(request: Request, lid: str, admin_id: str = Form("")):
-        """Which administrator mainly looks after this apartment."""
+    async def admin_property_admin(request: Request, lid: str):
+        """Which administrators look after this apartment (none: everyone sees it)."""
         admin_guard(request)
-        pid = int(admin_id) if admin_id.isdigit() and any(p["id"] == int(admin_id) for p in admin_people()) else None
-        S.set_property_admin(S.canonical(lid), pid)
+        form = await request.form()
+        ok = {p["id"] for p in admin_people()}
+        ids = [int(v) for v in form.getlist("admin_id") for v in str(v).split(",") if v.isdigit() and int(v) in ok]
+        S.set_property_admins(S.canonical(lid), ids)
         return RedirectResponse(f"/admin/objektai#{S.canonical(lid)}", status_code=303)
 
     @app.get("/admin/daugiau")
