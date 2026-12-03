@@ -452,6 +452,57 @@
     });
   }
 
+  // List filter + search (admin tasks, conversations): chips [data-f], a person picker [data-f-who] and a
+  // search box [data-q-input] filter the items carrying data-q, right in the browser; state kept in the URL.
+  const tf = document.querySelector('[data-tfilter]');
+  if (tf) {
+    const items = [...document.querySelectorAll('[data-q]')];
+    const chips = [...tf.querySelectorAll('[data-f]')];
+    const who = tf.querySelector('[data-f-who]');
+    const q = tf.querySelector('[data-q-input]');
+    const qx = tf.querySelector('[data-q-clear]');
+    const empty = document.querySelector('[data-empty]');
+    const url = new URL(location.href);
+    let f = url.searchParams.get('kas') || tf.dataset.start || (chips[0] && chips[0].dataset.f) || '';
+    if (who && [...who.options].some(o => o.value && o.value === f)) who.value = f;
+    q.value = url.searchParams.get('q') || '';
+    const fold = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const keep = el => {
+      if (f === 'mano') return el.hasAttribute('data-mine');
+      if (f === 'naujos') return el.hasAttribute('data-new');
+      if (f === 'laisvos') return el.dataset.who === '';
+      if (f === 'visos' || f === '' || chips.some(c => c.dataset.f === f)) return true;
+      return el.dataset.who === f;
+    };
+    const apply = () => {
+      const words = fold(q.value.trim()).split(/\s+/).filter(Boolean);
+      let shown = 0;
+      items.forEach(el => {
+        const hay = fold(el.dataset.q || '');
+        const ok = keep(el) && words.every(w => hay.includes(w));
+        el.hidden = !ok; if (ok) shown++;
+      });
+      document.querySelectorAll('[data-sec]').forEach(sec => {
+        const n = sec.querySelectorAll('[data-q]:not([hidden])').length;
+        sec.hidden = !n; const c = sec.querySelector('[data-n]'); if (c) c.textContent = n;
+      });
+      if (empty) empty.hidden = !!shown || !items.length;
+      chips.forEach(c => c.classList.toggle('on', c.dataset.f === f));
+      if (who) who.classList.toggle('on', !!who.value);
+      if (qx) qx.hidden = !q.value;
+      const u = new URL(location.href);
+      f && f !== 'visos' ? u.searchParams.set('kas', f) : u.searchParams.delete('kas');
+      q.value ? u.searchParams.set('q', q.value) : u.searchParams.delete('q');
+      history.replaceState(history.state, '', u);
+      document.querySelectorAll('input[name="back"][data-back-here]').forEach(b => { b.value = u.pathname + u.search; });
+    };
+    chips.forEach(c => c.addEventListener('click', () => { f = c.dataset.f; if (who) who.value = ''; apply(); }));
+    if (who) who.addEventListener('change', () => { f = who.value || tf.dataset.start || ''; apply(); });
+    q.addEventListener('input', apply);
+    if (qx) qx.addEventListener('click', () => { q.value = ''; apply(); q.focus(); });
+    apply();
+  }
+
   // PIN keypad
   const pin = document.getElementById('pin');
   if (pin) {

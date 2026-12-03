@@ -298,6 +298,53 @@ body.chatpage { height: 100dvh; min-height: 0; overflow: hidden; }
 .tk2-who:active { background: var(--green-soft); }
 .tk2-ch { flex: none; color: var(--green2); font-weight: 700; font-size: 15px; padding: 6px 12px; border-radius: 99px; background: var(--green-soft); }
 .tk2-hint { text-align: center; margin-top: 18px; }
+
+/* ---- tasks, compact: many on one screen; red only for my urgent ones (and urgent ones nobody has) ---- */
+.tfilter { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px 16px 0; margin: 0 auto; max-width: 640px; }
+.srch { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 8px; background: var(--paper); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line);
+  padding: 0 6px 0 12px; min-height: 44px; margin-bottom: 8px; }
+.srch > .ic { width: 18px; height: 18px; color: var(--soft); flex: none; }
+.srch input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; color: var(--ink); padding: 10px 0; outline: none; }
+.srch input::-webkit-search-cancel-button { display: none; }
+.srch-x { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--bg); color: var(--soft); display: grid; place-items: center; cursor: pointer; }
+.srch-x[hidden] { display: none; } .srch-x .ic { width: 16px; height: 16px; }
+.regbar button { flex: none; min-height: 40px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 99px; border: 0; cursor: pointer;
+  background: var(--paper); box-shadow: inset 0 0 0 2px var(--line); font: inherit; font-weight: 700; font-size: 16px; color: var(--soft); }
+.regbar button.on { background: var(--green2); color: #fff; box-shadow: none; }
+.regbar.sm { gap: 6px; margin-bottom: 4px; }
+.regbar.sm a, .regbar.sm button { min-height: 32px; padding: 0 10px; font-size: 13.5px; }
+.regbar.sm .cnt { font-size: 12.5px; margin-left: 4px; }
+.who-sel { flex: none; position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 8px; border-radius: 99px;
+  background: var(--bg); color: var(--soft); }
+.who-sel .ic { width: 15px; height: 15px; }
+.who-sel select { border: 0; background: none; font: inherit; font-weight: 700; font-size: 14px; color: inherit; padding: 0 2px; max-width: 108px; outline: none; }
+.who-sel:has(select.on) { background: var(--green2); color: #fff; box-shadow: none; }
+.who-sel select.on { color: #fff; } .who-sel select option { color: var(--ink); }
+.seg.sm a { min-height: 28px; font-size: 13.5px; }
+.tasks-m .tseg { margin: 4px 0 2px; }
+.grp.sm { font-size: 13.5px; margin: 12px 2px 5px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+.grp.sm .cnt { min-width: 22px; height: 22px; line-height: 22px; font-size: 12.5px; }
+.tsec[hidden], .tk3[hidden] { display: none; }
+.tk3 { display: flex; align-items: stretch; background: var(--paper); border-radius: 14px; box-shadow: var(--shadow); margin-bottom: 6px; overflow: hidden;
+  border-left: 4px solid var(--brand); }
+.tk3.urgent { border-left-color: var(--red); } .tk3.doing { border-left-color: #d9a21a; }
+.tk3.closed { border-left-color: var(--line); box-shadow: none; opacity: .85; }
+.tk3-main { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; padding: 7px 4px 7px 10px; text-decoration: none; color: var(--ink); }
+.tk3-main:active, .tk3-who:active { background: var(--bg); }
+.tk3-txt { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tk3-t { font-size: 15.5px; line-height: 1.25; font-weight: 700; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tk3-m { font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk3-m i { font-style: normal; font-weight: 700; }
+.tk3-u { color: var(--soft); } .tk3.urgent .tk3-u { color: var(--red); }
+.tk3-d { color: #a87a0c; } .tk3-c { color: var(--soft); }
+.tk3-p { color: var(--ink); font-weight: 600; } .tk3-f { color: var(--green2); font-weight: 600; }
+.tk3-m .tk2-msg .ic { width: 13px; height: 13px; }
+.tk3-who { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px 2px;
+  border: 0; border-left: 1px solid var(--line); background: none; font: inherit; color: var(--soft); cursor: pointer; }
+.tk3-who small { font-size: 11.5px; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk3-who .av { width: 26px; height: 26px; font-size: 13px; background: var(--soft); }
+.tk3-who .av.me { background: var(--green2); } .tk3-who .av.free { background: var(--orange); font-size: 17px; }
+.tk3-who.static { cursor: default; }
 .pill.p-off { background: var(--bg); color: var(--soft); }
 .pl b { display: grid; line-height: 1.2; }
 .pl-sub { font-size: 14px; font-weight: 400; color: var(--soft); }
@@ -428,3 +475,9 @@ details.more .tfield { margin-top: 4px; }
 .inv-it .ist { flex: none; min-width: 72px; text-align: center; }
 .inv-n { flex: 1; min-width: 0; display: grid; line-height: 1.25; } .inv-n small { color: var(--soft); font-size: 14px; }
 .prow-main > small { font-size: 14px; margin-top: -4px; }
+
+/* conversations: search + person picker */
+.inbox-s { padding-top: 0; margin-top: 8px; }
+.inbox-s .srch { padding-right: 4px; }
+.inbox-s .who-sel select { max-width: 110px; }
+.conv[hidden] { display: none; }

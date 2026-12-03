@@ -228,12 +228,19 @@ def create_app(ctx: Ctx) -> FastAPI:
         return bool(s) and s["cleaner_id"] is None
 
     def admin_person(request: Request) -> int | None:
-        """The person behind an admin session opened with a PIN (None for the password login)."""
+        """The person behind an admin session: the PIN they logged in with, or who they said they are
+        ("Aš esu" in Daugiau); with the password login and one administrator in the team, that one."""
         s = session(request)
-        try:
-            return s["person_id"] if s and s["cleaner_id"] is None else None
-        except (IndexError, KeyError):
+        if not s or s["cleaner_id"] is not None:
             return None
+        try:
+            if s["person_id"]:
+                return s["person_id"]
+        except (IndexError, KeyError):
+            pass
+        # the password login is the owner: the one administrator who isn't also a cleaner ("Aš esu" picks otherwise)
+        admins = [x["id"] for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)]
+        return admins[0] if len(admins) == 1 else None
 
     def throttled(request: Request) -> bool:
         ip = request.client.host if request.client else "?"
@@ -1060,8 +1067,13 @@ def create_app(ctx: Ctx) -> FastAPI:
             items = [i for i in items if i["unread"]]
         elif rodyti in ("valymai", "uzduotys"):
             items = [i for i in items if i["kind"] == ("job" if rodyti == "valymai" else "task")]
+        said = dict(S.db.execute("SELECT reservation_id, GROUP_CONCAT(text, ' ') FROM messages WHERE text IS NOT NULL "
+                                 "AND text != '' GROUP BY reservation_id"))   # search finds any message, not just the last
+        for i in items:
+            i["q"] = " ".join([*(str(i.get(k) or "") for k in ("title", "who", "place")), (said.get(i["rid"]) or i["text"] or "")[:4000]]).lower()
+        who_opts = sorted({i["who"] for i in items if i.get("who")}, key=lambda w: (w == "nepriskirta", w))
         return render("admin_inbox_m.html", atab="pokalbiai", items=items, counts=counts, rodyti=rodyti,
-                      today=ctx.now().date())
+                      who_opts=who_opts, today=ctx.now().date())
 
     @app.get("/admin/pokalbiai/{rid}")
     def admin_chat_page(request: Request, rid: str):
@@ -1194,7 +1206,18 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.get("/admin/daugiau")
     def admin_more(request: Request):
         admin_guard(request)
-        return render("admin_more.html", atab="daugiau", ph=phone(request))
+        me = admin_person(request)
+        return render("admin_more.html", atab="daugiau", ph=phone(request), me=me,
+                      people=[x for x in S.cleaners() if {"admin", "meistras"} & tk.roles_of(x)])
+
+    @app.post("/admin/as")
+    def admin_set_person(request: Request, person_id: str = Form("")):
+        """Who is using this admin login (for "Mano" tasks)."""
+        admin_guard(request)
+        tok = request.cookies.get(COOKIE)
+        S.db.execute("UPDATE sessions SET person_id=? WHERE token=?", (int(person_id) if person_id.isdigit() else None, tok))
+        S.db.commit()
+        return RedirectResponse("/admin/daugiau", status_code=303)
 
     def admin_planned(start: date, end: date, ids: set[str] | None) -> dict[date, list[dict]]:
         """Beyond the job horizon: every check-out is a planned cleaning (from stored reservations)."""
@@ -2183,51 +2206,49 @@ def create_app(ctx: Ctx) -> FastAPI:
         return out
 
     def admin_tasks_m(request: Request, busena: str, kas: str, pre: dict):
-        """Phone: every task of every person on one screen, grouped by who does it, with one-tap reassigning."""
+        """Phone: every task on one screen, compact. Mine first, then today's new ones, then the rest;
+        chips, a person picker and a search box filter the list right in the browser."""
         people = task_people()
         me = admin_person(request)
         open_all = tk.listing(S.db, open_only=True, limit=500)
         known = {p["id"] for p in people}
         extra = {x.assignee_id: x.assignee for x in open_all if x.assignee_id and x.assignee_id not in known}
-        counts = {"visi": len(open_all), "laisvos": sum(1 for x in open_all if not x.assignee_id and not x.ext_name),
-                  "mano": sum(1 for x in open_all if me and x.assignee_id == me)}
+        done = busena == "atliktos"
+        rows = [x for x in tk.listing(S.db, limit=150) if not x.open][:80] if done else open_all
+        today = ctx.now().date()
+        cards = [task_card(x) for x in rows]
+        far = datetime.max.replace(tzinfo=TZ)
+        for d in cards:
+            x = d["t"]
+            d["mine"] = bool(me and x.assignee_id == me)
+            d["new"] = x.created_at.astimezone(TZ).date() == today if x.created_at else False
+            d["who"] = str(x.assignee_id) if x.assignee_id else ("ext" if x.ext_name else "")
+            d["red"] = x.open and x.urgent and (d["mine"] or not d["who"])
+            d["q"] = " ".join(filter(None, [x.title, _short(d["name"]) if x.listing_id else "Administravimas",
+                                            x.assignee or x.ext_name or "Nepriskirta", x.details or ""])).lower()
+        if not done:
+            cards.sort(key=lambda d: (not d["red"], d["t"].plan_from or far, d["t"].created_at))
+            sections = [("mano", "Mano", [d for d in cards if d["mine"]]),
+                        ("naujos", "Naujos šiandien", [d for d in cards if not d["mine"] and d["new"]]),
+                        ("kitos", "Kitos", [d for d in cards if not d["mine"] and not d["new"]])]
+        else:
+            sections = [("atliktos", None, cards)]
+        counts = {"visos": len(open_all), "mano": sum(1 for x in open_all if me and x.assignee_id == me),
+                  "naujos": sum(1 for x in open_all if x.created_at and x.created_at.astimezone(TZ).date() == today),
+                  "laisvos": sum(1 for x in open_all if not x.assignee_id and not x.ext_name)}
         for x in open_all:
             if x.assignee_id:
                 counts[str(x.assignee_id)] = counts.get(str(x.assignee_id), 0) + 1
-        if kas not in counts and not kas.isdigit():
-            kas = "visi"
-        done = busena == "atliktos"
-        rows = [x for x in tk.listing(S.db, limit=120) if not x.open][:60] if done else open_all
-        if kas == "mano":
-            rows = [x for x in rows if me and x.assignee_id == me]
-        elif kas == "laisvos":
-            rows = [x for x in rows if not x.assignee_id and not x.ext_name]
-        elif kas.isdigit():
-            rows = [x for x in rows if x.assignee_id == int(kas)]
-        cards = [task_card(x) for x in rows]
-        far = datetime.max.replace(tzinfo=TZ)
-        if not done:
-            cards.sort(key=lambda d: (not d["t"].urgent, d["t"].plan_from or far, d["t"].created_at))
-        groups = []
-        if not done and kas == "visi":
-            by: dict = {}
-            for d in cards:
-                x = d["t"]
-                key = x.assignee_id or ("ext" if x.ext_name else "")
-                by.setdefault(key, []).append(d)
-            order = [""] + [p["id"] for p in people] + list(extra) + ["ext"]
-            for key in order:
-                if key in by:
-                    name = ("Nepriskirta" if key == "" else "Išoriniai specialistai" if key == "ext"
-                            else next((p["name"] for p in people if p["id"] == key), extra.get(key, "?")))
-                    groups.append({"key": key, "name": name, "cards": by[key], "me": key == me})
-        else:
-            groups.append({"key": None, "name": None, "cards": cards})
-        chips = [("visi", "Visi")] + ([("mano", "Mano")] if me in known else []) + \
-                [(str(p["id"]), p["name"]) for p in people if p["id"] != me] + [("laisvos", "Nepriskirta")]
+        kas = {"visi": "visos", "laisva": "laisvos"}.get(kas, kas)
+        chips = ([("mano", "Mano")] if me else []) + [("naujos", "Naujos"), ("visos", "Visos"), ("laisvos", "Nepriskirtos")]
+        if kas not in dict(chips) and not (kas.isdigit() or kas == "ext"):
+            kas = "visos"
+        who_opts = [(str(p["id"]), p["name"] + (" (aš)" if p["id"] == me else "")) for p in people] + \
+                   [(str(k), v) for k, v in extra.items()] + \
+                   ([("ext", "Išoriniai specialistai")] if any(x.ext_name for x in rows) else [])
         today = ctx.now().date()
-        return render("admin_tasks_m.html", atab="uzduotys", groups=groups, chips=chips, counts=counts, kas=kas,
-                      done=done, people=people, me=me, props=S.listings(), pre=pre, short=_short, today=today,
+        return render("admin_tasks_m.html", atab="uzduotys", sections=sections, chips=chips, counts=counts, kas=kas,
+                      who_opts=who_opts, done=done, people=people, me=me, props=S.listings(), pre=pre, short=_short, today=today,
                       new_days=day_opts("", today), times=[f"{h:02d}:{m}" for h in range(7, 23) for m in ("00", "30")],
                       unread=dict(S.db.execute("SELECT reservation_id, COUNT(*) FROM messages WHERE cleaner_id IS NOT NULL "
                                                "AND read_at IS NULL AND reservation_id LIKE 'task-%' GROUP BY reservation_id")))

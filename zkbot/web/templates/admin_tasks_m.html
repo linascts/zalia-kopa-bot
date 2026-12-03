@@ -6,56 +6,61 @@
 {% block body %}
 {% set bell_url = '/admin/pranesimai' %}
 {% set STATUSES_LT = {'nauja': 'Nauja', 'vykdoma': 'Vykdoma', 'atlikta': 'Atlikta', 'atsaukta': 'Atšaukta'} %}
-{% set back_here = '/admin/uzduotys?kas=' ~ kas ~ ('&busena=atliktos' if done else '') %}
-{% macro who_btn(x) -%}
-<button type="button" class="tk2-who" data-msheet="sh-assign" data-assign="/admin/uzduotys/{{ x.id }}/priskirti"
-        data-cur="{{ x.assignee_id or ('ext' if x.ext_name else '') }}" data-title="{{ x.title }}">
-  {% if x.assignee_id %}<span class="av">{{ x.assignee[:1] }}</span><b>{{ x.assignee }}</b>
-  {% elif x.ext_name %}<span class="av ext">{{ icon("user") }}</span><b>{{ x.ext_name }}</b>
-  {% else %}<span class="av free">?</span><b class="unassigned">Nepriskirta</b>{% endif %}
-  <span class="tk2-ch">{% if x.assignee_id or x.ext_name %}Perduoti{% else %}Priskirti{% endif %}</span>
-</button>
-{%- endmacro %}
+{% set back_here = '/admin/uzduotys' ~ ('?busena=atliktos' if done else '') %}
 {% macro card(d) %}{% set x = d.t %}{% set n = unread.get('task-' ~ x.id, 0) %}
-<div class="tk2{% if x.urgent and x.open %} urgent{% endif %}{% if x.status == 'vykdoma' %} doing{% endif %}{% if not x.open %} closed{% endif %}">
-  <a class="tk2-main" href="/admin/uzduotys/{{ x.id }}">
-    {% if x.listing_id %}{% with lid=x.listing_id, name=d.name, px=52 %}{% include "_thumb.html" %}{% endwith %}
-    {% else %}<span class="thumb office" style="--t:52px"><i>{{ icon("note") }}</i></span>{% endif %}
-    <span class="tk-main">
-      <span class="tk-top"><b class="tk-title">{{ x.title }}</b>
-        {% if not x.open %}<i class="pill {{ 'p-baigta' if x.status == 'atlikta' else 'p-off' }}">{{ STATUSES_LT[x.status] }}</i>
-        {% elif x.urgent %}<i class="pill p-problema">Skubu</i>{% elif x.status == 'vykdoma' %}<i class="pill p-vyksta">Vykdoma</i>{% endif %}</span>
-      <span class="tk-prop">{% if x.listing_id %}{{ d.name|short }}{% else %}Administravimas{% endif %}{% if n %} · <span class="tk2-msg">{{ icon("chat") }} {{ n }}</span>{% endif %}</span>
-      {% if not x.open %}<span class="tk-free">{{ x.done_at.strftime('%m-%d') if x.done_at else '' }}{% if x.done_note %} · {{ x.done_note[:60] }}{% endif %}</span>
-      {% elif d.plan %}<span class="tk-plan">{{ icon("calendar") }} <b>{{ d.plan }}</b></span>
-      {% elif d.windows %}<span class="tk-free{% if d.free_now %} now{% endif %}">{% if d.free_now %}Butas dabar laisvas{% else %}Laisvas {{ d.windows[0] }}{% endif %}</span>{% endif %}
+<div class="tk3{% if d.red %} urgent{% elif x.urgent and x.open %} urg-other{% endif %}{% if x.status == 'vykdoma' %} doing{% endif %}{% if not x.open %} closed{% endif %}"
+     data-who="{{ d.who }}"{% if d.mine %} data-mine{% endif %}{% if d.new %} data-new{% endif %} data-q="{{ d.q }}">
+  <a class="tk3-main" href="/admin/uzduotys/{{ x.id }}">
+    {% if x.listing_id %}{% with lid=x.listing_id, name=d.name, px=36 %}{% include "_thumb.html" %}{% endwith %}
+    {% else %}<span class="thumb office" style="--t:36px"><i>{{ icon("note") }}</i></span>{% endif %}
+    <span class="tk3-txt">
+      <b class="tk3-t">{{ x.title }}</b>
+      <span class="tk3-m">{% if x.open and x.urgent %}<i class="tk3-u">Skubu</i> · {% elif x.status == 'vykdoma' %}<i class="tk3-d">Vykdoma</i> · {% elif not x.open %}<i class="tk3-c">{{ STATUSES_LT[x.status] }}</i> · {% endif %}{% if x.listing_id %}{{ d.name|short }}{% else %}Administravimas{% endif %}
+        {%- if not x.open %}{% if x.done_at %} · {{ x.done_at.strftime('%m-%d') }}{% endif %}
+        {%- elif d.plan %} · <span class="tk3-p">{{ d.plan }}</span>
+        {%- elif d.free_now %} · <span class="tk3-f">laisvas dabar</span>{% endif %}
+        {%- if n %} · <span class="tk2-msg">{{ icon("chat") }} {{ n }}</span>{% endif %}</span>
     </span>
   </a>
-  {% if x.open %}{{ who_btn(x) }}{% endif %}
+  {% if x.open %}
+  <button type="button" class="tk3-who" data-msheet="sh-assign" data-assign="/admin/uzduotys/{{ x.id }}/priskirti"
+          data-cur="{{ x.assignee_id or ('ext' if x.ext_name else '') }}" data-title="{{ x.title }}"
+          aria-label="{% if x.who %}{{ x.who }}, perduoti kitam{% else %}Nepriskirta, priskirti{% endif %}">
+    {% if x.assignee_id %}<span class="av{% if d.mine %} me{% endif %}">{{ x.assignee[:1] }}</span><small>{{ x.assignee.split(' ')[0] }}</small>
+    {% elif x.ext_name %}<span class="av ext">{{ icon("user") }}</span><small>{{ x.ext_name.split(' ')[0] }}</small>
+    {% else %}<span class="av free">+</span><small>Priskirti</small>{% endif %}
+  </button>
+  {% elif x.who %}<span class="tk3-who static"><span class="av">{{ x.who[:1] }}</span><small>{{ x.who.split(' ')[0] }}</small></span>{% endif %}
 </div>
 {% endmacro %}
 
 <header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Užduotys</h1>{% include "_bell.html" %}</div></header>
-<nav class="regbar inbox-f" aria-label="Kieno užduotys">
-  {% for k, l in chips %}
-  <a href="/admin/uzduotys?kas={{ k }}{% if done %}&amp;busena=atliktos{% endif %}" class="{% if kas == k %}on{% endif %}">{{ l }}{% if counts.get(k) %} <i class="cnt">{{ counts[k] }}</i>{% endif %}</a>
-  {% endfor %}
-</nav>
+<div class="tfilter" data-tfilter data-start="{{ kas }}">
+  <label class="srch">{{ icon("search") }}<input type="search" placeholder="Ieškoti: butas, darbas, žmogus" aria-label="Paieška" data-q-input>
+    <button type="button" class="srch-x" data-q-clear aria-label="Išvalyti" hidden>{{ icon("x") }}</button>
+    <span class="who-sel">{{ icon("user") }}<select aria-label="Pagal žmogų" data-f-who>
+      <option value="">Žmogus</option>
+      {% for k, l in who_opts %}<option value="{{ k }}">{{ l }}{% if not done and counts.get(k) %} ({{ counts[k] }}){% endif %}</option>{% endfor %}
+    </select></span></label>
+  <nav class="regbar sm" aria-label="Filtras">
+    {% for k, l in chips %}<button type="button" data-f="{{ k }}">{{ l }}{% if not done and counts.get(k) %} <i class="cnt">{{ counts[k] }}</i>{% endif %}</button>{% endfor %}
+  </nav>
+</div>
 <main class="daypane tasks-m">
-  <div class="seg tseg">
-    <a href="/admin/uzduotys?kas={{ kas }}" class="{% if not done %}on{% endif %}">Atviros</a>
-    <a href="/admin/uzduotys?kas={{ kas }}&amp;busena=atliktos" class="{% if done %}on{% endif %}">Atliktos</a>
+  <div class="seg tseg sm">
+    <a href="/admin/uzduotys" class="{% if not done %}on{% endif %}">Atviros</a>
+    <a href="/admin/uzduotys?busena=atliktos" class="{% if done %}on{% endif %}">Atliktos</a>
   </div>
-
-  {% for g in groups %}
-    {% if g.name %}<h2 class="grp">{% if g.key == '' %}<span class="av free">?</span>{% elif g.key == 'ext' %}<span class="av ext">{{ icon("user") }}</span>{% else %}<span class="av">{{ g.name[:1] }}</span>{% endif %}
-      <span>{{ g.name }}{% if g.me %} <small>(jūs)</small>{% endif %}</span><i class="cnt">{{ g.cards|length }}</i></h2>{% endif %}
-    {% for d in g.cards %}{{ card(d) }}{% endfor %}
+  {% for key, title, cs in sections %}
+  <section class="tsec" data-sec="{{ key }}"{% if not cs %} hidden{% endif %}>
+    {% if title %}<h2 class="grp sm">{{ title }} <i class="cnt" data-n>{{ cs|length }}</i></h2>{% endif %}
+    {% for d in cs %}{{ card(d) }}{% endfor %}
+  </section>
   {% endfor %}
-  {% if not groups or not groups[0].cards %}
-  <div class="card empty-chat">{{ icon("check") }}<p>{% if done %}Atliktų užduočių dar nėra.{% elif kas == 'laisvos' %}Visos užduotys priskirtos.{% else %}Atvirų užduočių nėra.{% endif %}</p></div>
+  <div class="card empty-chat" data-empty hidden>{{ icon("search") }}<p>Nieko nerasta.</p></div>
+  {% if not sections|map(attribute=2)|select|list %}
+  <div class="card empty-chat">{{ icon("check") }}<p>{% if done %}Atliktų užduočių dar nėra.{% else %}Atvirų užduočių nėra.{% endif %}</p></div>
   {% endif %}
-  <p class="hint tk2-hint">Paspauskite žmogų kortelės apačioje, kad perduotumėte užduotį kitam.</p>
 </main>
 
 <button type="button" class="fab" data-msheet="sh-new">{{ icon("pencil") }}<span>Nauja</span></button>
@@ -65,7 +70,7 @@
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
   <h3>Kas atliks?<span class="sheet-sub" data-assign-title></span></h3>
   <form method="post" action="" class="pick-list" data-autosubmit-radio>
-    <input type="hidden" name="back" value="{{ back_here }}">
+    <input type="hidden" name="back" value="{{ back_here }}" data-back-here>
     {% for p in people %}
     <label class="pl"><input type="radio" name="assignee" value="{{ p.id }}">
       <span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}

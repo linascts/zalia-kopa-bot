@@ -156,8 +156,8 @@ def test_phone_tasks_board_assign_and_office_todos(env):
     assert x.listing_id == "" and x.office and tk.plan_text(x) == "Št 12-05"
     page = c.get("/admin/uzduotys", headers=IPHONE).text
     assert 'id="sh-assign"' in page and 'id="sh-new"' in page and "Suderinti fotografą" in page
-    assert "Nepriskirta" in page and "Jurga" in page and "Administravimas" in page
-    assert page.index("Nepriskirta") < page.index("Pakeisti lemputę")  # free ones first, then by person
+    assert "Jurga" in page and "Administravimas" in page and "data-q-input" in page
+    assert '>Nepriskirtos' in page and 'data-f-who' in page   # filter chips and a person picker
     # one tap: give the office to-do to Asta (an administrator)
     r = c.post(f"/admin/uzduotys/{office}/priskirti", data={"assignee": str(asta), "back": "/admin/uzduotys?kas=visi"},
                follow_redirects=False)
@@ -191,6 +191,46 @@ def test_pin_admin_sees_mano(env):
     c.post("/prisijungti", data={"pin": "4821", "admin": "1"})
     page = c.get("/admin/uzduotys?kas=mano", headers=IPHONE).text
     assert ">Mano" in page and "Užsakyti medžiagas" in page
+
+
+def test_phone_tasks_mine_first_red_only_mine_and_search(env):
+    from zkbot import tasks as tk
+    c, store, _ = env
+    jurga = store.get("B").cleaner_id
+    admin(c)
+    c.post(f"/admin/valytojos/{jurga}", data={"name": "Jurga", "region": "Vilnius", "roles": ["meistras"]})
+    linas = store.add_cleaner("Linas", "x", "Vilnius")
+    store.db.execute("UPDATE cleaners SET roles='admin' WHERE id=?", (linas,)); store.db.commit()
+    # an old task of mine, a new urgent one of Jurga's, a new urgent one of mine
+    old = tk.create(store.db, "L1", "Senas darbas", "", "kita", False, linas, "x", NOW.replace(day=1))
+    c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Jurgos skubus", "assignee": str(jurga), "urgent": "1"})
+    c.post("/admin/uzduotys", data={"objektas": "L2", "title": "Mano skubus", "assignee": str(linas), "urgent": "1"})
+    page = c.get("/admin/uzduotys", headers=IPHONE).text   # password login, the one admin-only person is me
+    mano, naujos, kitos = (page.index(f'data-sec="{k}"') for k in ("mano", "naujos", "kitos"))
+    assert mano < page.index("Mano skubus") < page.index("Senas darbas") < naujos < page.index("Jurgos skubus") < kitos
+    row = lambda t: page[page.rindex('<div class="tk3', 0, page.index(t)):page.index(t)]
+    assert " urgent" in row("Mano skubus") and " urgent" not in row("Jurgos skubus") and "urg-other" in row("Jurgos skubus")
+    assert 'data-mine' in row("Senas darbas") and f'data-who="{jurga}"' in row("Jurgos skubus")
+    assert 'data-q="jurgos skubus' in page
+    # "Aš esu": I can say who I am; then Jurga's tasks are "mine"
+    c.post("/admin/as", data={"person_id": str(jurga)})
+    page = c.get("/admin/uzduotys", headers=IPHONE).text
+    assert page.index('data-sec="mano"') < page.index("Jurgos skubus") < page.index('data-sec="naujos"')
+    assert old
+
+
+def test_phone_inbox_has_search_and_person_filter(env):
+    c, store, _ = env
+    guesty(store)
+    from zkbot import chat
+    chat.add(store.db, "B", store.get("B").cleaner_id, "Raktų nėra", None, NOW)
+    chat.add(store.db, "A", store.get("A").cleaner_id, "Viskas gerai", None, NOW)
+    admin(c)
+    inbox = c.get("/admin/pokalbiai", headers=IPHONE).text
+    assert "data-q-input" in inbox and "data-f-who" in inbox and "raktų nėra" in inbox
+    chat.add(store.db, "B", None, "Pažiūrėsiu", None, NOW)   # older messages stay searchable
+    assert "raktų nėra pažiūrėsiu" in c.get("/admin/pokalbiai", headers=IPHONE).text
+    assert "data-empty" in inbox
 
 
 def test_phone_team_apartments_and_notifications(env):

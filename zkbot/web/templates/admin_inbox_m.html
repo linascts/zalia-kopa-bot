@@ -15,9 +15,16 @@
   <a href="/admin/pokalbiai?rodyti={{ k }}" class="{% if rodyti == k %}on{% endif %}">{{ l }}{% if counts[k] and k == 'neskaityti' %} <i class="mbadge sm">{{ counts[k] }}</i>{% endif %}</a>
   {% endfor %}
 </nav>
+<div class="tfilter inbox-s" data-tfilter data-start="">
+  <label class="srch">{{ icon("search") }}<input type="search" placeholder="Ieškoti: butas, žmogus, žinutė" aria-label="Paieška" data-q-input>
+    <button type="button" class="srch-x" data-q-clear aria-label="Išvalyti" hidden>{{ icon("x") }}</button>
+    {% if who_opts|length > 1 %}<span class="who-sel">{{ icon("user") }}<select aria-label="Pagal žmogų" data-f-who>
+      <option value="">Visi</option>{% for w in who_opts %}<option value="{{ w }}">{{ w|capitalize if w == 'nepriskirta' else w }}</option>{% endfor %}
+    </select></span>{% endif %}</label>
+</div>
 <main class="inbox">
   {% for i in items %}
-  <a class="conv{% if i.unread %} unread{% endif %}{% if i.done %} done{% endif %}" href="/admin/pokalbiai/{{ i.rid }}">
+  <a class="conv{% if i.unread %} unread{% endif %}{% if i.done %} done{% endif %}" href="/admin/pokalbiai/{{ i.rid }}" data-q="{{ i.q }}" data-who="{{ i.who }}">
     <span class="conv-av">{% if i.lid %}{% with lid=i.lid, name=i.place if i.kind == "task" else i.title, px=52 %}{% include "_thumb.html" %}{% endwith %}{% else %}<span class="thumb" style="--t:52px"><i>{{ icon("note") }}</i></span>{% endif %}
       {% if i.kind == 'task' %}<span class="conv-kind">{{ icon("wrench") }}</span>{% endif %}</span>
     <span class="conv-main">
@@ -30,6 +37,7 @@
   {% else %}
   <div class="card empty-chat">{{ icon("chat") }}<p>{% if rodyti == 'neskaityti' %}Visos žinutės perskaitytos.{% else %}Pokalbių dar nėra. Rašyti galite iš valymo ar užduoties puslapio.{% endif %}</p></div>
   {% endfor %}
+  <div class="card empty-chat" data-empty hidden>{{ icon("search") }}<p>Nieko nerasta.</p></div>
 </main>
 {% include "_admin_tabs.html" %}
 {% endblock %}
