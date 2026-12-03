@@ -205,3 +205,16 @@ def test_phone_team_apartments_and_notifications(env):
     notes = c.get("/admin/pranesimai", headers=IPHONE).text
     assert "Pranešimai" in notes and 'class="tabs five"' in notes
     assert 'class="tabs five"' not in c.get("/admin/pranesimai").text   # a computer keeps the table page
+
+
+def test_phone_reports_time_off_and_inventory(env):
+    c, store, _ = env
+    guesty(store)
+    admin(c)
+    rep = c.get("/admin/ataskaitos", headers=IPHONE).text
+    assert "Ataskaitos" in rep and 'class="tiles"' in rep and "Atsisiųsti Excel" in rep
+    off = c.get("/admin/nedirba", headers=IPHONE).text
+    assert "Kas nedirba" in off and 'class="tabs five"' in off
+    inv = c.get("/admin/inventorius", headers=IPHONE).text
+    assert "Inventorius" in inv and "Likučiai" in inv and 'class="tabs five"' in inv
+    assert 'class="tabs five"' not in c.get("/admin/ataskaitos").text   # a computer keeps the table pages

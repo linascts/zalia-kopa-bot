@@ -1,21 +1,21 @@
 {% extends "admin_base.html" %}{% set page='cleaners' %}{% block main %}
-<p><a class="btn" href="/admin/valytojos">◀ Visos valytojos</a></p>
+<p><a class="btn" href="/admin/valytojos">◀ Komanda</a></p>
 <h1>{{ c.name }}{% if not c.active %} <span class="note">(išjungta)</span>{% endif %}</h1>
-{% if saved == 'naujas' %}<div class="panel ok">Valytoja pridėta. Jos PIN kodas žemiau: perduokite jį valytojai.</div>
-{% elif saved == 'pin' %}<div class="panel ok">PIN pakeistas. Senas PIN nebeveikia; valytoja turi prisijungti su nauju.</div>
+{% if saved == 'naujas' %}<div class="panel ok">Žmogus pridėtas. PIN kodas žemiau: perduokite jį. Pažymėkite vaidmenis: valytoja, meistras ar administratorius.</div>
+{% elif saved == 'pin' %}<div class="panel ok">PIN pakeistas. Senas PIN nebeveikia; reikės prisijungti su nauju.</div>
 {% elif saved == 'duomenys' %}<div class="panel ok">Išsaugota.</div>
 {% elif saved == 'ikainiai' %}<div class="panel ok">Įkainiai išsaugoti.</div>{% endif %}
 {% if error %}<div class="panel err-box" role="alert">{{ error }}</div>{% endif %}
 
 <div class="grid2">
 <div class="panel" id="pin"><h2>PIN kodas</h2>
-  {% if pin %}<div class="pin">{{ pin }}</div><p class="note">Su šiuo kodu valytoja prisijungia prie programėlės.</p>
+  {% if pin %}<div class="pin">{{ pin }}</div><p class="note">Su šiuo kodu prisijungiama prie programėlės.</p>
   {% else %}<p><b>nežinomas</b> — šis PIN buvo sukurtas prieš atnaujinimą ir nebuvo išsaugotas. Nustatykite naują.</p>{% endif %}
   <form method="post" action="/admin/valytojos/{{ c.id }}/pin" class="bar" style="margin-top:10px">
     <input type="text" name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 skaitmenys" aria-label="Naujas PIN" style="width:130px;font-size:20px;letter-spacing:4px">
     <button class="btn primary">Nustatyti šį PIN</button></form>
   <form method="post" action="/admin/valytojos/{{ c.id }}/pin" style="margin-top:6px"><button class="btn">{{ icon("shuffle") }} Sugeneruoti naują PIN</button></form>
-  <p class="note">Paprasti kodai (0000, 1111, 1234, 9876…) neleidžiami. Pakeitus PIN, valytoja turės prisijungti iš naujo.</p>
+  <p class="note">Paprasti kodai (0000, 1111, 1234, 9876…) neleidžiami. Pakeitus PIN, reikės prisijungti iš naujo.</p>
 </div>
 
 <form class="panel" method="post" action="/admin/valytojos/{{ c.id }}"><h2>Duomenys</h2>
@@ -49,5 +49,5 @@
 
 <div class="panel"><h2>Kiti veiksmai</h2><div class="bar">
   <form method="post" action="/admin/valytojos/{{ c.id }}/aktyvi"><button class="btn">{{ 'Laikinai išjungti' if c.active else 'Vėl įjungti' }}</button></form>
-  <a class="btn danger" href="/admin/valytojos/{{ c.id }}/istrinti">{{ icon("trash") }} Ištrinti valytoją…</a></div></div>
+  <a class="btn danger" href="/admin/valytojos/{{ c.id }}/istrinti">{{ icon("trash") }} Ištrinti iš komandos…</a></div></div>
 {% endblock %}

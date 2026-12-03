@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{# Monthly report on a phone: totals, then each person, then every cleaning by day. #}
+{% block title %}Ataskaitos · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/admin/daugiau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Daugiau</a>
+  <div class="hi">Ataskaitos</div>
+  <div class="date">Baigti valymai ir atlyginimai</div>
+</div>
+<main>
+  <nav class="monthnav" aria-label="Mėnuo">
+    <a class="roundbtn" href="/admin/ataskaitos?men={{ prev_m }}" aria-label="Ankstesnis mėnuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <b>{{ MONTHS_NOM[month.month - 1] }} {{ month.year }}</b>
+    {% if next_m %}<a class="roundbtn" href="/admin/ataskaitos?men={{ next_m }}" aria-label="Kitas mėnuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>{% else %}<span class="roundbtn off"></span>{% endif %}
+  </nav>
+
+  <div class="tiles">
+    <div class="tile"><b>{{ tot.n }}</b><span>valymų</span></div>
+    <div class="tile"><b>{{ tot.hours }}</b><span>valandų</span></div>
+    <div class="tile money"><b>{% if tot.pay is not none %}{{ "%.0f"|format(tot.pay) }} €{% else %}–{% endif %}</b><span>mokėti</span></div>
+  </div>
+
+  <div class="lbl">Valytojos</div>
+  {% for name, cid, t in summary %}
+  <a class="card person rep" href="/admin/valytojos/{{ cid }}#ikainiai">
+    <span class="av lg">{{ name[:1] }}</span>
+    <span class="person-main"><b>{{ name }}</b><span class="person-meta">{{ t.n }} valym. · {{ t.hours }} val.</span></span>
+    <span class="rep-sum">{% if t.pay is not none %}<b>{{ "%.2f"|format(t.pay) }} €</b>{% else %}<small class="warn-t">įkainis<br>nenurodytas</small>{% endif %}</span>
+  </a>
+  {% else %}
+  <div class="card empty-chat">{{ icon("note") }}<p>Šį mėnesį baigtų valymų nėra.</p></div>
+  {% endfor %}
+
+  {% if task_rows %}
+  <div class="lbl">Meistrai</div>
+  {% for r in task_rows %}
+  <div class="card person rep">
+    <span class="av lg">{{ r.name[:1] }}</span>
+    <span class="person-main"><b>{{ r.name }}</b><span class="person-meta">{{ r.n }} užduot. · {{ (r.mins / 60)|round(1) }} val.</span></span>
+    <span class="rep-sum"><small>medžiagos</small><b>{{ "%.2f"|format(r.cost) }} €</b></span>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if days %}
+  <div class="lbl">Visi valymai</div>
+  <div class="card plist">
+    {% for d, rs in days %}
+    <div class="rep-day">{{ ["Pirmadienis","Antradienis","Trečiadienis","Ketvirtadienis","Penktadienis","Šeštadienis","Sekmadienis"][d.weekday()] }}, {{ d.strftime('%m-%d') }}</div>
+    {% for r in rs %}
+    <a class="rep-row" href="/admin/darbas/{{ r.reservation_id }}">
+      <span class="rep-main"><b>{{ r.listing_name|short }}</b><small>{{ r.cleaner }} · {% if r.started %}{{ r.started.strftime('%H:%M') }}–{{ r.finished.strftime('%H:%M') if r.finished else '?' }}{% else %}laikas nepažymėtas{% endif %}</small></span>
+      <span class="rep-r">{% if r.pay is not none %}<b>{{ "%.2f"|format(r.pay) }} €</b>{% endif %}{% if r.hours is not none %}<small>{{ r.hours }} val.</small>{% endif %}</span>
+    </a>
+    {% endfor %}{% endfor %}
+  </div>
+  {% endif %}
+
+  <a class="big light dl" href="/admin/ataskaitos.xlsx?men={{ month.strftime('%Y-%m') }}">{{ icon("note") }} Atsisiųsti Excel</a>
+  <p class="hint" style="text-align:center">Įkainiai nustatomi kiekvienos valytojos puslapyje (Komanda).</p>
+</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}

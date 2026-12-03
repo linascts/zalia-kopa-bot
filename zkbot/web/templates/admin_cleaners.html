@@ -1,24 +1,26 @@
 {% extends "admin_base.html" %}{% set page='cleaners' %}{% block main %}
-<h1>Valytojos</h1>
-{% if deleted %}<div class="panel" style="border:2px solid var(--green)">Valytoja <b>{{ deleted }}</b> ištrinta. Jos objektai ir būsimi valymai liko nepriskirti: priskirkite juos kitai.</div>{% endif %}
+<h1>Komanda</h1>
+{% if deleted %}<div class="panel" style="border:2px solid var(--green)"><b>{{ deleted }}</b> ištrinta(s) iš komandos. Jo / jos butai, valymai ir užduotys liko nepriskirti: priskirkite kitiems.</div>{% endif %}
 <div class="panel scroll"><table class="stack">
-  <thead><tr><th>Vardas</th><th>Regionas</th><th>PIN</th><th>Pranešimai</th><th>Paskutinį kartą atidarė</th><th>Objektų</th><th></th></tr></thead>
+  <thead><tr><th>Vardas</th><th>Vaidmuo</th><th>Regionas</th><th>PIN</th><th>Pranešimai</th><th>Paskutinį kartą atidarė</th><th>Butų / užd.</th><th></th></tr></thead>
   <tbody>{% for r in rows %}{% set c = r.c %}<tr {% if not c.active %}style="opacity:.55"{% endif %}>
     <td><a href="/admin/valytojos/{{ c.id }}"><b>{{ c.name }}</b></a>{% if not c.active %} <span class="note">(išjungta)</span>{% endif %}</td>
+    <td>{% for l in r.roles %}<span class="role">{{ l }}</span>{% endfor %}</td>
     <td>{{ c.region }}</td>
     <td>{% if r.pin %}<code class="pin-sm">{{ r.pin }}</code>{% else %}<span class="note">nežinomas — <a href="/admin/valytojos/{{ c.id }}#pin">nustatykite naują</a></span>{% endif %}</td>
     <td>{% if r.ok %}<span class="dot g"></span>Veikia ({{ r.subs|length }} įr.)
         {% elif r.subs %}<span class="dot y"></span>Neišbandyta{% for s in r.subs %}{% if s.last_error %}<br><span class="note">{{ s.last_error[:60] }}</span>{% endif %}{% endfor %}
         {% else %}<span class="dot r"></span>Neįjungti{% endif %}</td>
     <td>{{ c.last_seen[:16].replace('T',' ') if c.last_seen else 'niekada' }}</td>
-    <td>{{ r.count }}</td>
+    <td>{{ r.count }}{% if r.tasks %} / {{ r.tasks }}{% endif %}</td>
     <td style="white-space:nowrap">
       <a class="btn" href="/admin/valytojos/{{ c.id }}">{{ icon("pencil") }} Redaguoti</a>
       <form method="post" action="/admin/valytojos/{{ c.id }}/bandymas" style="display:inline"><button class="btn">{{ icon("bell") }} Bandymas</button></form>
-    </td></tr>{% else %}<tr><td colspan="7">Valytojų dar nėra. Pridėkite žemiau.</td></tr>{% endfor %}</tbody></table></div>
-<form method="post" class="panel bar"><h2 style="margin:0 10px 0 0">Pridėti valytoją</h2>
+    </td></tr>{% else %}<tr><td colspan="8">Komandoje dar nieko nėra. Pridėkite žemiau.</td></tr>{% endfor %}</tbody></table></div>
+<form method="post" class="panel bar"><h2 style="margin:0 10px 0 0">Pridėti žmogų</h2>
   <input type="text" name="name" placeholder="Vardas" required>
   <select name="region"><option>Vilnius</option><option>Kaunas</option><option>Pajūris</option></select>
+  <span class="note">Vaidmenį (valytoja, meistras, administratorius) pažymėsite kitame lange.</span>
   <button class="btn primary">Pridėti ir sukurti PIN</button></form>
 <div class="panel"><h2>Jūsų pranešimai</h2>
   <p>Įjunkite pranešimus šiame įrenginyje, kad gautumėte įspėjimus apie problemas ir nepatvirtintus valymus.

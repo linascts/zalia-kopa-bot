@@ -1553,12 +1553,12 @@ def create_app(ctx: Ctx) -> FastAPI:
             ok = any(s["last_ok"] and not s["last_error"] for s in subs)
             rows.append({"c": c, "subs": subs, "ok": ok, "pin": ctx.decrypt_pin(c["pin_enc"]),
                          "count": len(S.db.execute("SELECT 1 FROM property_cleaners WHERE cleaner_id=?", (c["id"],)).fetchall())})
+        open_tasks = dict(S.db.execute("SELECT assignee_id, COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma') "
+                                       "GROUP BY assignee_id"))
+        for r in rows:
+            r["roles"] = [tk.ROLES[k] for k in tk.ROLES if k in tk.roles_of(r["c"])]
+            r["tasks"] = open_tasks.get(r["c"]["id"], 0)
         if phone(request):
-            open_tasks = dict(S.db.execute("SELECT assignee_id, COUNT(*) FROM tasks WHERE status IN ('nauja','vykdoma') "
-                                           "GROUP BY assignee_id"))
-            for r in rows:
-                r["roles"] = [tk.ROLES[k] for k in tk.ROLES if k in tk.roles_of(r["c"])]
-                r["tasks"] = open_tasks.get(r["c"]["id"], 0)
             return render("admin_team_m.html", atab="daugiau", rows=rows, deleted=istrinta, admin_subs=S.subs_for(None),
                           today=ctx.now().date())
         return render("admin_cleaners.html", rows=rows, new_pin=naujas_pin, new_pin_for=kam, deleted=istrinta,
@@ -1786,6 +1786,15 @@ def create_app(ctx: Ctx) -> FastAPI:
         for i, _ in rows:
             if i.needs:
                 totals[i.name] = totals.get(i.name, 0) + 1
+        if phone(request):
+            by_prop: dict[str, list] = {}
+            for i, p in rows:
+                by_prop.setdefault(p["listing_id"], []).append(i)
+            pmap = {p["listing_id"]: p for p in props}
+            return render("admin_inventory_m.html", atab="daugiau", by_prop=[(pmap[k], v) for k, v in by_prop.items()],
+                          props=[p for p in props if p["listing_id"] in checked], regions=regions, region=regionas,
+                          totals=sorted(totals.items(), key=lambda kv: -kv[1]), checked=checked, visi=visi,
+                          n_needs=sum(1 for i, _ in rows if i.needs))
         return render("admin_inventory.html", page="inv", rows=rows, props=props, regions=regions, region=regionas,
                       prop=objektas, totals=sorted(totals.items(), key=lambda kv: -kv[1]), checked=checked,
                       visi=visi, short=_short)
@@ -1863,6 +1872,14 @@ def create_app(ctx: Ctx) -> FastAPI:
                FROM tasks t JOIN cleaners c ON c.id=t.assignee_id
                WHERE t.status='atlikta' AND t.done_at >= ? AND t.done_at < ? GROUP BY c.id ORDER BY c.name""",
             (first.isoformat(), nxt.isoformat())))
+        if phone(request):
+            days: dict = {}
+            for r in sorted(rows, key=lambda r: (r.day, r.started or datetime.min.replace(tzinfo=TZ)), reverse=True):
+                days.setdefault(r.day, []).append(r)
+            return render("admin_reports_m.html", atab="daugiau", task_rows=trows, month=first, summary=summary,
+                          days=list(days.items()), tot=report.totals(rows), today=ctx.now().date(),
+                          prev_m=(first - timedelta(days=1)).strftime("%Y-%m"),
+                          next_m=nxt.strftime("%Y-%m") if nxt <= ctx.now().date() else None)
         return render("admin_reports.html", page="reports", task_rows=trows, month=first, summary=summary, rows=rows,
                       tot=report.totals(rows), short=_short,
                       prev_m=(first - timedelta(days=1)).strftime("%Y-%m"), next_m=nxt.strftime("%Y-%m"))
@@ -1884,8 +1901,16 @@ def create_app(ctx: Ctx) -> FastAPI:
         for r in timeoff.upcoming(S.db, today):
             start, end = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
             entries.append((r, jobs_in(r["cleaner_id"], max(start, today), end)))
+        if phone(request):
+            return render("admin_timeoff_m.html", atab="daugiau", entries=entries, cleaners=job_cleaners(),
+                          today=today, past=timeoff_past(today))
         return render("admin_timeoff.html", page="off", entries=entries, cleaners=S.cleaners(), short=_short,
                       lt_date=lt_date)
+
+    def timeoff_past(today: date) -> list:
+        """The last few finished time-off periods (for a phone glance; nothing to do there)."""
+        return list(S.db.execute("SELECT t.*, c.name FROM time_off t JOIN cleaners c ON c.id=t.cleaner_id "
+                                 "WHERE t.end < ? ORDER BY t.end DESC LIMIT 5", (today.isoformat(),)))
 
     @app.post("/admin/nedirba/{tid}/istrinti")
     def admin_time_off_delete(request: Request, tid: int):

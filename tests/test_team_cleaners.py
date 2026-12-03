@@ -184,7 +184,7 @@ def test_delete_needs_confirmation_then_unassigns_and_keeps_history(env):
     c, store, _, ids = env
     as_admin(c)
     page = c.get(f"/admin/valytojos/{ids['asta']}/istrinti").text
-    assert "Ištrinti valytoją Asta?" in page and "nepriskirti" in page
+    assert "Ištrinti Asta iš komandos?" in page and "nepriskirti" in page
     c.post(f"/admin/valytojos/{ids['asta']}/istrinti", data={})  # no confirm -> nothing happens
     assert not store.cleaner(ids["asta"])["deleted"]
 

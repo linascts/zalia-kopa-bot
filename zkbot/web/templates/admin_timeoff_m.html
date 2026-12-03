@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{# Who is off on a phone: each period as a card, the cleanings to hand over with one tap each. #}
+{% block title %}Kas nedirba · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+{% set todo = entries|map(attribute=1)|map('length')|sum %}
+<div class="top">
+  <a class="back" href="/admin/daugiau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Daugiau</a>
+  <div class="hi">Kas nedirba</div>
+  <div class="date">{% if todo %}<b>{{ todo }} valym. reikia perduoti</b>{% elif entries %}Visi valymai perduoti{% else %}Visi dirba{% endif %}</div>
+</div>
+<main>
+  <p class="muted small" style="margin:0 4px 10px">Valytojos pačios pažymi Profilyje, kada nedirbs. Tame pačiame mieste dirbančios gauna pranešimą ir gali valymą perimti pačios, arba perduokite čia.</p>
+  {% for r, jobs in entries %}
+  {% set now_off = r.start <= today.isoformat() %}
+  <section class="card off-card{% if jobs %} needs{% endif %}">
+    <div class="off-head">
+      <span class="av lg">{{ r.name[:1] }}</span>
+      <span class="person-main"><b>{{ r.name }}</b>
+        <span class="person-meta">{{ r.start[5:] }}{% if r.end != r.start %} – {{ r.end[5:] }}{% endif %}{% if now_off %} · <b class="warn-t">nedirba dabar</b>{% endif %}</span></span>
+      <span class="pill {% if r.reason == 'Liga' %}p-problema{% else %}p-vyksta{% endif %}">{{ r.reason }}</span>
+    </div>
+    {% if r.note %}<p class="off-note-t">„{{ r.note }}“</p>{% endif %}
+    {% if jobs %}
+    <div class="off-jobs">
+      {% for j in jobs %}
+      <div class="off-job">
+        {% with lid=j.listing_id, name=j.listing_name, px=40 %}{% include "_thumb.html" %}{% endwith %}
+        <a class="off-job-main" href="/admin/darbas/{{ j.reservation_id }}"><b>{{ j.listing_name|short }}</b><small>{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][j.window_start.weekday()] }} {{ j.window_start.strftime('%m-%d %H:%M') }}</small></a>
+        <button type="button" class="tk2-ch" data-msheet="sh-to-{{ r.id }}" data-assign="/admin/darbas/{{ j.reservation_id }}/valytoja" data-cur="" data-title="{{ j.listing_name|short }}, {{ j.window_start.strftime('%m-%d %H:%M') }}">Perduoti</button>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="ok-line-s">{{ icon("check") }} Valymų tomis dienomis nėra arba jau perduoti</p>
+    {% endif %}
+    <form method="post" action="/admin/nedirba/{{ r.id }}/istrinti" class="off-del" onsubmit="return confirm('Ištrinti šį nedarbo laikotarpį?')"><button class="linkbtn">Ištrinti laikotarpį</button></form>
+  </section>
+
+  <div class="sheet" id="sh-to-{{ r.id }}" role="dialog" aria-label="Kam perduoti"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
+    <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+    <h3>Kam perduoti?<span class="sheet-sub" data-assign-title></span></h3>
+    <form method="post" action="" class="pick-list" data-autosubmit-radio>
+      <input type="hidden" name="back" value="/admin/nedirba">
+      {% for c in cleaners if c.id != r.cleaner_id %}
+      <label class="pl"><input type="radio" name="cleaner_id" value="{{ c.id }}"><span class="av">{{ c.name[:1] }}</span><b>{{ c.name }}<small class="pl-sub">{{ c.region }}</small></b>{{ icon("check", "tick") }}</label>
+      {% endfor %}
+    </form>
+    <p class="hint">Valytoja iškart gaus pranešimą.</p>
+  </div></div>
+  {% else %}
+  <div class="card empty-chat">{{ icon("sun") }}<p>Niekas nepažymėjo, kad nedirbs.</p></div>
+  {% endfor %}
+
+  {% if past %}
+  <div class="lbl">Neseniai</div>
+  <div class="card plist">{% for r in past %}<div class="rep-row"><span class="rep-main"><b>{{ r.name }}</b><small>{{ r.start[5:] }}{% if r.end != r.start %} – {{ r.end[5:] }}{% endif %} · {{ r.reason }}</small></span></div>{% endfor %}</div>
+  {% endif %}
+</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}

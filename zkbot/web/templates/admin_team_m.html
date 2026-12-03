@@ -10,7 +10,7 @@
   <div class="date">{{ rows|selectattr('c.active')|list|length }} dirba{% set off_n = rows|rejectattr('c.active')|list|length %}{% if off_n %} · {{ off_n }} išjungt.{% endif %}</div>
 </div>
 <main class="tasks-m">
-  {% if deleted %}<div class="banner ok" role="status"><b>{{ deleted }}</b> ištrinta. Jos butai ir būsimi valymai liko nepriskirti.</div>{% endif %}
+  {% if deleted %}<div class="banner ok" role="status"><b>{{ deleted }}</b> ištrinta(s) iš komandos. Jo / jos butai, valymai ir užduotys liko nepriskirti.</div>{% endif %}
   {% for r in rows %}{% set c = r.c %}
   <a class="card person{% if not c.active %} off{% endif %}" href="/admin/valytojos/{{ c.id }}">
     <span class="av lg">{{ c.name[:1] }}</span>

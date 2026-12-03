@@ -156,3 +156,8 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 @media (max-width:760px){ table.stack .ml{display:inline;color:var(--soft)} }
 .teampick{display:flex;flex-wrap:wrap;gap:4px 12px;max-width:340px}
 .teampick label{font-weight:400;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.role{display:inline-block;margin:2px 4px 2px 0;padding:2px 9px;border-radius:99px;background:#e7e8d6;color:var(--green);font-size:13px;font-weight:700;white-space:nowrap}
+#push-banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:#fdf0e6;margin:0 0 10px}
+#push-banner[hidden]{display:none}
+#push-banner p{flex:1;min-width:200px}
+#push-banner button{font:inherit;font-weight:700;padding:8px 16px;border-radius:10px;border:0;background:var(--orange,#c4570f);color:#fff;cursor:pointer}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{# Inventory on a phone: what to buy first, then what is short in each apartment, then every apartment. #}
+{% block title %}Inventorius · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+{% set ST = {'out': 'Baigėsi', 'low': 'Mažai', 'short': 'Trūksta', 'ok': 'Gerai', 'unknown': '–'} %}
+<div class="top">
+  <a class="back" href="/admin/daugiau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Daugiau</a>
+  <div class="hi">Inventorius</div>
+  <div class="date">{% if n_needs %}<b>{{ n_needs }} trūksta</b>{% else %}Viskas gerai{% endif %}</div>
+</div>
+<main>
+  {% if regions|length > 1 %}
+  <nav class="regbar" aria-label="Miestas">
+    <a href="/admin/inventorius{% if visi %}?visi=1{% endif %}" class="{% if not region %}on{% endif %}">Visi</a>
+    {% for r in regions %}<a href="/admin/inventorius?regionas={{ r|urlencode }}{% if visi %}&amp;visi=1{% endif %}" class="{% if r == region %}on{% endif %}">{{ r }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+  <div class="seg tseg">
+    <a href="/admin/inventorius{% if region %}?regionas={{ region|urlencode }}{% endif %}" class="{% if not visi %}on{% endif %}">Trūksta</a>
+    <a href="/admin/inventorius?visi=1{% if region %}&amp;regionas={{ region|urlencode }}{% endif %}" class="{% if visi %}on{% endif %}">Visi pažymėti</a>
+  </div>
+
+  {% if totals %}
+  <div class="lbl">Ką nupirkti ar atvežti</div>
+  <div class="card buy">{% for name, n in totals %}<span class="buy-i">{{ name }}<b>×{{ n }}</b></span>{% endfor %}</div>
+  {% endif %}
+
+  {% for p, its in by_prop %}
+  <div class="card inv-pc">
+    <a class="inv-ph" href="/inventorius/{{ p.listing_id }}">{% with lid=p.listing_id, name=p.listing_name, px=40 %}{% include "_thumb.html" %}{% endwith %}
+      <span><b>{{ p.listing_name|short }}</b><small>{{ p.city }}</small></span>{{ icon("chev", "chev") }}</a>
+    {% for i in its %}
+    <div class="inv-it"><span class="ist {{ i.state }}">{{ ST[i.state] }}</span>
+      <span class="inv-n"><b>{{ i.name }}</b><small>{{ i.label }}{% if i.hint %} · {{ i.hint }}{% endif %}{% if i.updated_at %} · {{ i.updated_at.strftime('%m-%d') }}{% if i.who %}, {{ i.who }}{% endif %}{% endif %}</small></span></div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card empty-chat">{{ icon("check") }}<p>{% if checked %}Viskas gerai – niekas nepažymėta kaip trūkstama.{% else %}Nėra butų.{% endif %}</p></div>
+  {% endfor %}
+
+  <div class="lbl">Butai</div>
+  <div class="card plist">
+    {% for p in props %}{% set ck = checked[p.listing_id] %}
+    <div class="prow">
+      {% with lid=p.listing_id, name=p.listing_name, px=40 %}{% include "_thumb.html" %}{% endwith %}
+      <div class="prow-main">
+        <b>{{ p.listing_name|short }}{% if ck[1] %} <i class="mbadge sm">{{ ck[1] }}</i>{% endif %}</b>
+        <small class="muted">{% if ck[0] %}Pažymėta {{ ck[0].strftime('%m-%d %H:%M') }}{% else %}Dar niekada nežymėta{% endif %}</small>
+        <div class="prow-btns">
+          <a class="pchip" href="/inventorius/{{ p.listing_id }}">{{ icon("package") }}Likučiai</a>
+          <a class="pchip" href="/admin/inventorius/{{ p.listing_id }}">{{ icon("pencil") }}Ką skaičiuoti</a>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}
