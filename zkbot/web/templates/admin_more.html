@@ -6,6 +6,16 @@
 {% set bell_url = '/admin/pranesimai' %}
 <header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Valdymas</h1>{% include "_bell.html" %}</div></header>
 <main>
+  {% if scope and scope.can %}
+  <h2 class="lbl">Rodyti butus</h2>
+  <div class="card scope-card">
+    <div class="seg two-way" role="radiogroup" aria-label="Kuriuos butus rodyti">
+      <a href="/admin/apimtis?v=visi&amp;back=/admin/daugiau" class="{% if not scope.on %}on{% endif %}" role="radio" aria-checked="{{ 'false' if scope.on else 'true' }}">{{ icon("users") }} Visi</a>
+      <a href="/admin/apimtis?v=mano&amp;back=/admin/daugiau" class="{% if scope.on %}on{% endif %}" role="radio" aria-checked="{{ 'true' if scope.on else 'false' }}">{{ icon("user") }} Tik mano</a>
+    </div>
+    <p class="hint">„Tik mano“: Lentoje, Kalendoriuje, Užduotyse ir Pokalbiuose matote tik butus, kuriuos prižiūrite (ir tuos, kurių niekas neprižiūri). Kas prižiūri – nustatoma skiltyje Objektai.</p>
+  </div>
+  {% endif %}
   <h2 class="lbl">Komanda</h2>
   <nav class="card menu">
     <a href="/admin/valytojos">{{ icon("users") }}<span>Komanda ir PIN kodai</span>{{ icon("chev", "chev") }}</a>

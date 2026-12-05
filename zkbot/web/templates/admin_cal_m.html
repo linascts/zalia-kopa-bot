@@ -5,7 +5,7 @@
 {% block head %}<link rel="stylesheet" href="/static/calendar.css?v={{ v }}"><link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
 {% block bodyclass %}has-tabs cal-page adm cs-{{ cal_style }}{% endblock %}
 {% block body %}
-{% set bell_url = '/admin/pranesimai' %}{% set scope_in_bar = true %}
+{% set bell_url = '/admin/pranesimai' %}
 <header class="calbar" id="appbar">
   <h1><span id="cal-month" aria-live="polite">{{ MONTHS_NOM[today.month - 1] }} {{ today.year }}</span></h1>
   <a class="help" href="#legend" data-sheet="legend" aria-label="Ką reiškia ženklai?">?</a>
@@ -15,8 +15,7 @@
   {% include "_bell.html" %}
 </header>
 <nav class="calfilter" aria-label="Ką rodyti">
-  {% if scope and scope.can %}<a class="scope-tg inbar{% if scope.on %} on{% endif %}" href="/admin/apimtis?v={{ 'visi' if scope.on else 'mano' }}&amp;back={{ scope.back|urlencode }}"
-     aria-label="{% if scope.on %}Rodomi tik mano butai. Rodyti visus{% else %}Rodomi visi butai. Rodyti tik mano{% endif %}">{{ icon("user" if scope.on else "users") }}<span>{{ "Mano" if scope.on else "Visi" }}</span></a>{% endif %}
+  {% if scope and scope.on %}<a class="scope-pill" href="/admin/apimtis?v=visi&amp;back={{ scope.back|urlencode }}" aria-label="Rodomi tik mano butai. Rodyti visus">{{ icon("user") }} Tik mano {{ icon("x") }}</a>{% endif %}
   <div class="seg">{% for k, l in [("visi", "Viskas"), ("valymai", "Valymai"), ("uzduotys", "Užduotys")] %}<a href="/admin/kalendorius?rodyti={{ k }}&regionas={{ region|urlencode }}" class="{% if rodyti == k %}on{% endif %}" {% if rodyti == k %}aria-current="true"{% endif %}>{{ l }}</a>{% endfor %}</div>
   {% if regions %}<div class="seg">{% for r in [""] + regions %}<a href="/admin/kalendorius?rodyti={{ rodyti }}&regionas={{ r|urlencode }}" class="{% if region == r %}on{% endif %}">{{ r or "Visi" }}</a>{% endfor %}</div>{% endif %}
 </nav>

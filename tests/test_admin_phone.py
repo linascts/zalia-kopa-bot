@@ -278,12 +278,14 @@ def test_admins_switch_between_my_apartments_and_all(env):
     chat.add(store.db, "A", store.get("A").cleaner_id, "Žinutė iš Kauno", None, NOW)
     chat.add(store.db, "B", store.get("B").cleaner_id, "Žinutė iš Vilniaus", None, NOW)
     page = c.get("/admin/uzduotys", headers=IPHONE).text
-    assert "Aistės bute" in page and "Lino bute" in page and 'class="scope-tg"' in page   # everything by default
+    assert "Aistės bute" in page and "Lino bute" in page and "scope-hint" not in page   # everything by default
+    more = c.get("/admin/daugiau", headers=IPHONE).text   # the switch lives in Daugiau
+    assert "Rodyti butus" in more and "/admin/apimtis?v=mano" in more
     # one tap: only mine
     r = c.get("/admin/apimtis?v=mano&back=/admin/uzduotys", follow_redirects=False)
     assert r.headers["location"] == "/admin/uzduotys"
     page = c.get("/admin/uzduotys", headers=IPHONE).text
-    assert "Lino bute" in page and "Aistės bute" not in page and 'class="scope-tg on"' in page
+    assert "Lino bute" in page and "Aistės bute" not in page and "scope-tg" not in page
     assert 'class="scope-hint"' in page and "Kitų administratorių: <b>1</b>" in page   # it says something is hidden
     assert 'Užduotys</span><i class="tab-badge" aria-label="1">' in page and 'aria-label="1">1</i>' in page
     inbox = c.get("/admin/pokalbiai", headers=IPHONE).text
