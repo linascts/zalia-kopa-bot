@@ -70,6 +70,24 @@
     try { (+un ? navigator.setAppBadge(+un) : navigator.clearAppBadge()).catch(() => {}); } catch (e) {}
   }
 
+  // ---- iOS 26: after the keyboard (or a redirect) the visual viewport can stay shifted, and the
+  // bottom bar floats up mid-screen. Keep bottom-fixed things on the visible bottom edge. ----
+  const vv = window.visualViewport;
+  if (vv) {
+    const typing = () => { const a = document.activeElement; return a && a.matches('input:not([type=radio]):not([type=checkbox]), textarea, select'); };
+    let raf = 0;
+    const fixBottom = () => {
+      raf = 0;
+      const d = typing() ? 0 : Math.round(vv.offsetTop + vv.height - window.innerHeight);
+      document.documentElement.style.setProperty('--vv-shift', Math.abs(d) > 1 && Math.abs(d) < 400 ? d + 'px' : '0px');
+    };
+    const queue = () => { if (!raf) raf = requestAnimationFrame(fixBottom); };
+    vv.addEventListener('resize', queue); vv.addEventListener('scroll', queue);
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('pageshow', queue); document.addEventListener('focusout', () => setTimeout(queue, 350));
+    queue();
+  }
+
   // ---- motion helpers: entry animation plays once; quick dim when leaving a page ----
   const root = document.documentElement;
   setTimeout(() => root.classList.add('settled'), 700);

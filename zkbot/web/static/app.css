@@ -742,3 +742,5 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   background: var(--orange-soft); color: var(--ink); text-decoration: none; font-size: 17px; }
 .free-next > .ic:first-child { color: var(--orange); width: 22px; height: 22px; }
 .free-next span { flex: 1; } .free-next .chev { width: 18px; height: 18px; color: var(--soft); }
+/* iOS 26 visual-viewport drift (set by app.js): bottom-fixed bars follow the visible bottom edge */
+.tabs, .fab { translate: 0 var(--vv-shift, 0px); }
