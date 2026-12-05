@@ -493,3 +493,9 @@ details.more .tfield { margin-top: 4px; }
 .pchip.adm.me { background: var(--green-soft); }
 .scope-tg.inbar { margin: 0; background: var(--paper); color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); align-self: center; }
 .scope-tg.inbar.on { background: var(--green2); color: #fff; box-shadow: none; }
+.scope-hint { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--green-soft);
+  color: var(--ink); text-decoration: none; font-size: 14px; }
+.scope-hint > .ic, .scope-hint > svg { width: 20px; height: 20px; flex: none; color: var(--green2); }
+.scope-hint span { flex: 1; min-width: 0; }
+.scope-hint .sh-go { flex: none; color: var(--green2); white-space: nowrap; }
+.inbox .scope-hint { margin: 10px 16px 6px; }

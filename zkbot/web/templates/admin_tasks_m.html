@@ -51,6 +51,7 @@
     <a href="/admin/uzduotys" class="{% if not done %}on{% endif %}">Atviros</a>
     <a href="/admin/uzduotys?busena=atliktos" class="{% if done %}on{% endif %}">Atliktos</a>
   </div>
+  {% if not done %}{% include "_scope_hint.html" %}{% endif %}
   {% for key, title, cs in sections %}
   <section class="tsec" data-sec="{{ key }}"{% if not cs %} hidden{% endif %}>
     {% if title %}<h2 class="grp sm">{{ title }} <i class="cnt" data-n>{{ cs|length }}</i></h2>{% endif %}

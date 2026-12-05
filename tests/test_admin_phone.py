@@ -284,6 +284,7 @@ def test_admins_switch_between_my_apartments_and_all(env):
     assert r.headers["location"] == "/admin/uzduotys"
     page = c.get("/admin/uzduotys", headers=IPHONE).text
     assert "Lino bute" in page and "Aistės bute" not in page and 'class="scope-tg on"' in page
+    assert 'class="scope-hint"' in page and "Kitų administratorių: <b>1</b>" in page   # it says something is hidden
     assert 'Užduotys</span><i class="tab-badge" aria-label="1">' in page and 'aria-label="1">1</i>' in page
     inbox = c.get("/admin/pokalbiai", headers=IPHONE).text
     assert "Žinutė iš Vilniaus" in inbox and "Žinutė iš Kauno" not in inbox

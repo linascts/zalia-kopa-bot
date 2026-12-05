@@ -1112,9 +1112,12 @@ def create_app(ctx: Ctx) -> FastAPI:
                           "text": r["last_text"] or ("Nuotrauka" if r["last_photo"] else ""), "photo": bool(r["last_photo"]),
                           "at": datetime.fromisoformat(r["last_at"])})
         mine = my_listings(request)
+        hidden = 0
         if mine is not None:
             me = admin_person(request)
+            n_all = len(items)
             items = [i for i in items if rid_in_scope(i["rid"], mine, me)]
+            hidden = n_all - len(items)
         counts = {"visi": len(items), "neskaityti": sum(1 for i in items if i["unread"]),
                   "valymai": sum(1 for i in items if i["kind"] == "job"), "uzduotys": sum(1 for i in items if i["kind"] == "task")}
         if rodyti == "neskaityti":
@@ -1127,7 +1130,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             i["q"] = " ".join([*(str(i.get(k) or "") for k in ("title", "who", "place")), (said.get(i["rid"]) or i["text"] or "")[:4000]]).lower()
         who_opts = sorted({i["who"] for i in items if i.get("who")}, key=lambda w: (w == "nepriskirta", w))
         return render("admin_inbox_m.html", atab="pokalbiai", items=items, counts=counts, rodyti=rodyti,
-                      who_opts=who_opts, today=ctx.now().date())
+                      who_opts=who_opts, hidden=hidden, today=ctx.now().date())
 
     @app.get("/admin/pokalbiai/{rid}")
     def admin_chat_page(request: Request, rid: str):
@@ -2279,7 +2282,9 @@ def create_app(ctx: Ctx) -> FastAPI:
         people = task_people()
         me = admin_person(request)
         mine = my_listings(request)
-        open_all = [x for x in tk.listing(S.db, open_only=True, limit=500) if task_in_scope(x, mine, me)]
+        every = tk.listing(S.db, open_only=True, limit=500)
+        open_all = [x for x in every if task_in_scope(x, mine, me)]
+        hidden = len(every) - len(open_all)   # "Mano" is on: other administrators' open tasks
         known = {p["id"] for p in people}
         extra = {x.assignee_id: x.assignee for x in open_all if x.assignee_id and x.assignee_id not in known}
         done = busena == "atliktos"
@@ -2316,7 +2321,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                    [(str(k), v) for k, v in extra.items()] + \
                    ([("ext", "Išoriniai specialistai")] if any(x.ext_name for x in rows) else [])
         today = ctx.now().date()
-        return render("admin_tasks_m.html", atab="uzduotys", sections=sections, chips=chips, counts=counts, kas=kas,
+        return render("admin_tasks_m.html", atab="uzduotys", sections=sections, chips=chips, counts=counts, kas=kas, hidden=hidden,
                       who_opts=who_opts, done=done, people=people, me=me, props=S.listings(), pre=pre, short=_short, today=today,
                       new_days=day_opts("", today), times=[f"{h:02d}:{m}" for h in range(7, 23) for m in ("00", "30")],
                       unread=dict(S.db.execute("SELECT reservation_id, COUNT(*) FROM messages WHERE cleaner_id IS NOT NULL "

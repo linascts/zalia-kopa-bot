@@ -1,0 +1,4 @@
+{# "Mano" is on and something is left out: say so, with one tap back to everything. #}
+{% if scope and scope.on and hidden %}
+<a class="scope-hint" href="/admin/apimtis?v=visi&amp;back={{ scope.back|urlencode }}">{{ icon("users") }}<span>Rodomi tik jūsų butai. Kitų administratorių: <b>{{ hidden }}</b></span><b class="sh-go">Rodyti visus</b></a>
+{% endif %}

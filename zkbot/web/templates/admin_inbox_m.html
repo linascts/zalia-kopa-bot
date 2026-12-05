@@ -23,6 +23,7 @@
     </select></span>{% endif %}</label>
 </div>
 <main class="inbox">
+  {% include "_scope_hint.html" %}
   {% for i in items %}
   <a class="conv{% if i.unread %} unread{% endif %}{% if i.done %} done{% endif %}" href="/admin/pokalbiai/{{ i.rid }}" data-q="{{ i.q }}" data-who="{{ i.who }}">
     <span class="conv-av">{% if i.lid %}{% with lid=i.lid, name=i.place if i.kind == "task" else i.title, px=52 %}{% include "_thumb.html" %}{% endwith %}{% else %}<span class="thumb" style="--t:52px"><i>{{ icon("note") }}</i></span>{% endif %}
