@@ -304,3 +304,17 @@ def test_admins_switch_between_my_apartments_and_all(env):
     c.get("/admin/apimtis?v=visi&back=/admin")
     # an outside address is never a redirect target
     assert c.get("/admin/apimtis?v=mano&back=https://kitur.lt", follow_redirects=False).headers["location"] == "/admin"
+
+
+def test_cancelled_cleaning_stays_faintly_in_admin_calendar(env):
+    c, store, _ = env
+    guesty(store)
+    admin(c)
+    store.db.execute("UPDATE jobs SET status='atsaukta' WHERE reservation_id='B'"); store.db.commit()
+    page = c.get("/admin/kalendorius", headers=IPHONE).text
+    assert "c2-mk st-atsaukta" in page and "Atšauktas valymas" in page
+    assert 'href="/admin/darbas/B"' in page
+    # the cleaners' own calendar doesn't show it
+    c.get("/atsijungti")
+    c.post("/prisijungti", data={"pin": "1937"})
+    assert "st-atsaukta" not in c.get("/kalendorius").text

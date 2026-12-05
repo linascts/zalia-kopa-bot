@@ -37,11 +37,11 @@
      aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}">{% if admin_names and not b.cut_left and cal_style not in ('ramus', 'juosta') %}{% with ch=b.stay.channel %}{% include "_ch_badge.html" %}{% endwith %}{% endif %}<span class="bl">{{ b.label }}</span></a>
   {%- endfor %}
   {%- for m in r.markers %}
-  {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas'}.get(m.status, '') %}
+  {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas', 'atsaukta': 'atšauktas'}.get(m.status, '') %}
   <{{ 'a' if m.url else 'span' }} class="c2-mk st-{{ m.status }}{% if m.fast %} fast{% endif %}{% if not r.mine %} theirs{% endif %}{% if m.label == 'nepriskirta' %} free{% endif %}"
      {% if m.url %}href="{{ m.url }}"{% endif %} style="left:calc(var(--w) * {{ m.day_index }})"
      data-pk="clean" data-t="{{ m.time }}" data-d="{{ chunk.cols[m.day_index].day.isoformat() if 0 <= m.day_index < chunk.cols|length else '' }}" data-st="{{ m.status }}"
-     data-pt="Valymas{% if m.label and m.label != 'nepriskirta' %} · {{ m.label }}{% elif m.label %} · nepriskirta{% endif %}" data-ps="{{ m.time }}{% if what %} · {{ what }}{% endif %}{% if m.fast %} · svečiai atvyksta tą pačią dieną{% endif %}"
+     data-pt="{% if m.status == 'atsaukta' %}Atšauktas valymas{% else %}Valymas{% endif %}{% if m.label and m.label != 'nepriskirta' %} · {{ m.label }}{% elif m.label %} · nepriskirta{% endif %}" data-ps="{{ m.time }}{% if what %} · {{ what }}{% endif %}{% if m.fast %} · svečiai atvyksta tą pačią dieną{% endif %}"
      data-who="{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% elif m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% endif %}"
      {% if m.label %}title="Valo: {{ m.label }}"{% endif %}
      aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, valo: {{ m.label }}{% endif %}">

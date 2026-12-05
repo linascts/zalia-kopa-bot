@@ -127,7 +127,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
           marker_label: Callable[[Job], str] | None = None,
           planned_from: date | None = None, planned_url: Callable[[Stay], str | None] | None = None,
           clip_right: bool = True, tasks: Iterable[dict] = (), occupancy_only: bool = False,
-          label_all: bool = False) -> tuple[list[Col], list[Row]]:
+          label_all: bool = False, show_cancelled: bool = False) -> tuple[list[Col], list[Row]]:
     """`listings` rows need listing_id, listing_name, city. Jobs give the broom markers.
 
     With `mine_ids`, rows for those listings come first (mine=True) and every other
@@ -157,6 +157,17 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             if url or label:
                 fast = bool(j.next_reservation_id and j.window_end.date() == j.window_start.date())
                 row.markers.append(Marker(j, x, url, label, f"{j.window_start:%H:%M}", j.status, fast))
+
+    # Cancelled cleanings (admin): a faint mark where one was, unless a live one sits on the same day
+    if show_cancelled:
+        for j in jobs:
+            row = rows.get(j.listing_id)
+            x = (j.window_start.date() - start).days + 0.5
+            if (j.status != "atsaukta" or not row or not 0 <= x <= days
+                    or any(m.day_index == x for m in row.markers)):
+                continue
+            label = marker_label(j) if (marker_label and j.cleaner_id) else ""
+            row.markers.append(Marker(j, x, job_url(j), label, f"{j.window_start:%H:%M}", "atsaukta", False))
 
     for st in stays:
         row = rows.get(st.listing_id)

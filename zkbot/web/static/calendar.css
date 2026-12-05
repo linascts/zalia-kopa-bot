@@ -264,3 +264,8 @@
 .pk-task.free{background:var(--paper,#fff);color:var(--orange,#c4570f);box-shadow:inset 0 0 0 2.5px var(--orange,#c4570f)}
 .pk-task.st-atlikta{background:var(--green2,#5b6139)}
 .pk-task svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* a cancelled cleaning (admin): only a faint trace that one was there */
+.c2-mk.st-atsaukta{opacity:.35;filter:grayscale(1)}
+.c2-mk.st-atsaukta .chip{background:transparent;color:var(--soft);box-shadow:none;border:2px dashed var(--soft)}
+.c2-mk.st-atsaukta .chip .who{background:var(--soft)}
+.pk-clean.st-atsaukta{opacity:.55;box-shadow:none;border:2px dashed var(--line,#ccc);color:var(--soft,#666);text-decoration:line-through}

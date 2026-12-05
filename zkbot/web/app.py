@@ -1429,9 +1429,9 @@ def create_app(ctx: Ctx) -> FastAPI:
         lo = datetime.combine(start, dtime(0), tzinfo=TZ)
         hi = lo + timedelta(days=CHUNK)
         stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=S.expand(ids)))
-        jobs = S.jobs_between(lo, hi) if rodyti != "uzduotys" else []
+        jobs = S.jobs_between(lo, hi, include_cancelled=True) if rodyti != "uzduotys" else []
         marks = task_marks(lambda x: True, lambda x: f"/admin/uzduotys/{x.id}") if rodyti != "valymai" else []
-        cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of,
+        cols, rows = cal.build(listings, stays, jobs, start, today=today, region_of=region_of, show_cancelled=True,
                          job_url=lambda j: f"/admin/darbas/{j.reservation_id}", tasks=marks, days=CHUNK,
                          marker_label=lambda j: names.get(j.cleaner_id, "nepriskirta") if j.cleaner_id else "nepriskirta",
                          label_all=True, clip_right=False, occupancy_only=rodyti == "uzduotys",
