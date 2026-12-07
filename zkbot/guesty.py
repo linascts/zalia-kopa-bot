@@ -10,8 +10,9 @@ Two Guesty limits shape this module:
   tokens (the website uses the same pool). On HTTP 429 we wait for Retry-After
   and try again a few times.
 
-This client only issues GET requests against Guesty data. It never changes
-anything in Guesty.
+The client reads Guesty data. Its one write: an owner's own stay, once the
+admin approves it in the app, is created in Guesty as an owner reservation
+(and canceled there if the owner or admin cancels it). Nothing else is changed.
 """
 
 from __future__ import annotations
@@ -134,6 +135,27 @@ class GuestyClient:
         resp.raise_for_status()
         raise RuntimeError("Guesty kept answering 429 Too Many Requests")
 
+    def send(self, method: str, path: str, body: dict[str, Any]) -> Any:
+        """A write (POST/PUT). Used only for owner reservations, see the module notes.
+        Never retried on errors other than 429, so a stay can't be created twice."""
+        for attempt in range(5):
+            resp = self._http.request(
+                method, f"{API_BASE}{path}", json=body,
+                headers={"Authorization": f"Bearer {self.access_token()}",
+                         "Accept": "application/json", "Content-Type": "application/json"},
+            )
+            if resp.status_code == 429:
+                wait = float(resp.headers.get("Retry-After", 2 ** attempt))
+                self._sleep(min(wait, 60))
+                continue
+            if resp.status_code >= 400:
+                raise GuestyWriteError(resp.status_code, _error_text(resp))
+            try:
+                return resp.json()
+            except ValueError:
+                return {}
+        raise GuestyWriteError(429, "Guesty kept answering 429 Too Many Requests")
+
     def _paged(self, path: str, params: dict[str, Any]) -> Iterator[dict[str, Any]]:
         skip = 0
         while True:
@@ -211,6 +233,58 @@ class GuestyClient:
             if not results or len(results) < PAGE_SIZE or more is False or (total is not None and skip >= total):
                 return out
 
+    # ---- owner reservations (the only writes) ---------------------------
+
+    def listing_owner_ids(self, listing_id: str) -> list[str]:
+        """Guesty owners of a listing (largest share first)."""
+        body = self.get(f"/owners/listings/{listing_id}/ownerships")
+        rows = body.get("ownerships", []) if isinstance(body, dict) else []
+        rows = sorted((r for r in rows if r.get("ownerId")), key=lambda r: -float(r.get("share") or 0))
+        return [str(r["ownerId"]) for r in rows]
+
+    def create_owner_reservation(self, listing_id: str, check_in: str, check_out: str, guests: int,
+                                 note: str = "", owner_id: str | None = None) -> str:
+        """Create a confirmed owner reservation; returns Guesty's reservation ID."""
+        owner = owner_id or next(iter(self.listing_owner_ids(listing_id)), None)
+        if not owner:
+            raise GuestyWriteError(0, "Guesty šiam butui nepriskirtas savininkas (Owners)")
+        body: dict[str, Any] = {
+            "listingId": listing_id,
+            "checkInDateLocalized": check_in,
+            "checkOutDateLocalized": check_out,
+            "source": "owner",
+            "guestsCount": max(1, guests),
+            "numberOfGuests": {"numberOfAdults": max(1, guests)},
+            "creationInfo": {"owner": {"_id": owner}},
+        }
+        if note.strip():
+            body["notes"] = {"other": note.strip()[:500]}
+        res = self.send("POST", "/reservations-v3/owner/confirmed", body)
+        rid = (res or {}).get("reservationId") or (res or {}).get("_id")
+        if not rid:
+            raise GuestyWriteError(0, "Guesty negrąžino rezervacijos ID")
+        return str(rid)
+
+    def cancel_reservation(self, reservation_id: str, by: str = "OWNER") -> None:
+        self.send("PUT", f"/reservations-v3/{reservation_id}/status", {"status": "canceled", "canceledBy": by})
+
+
+class GuestyWriteError(RuntimeError):
+    def __init__(self, status: int, message: str):
+        super().__init__(f"{status}: {message}" if status else message)
+        self.status, self.message = status, message
+
+
+def _error_text(resp: Any) -> str:
+    try:
+        body = resp.json()
+    except ValueError:
+        return (resp.text or "")[:200]
+    err = body.get("error") if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        return str(err.get("message") or err)[:200]
+    return str(err or body.get("message") if isinstance(body, dict) else body)[:200]
+
 
 def _num(v: Any) -> float:
     try:
@@ -229,6 +303,8 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
     rid = r.get("_id") or r.get("reservationId")
     if not (rid and lid and len(ci) == 10 and len(co) == 10):
         return None
+    if str(r.get("source") or "").lower() in ("owner", "owner-guest"):
+        return None  # the owner's own stays earn nothing; they are shown in the calendar instead
     channel_fee = m.get("hostServiceFeeIncTax")
     if channel_fee in (None, ""):
         channel_fee = m.get("hostServiceFee")

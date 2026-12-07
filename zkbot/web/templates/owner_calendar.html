@@ -57,7 +57,7 @@
       <label>Kiek žmonių<select name="svieciai" class="off-note">{% for n in range(1, 9) %}<option>{{ n }}</option>{% endfor %}</select></label>
       <label>Pastaba administracijai<textarea name="pastaba" rows="2" class="off-note" placeholder="Pvz. atvyksime vakare, reikės papildomos patalynės"></textarea></label>
       {% if preview %}<p class="muted small">Peržiūros režimas: užklausa nesiunčiama.</p>{% else %}<button class="big">{{ icon("send") }} Siųsti užklausą</button>{% endif %}
-      <p class="muted small" style="margin:0">Administracija patvirtins ir užblokuos šias datas Guesty, kad jų neužsakytų svečiai.</p>
+      <p class="muted small" style="margin:0">Administracijai patvirtinus, šios datos automatiškai užblokuojamos Guesty, kad jų neužsakytų svečiai.</p>
     </form>
   </div>
 </div>

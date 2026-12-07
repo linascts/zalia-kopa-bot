@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
 from .. import owners as ow
 from .. import tasks as tk
@@ -358,9 +359,10 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         if not is_owner(c) or not b or b["person_id"] != c["id"] or b["status"] not in ow.ACTIVE_BOOKING:
             raise HTTPException(404)
         ow.set_booking_status(S.db, bid, "atsaukta", ctx.now())
+        problem = cancel_in_guesty(b, "OWNER")
         h.notify_now(None, f"Savininkas atšaukė rezervaciją: {c['name']}",
                      f"{h.prop_name(b['listing_id'])}\n{b['start'][5:]} – {b['end'][5:]}"
-                     + (" (jei įvesta Guesty, atšaukite ir ten)" if b["status"] == "patvirtinta" else ""),
+                     + (f"\nGuesty neatšaukta, atšaukite ten: {problem}" if problem else ""),
                      "/admin/savininkai/rezervacijos", f"own-book-{bid}")
         return RedirectResponse(f"/savininkas/kalendorius?butas={b['listing_id']}", status_code=303)
 
@@ -428,14 +430,32 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         return RedirectResponse(f"/savininkas/uzduotys/{tid}", status_code=303)
 
     # ---- admin: the owners' own stays -----------------------------------------------------
+    def cancel_in_guesty(b, by: str) -> str:
+        """Cancel the booking's Guesty owner reservation, if one was made. Returns a problem or ''."""
+        gid = b["guesty_id"] if "guesty_id" in b.keys() else ""
+        if not gid or not ctx.guesty_writer:
+            return ""
+        try:
+            ctx.guesty_writer.cancel_reservation(gid, by)
+        except Exception as e:
+            msg = str(e) or e.__class__.__name__
+            ow.set_booking_guesty(S.db, b["id"], gid, f"Neatšaukta Guesty: {msg}")
+            S.log(None, None, f"savininko rezervacija {b['id']}: Guesty atšaukimo klaida {msg}")
+            return msg
+        ow.set_booking_guesty(S.db, b["id"], gid, "")
+        S.log(None, None, f"savininko rezervacija {b['id']}: atšaukta Guesty {gid}")
+        ctx.sync_now()
+        return ""
+
     @app.get("/admin/savininkai/rezervacijos")
-    def admin_owner_bookings(request: Request):
+    def admin_owner_bookings(request: Request, klaida: int | None = None):
         h.admin_guard(request)
         today = ctx.now().date()
         rows = ow.bookings(S.db, None, today - timedelta(days=1), today + timedelta(days=800), active_only=False)
         people = {r["person_id"]: (S.cleaner(r["person_id"]) or {"name": "?"})["name"] for r in rows}
         return render("admin_owner_bookings.html", page="owners", rows=rows, people=people, pname=h.prop_name,
-                      BOOKING_STATUS=ow.BOOKING_STATUS, today=today)
+                      BOOKING_STATUS=ow.BOOKING_STATUS, today=today, klaida=klaida,
+                      to_guesty=ctx.guesty_writer is not None)
 
     @app.post("/admin/savininkai/rezervacijos/{bid}")
     async def admin_owner_booking_decide(request: Request, bid: int):
@@ -446,16 +466,33 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         form = await request.form()
         what = str(form.get("veiksmas") or "")
         note = str(form.get("pastaba") or "")
-        status = {"patvirtinti": "patvirtinta", "atmesti": "atmesta"}.get(what)
+        status = {"patvirtinti": "patvirtinta", "be_guesty": "patvirtinta", "atmesti": "atmesta"}.get(what)
         if not status or b["status"] not in ow.ACTIVE_BOOKING:
             raise HTTPException(400)
+        if status == "patvirtinta" and b["status"] != "patvirtinta":
+            writer = ctx.guesty_writer
+            if writer and what == "patvirtinti":
+                try:
+                    gid = await run_in_threadpool(writer.create_owner_reservation, b["listing_id"], b["start"],
+                                                  b["end"], int(b["guests"]), b["note"])
+                except Exception as e:   # leave it waiting; the admin sees why and can retry
+                    S.log(None, None, f"savininko rezervacija {bid}: Guesty klaida {e}")
+                    ow.set_booking_guesty(S.db, bid, "", str(e) or e.__class__.__name__)
+                    return RedirectResponse(f"/admin/savininkai/rezervacijos?klaida={bid}", status_code=303)
+                ow.set_booking_guesty(S.db, bid, gid, "")
+                S.log(None, None, f"savininko rezervacija {bid}: sukurta Guesty {gid}")
+                ctx.sync_now()
+        problem = ""
+        if status == "atmesta":
+            problem = await run_in_threadpool(cancel_in_guesty, b, "HOST")
         ow.set_booking_status(S.db, bid, status, ctx.now(), note)
         a = date.fromisoformat(b["start"])
         title = "Jūsų rezervacija patvirtinta" if status == "patvirtinta" else "Rezervacija nepatvirtinta"
         h.notify_now(b["person_id"], title, f"{h.prop_name(b['listing_id'])}\n{b['start'][5:]} – {b['end'][5:]}"
                      + (f"\n{note.strip()}" if note.strip() else ""),
                      f"/savininkas/kalendorius?butas={b['listing_id']}&nuo={a:%Y-%m}", f"own-book-{bid}")
-        return RedirectResponse("/admin/savininkai/rezervacijos", status_code=303)
+        return RedirectResponse("/admin/savininkai/rezervacijos" + (f"?klaida={bid}" if problem else ""),
+                                status_code=303)
 
     # ---- admin: owners and terms ----------------------------------------------------------
     @app.get("/admin/savininkai")

@@ -99,6 +99,10 @@ def setup(db: sqlite3.Connection) -> None:
             decided_at TEXT
         );
         CREATE INDEX IF NOT EXISTS owner_bookings_l ON owner_bookings (listing_id, start);""")
+    cols = {r[1] for r in db.execute("PRAGMA table_info(owner_bookings)")}
+    for name in ("guesty_id", "guesty_error"):   # the owner reservation created in Guesty on approval
+        if name not in cols:
+            db.execute(f"ALTER TABLE owner_bookings ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
     db.commit()
 
 
@@ -250,6 +254,11 @@ def set_booking_status(db: sqlite3.Connection, bid: int, status: str, now: datet
     assert status in BOOKING_STATUS
     db.execute("UPDATE owner_bookings SET status=?, decided_at=?, admin_note=? WHERE id=?",
                (status, now.isoformat(timespec="seconds"), admin_note.strip()[:300], bid))
+    db.commit()
+
+
+def set_booking_guesty(db: sqlite3.Connection, bid: int, guesty_id: str, error: str = "") -> None:
+    db.execute("UPDATE owner_bookings SET guesty_id=?, guesty_error=? WHERE id=?", (guesty_id, error[:300], bid))
     db.commit()
 
 

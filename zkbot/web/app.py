@@ -117,6 +117,7 @@ class Ctx:
         self.admin_password, self.vapid_public = admin_password, vapid_public
         self.send_push, self.sync_now, self.now = send_push, sync_now, now
         self.secure_cookies = secure_cookies
+        self.guesty_writer = None   # creates/cancels owner reservations in Guesty (set by server.build)
         self.photo_dir = data_dir / "photos"
         self.photo_dir.mkdir(parents=True, exist_ok=True)
         self.failures: dict[str, list[float]] = defaultdict(list)

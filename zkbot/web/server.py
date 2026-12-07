@@ -170,6 +170,7 @@ def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str,
 
     ctx = Ctx(LocalStore(settings.db_path), data, secret_path.read_bytes(), admin_password,
               vapid.public_key_b64, pusher, scheduler.request_sync, secure_cookies=secure_cookies)
+    ctx.guesty_writer = getattr(fetch, "owner_stays", None)
     app = create_app(ctx)
 
     # One address for everyone: push subscriptions and the home-screen app belong to a
