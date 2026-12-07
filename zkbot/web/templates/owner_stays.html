@@ -1,0 +1,30 @@
+{% extends "owner_base.html" %}
+{% block otitle %}Rezervacijos{% endblock %}
+{% block heading %}Rezervacijos{% endblock %}
+{% block main %}
+{% include "_own_month.html" %}
+<p class="muted small own-note">Rezervacijos, kurių išvykimas šį mėnesį. Svečių duomenys nerodomi.</p>
+{% for r in rows %}
+<section class="card own-stay">
+  <div class="os-top"><b>{{ r.ci.strftime("%m-%d") }} – {{ r.co.strftime("%m-%d") }}</b><span>{{ r.nights }} nakv. · {{ r.channel }}</span>{% if r.future %}<i class="pill p-plan">Būsima</i>{% endif %}</div>
+  {% if aps|length > 1 %}<div class="muted small">{{ r.apt|short }}</div>{% endif %}
+  <div class="os-grid">
+    <span>Svečias sumokėjo</span><b>{{ eur(r.gross) }}</b>
+    <span>Po kanalo komisinių</span><b>{{ eur(r.income) }}</b>
+    <span>Valymas</span><b>{{ eur(-r.cleaning) }}</b>
+    <span>Administravimas</span><b>{{ eur(-r.fee) }}</b>
+    <span class="os-net">Jums</span><b class="os-net">{{ eur(r.net) }}</b>
+  </div>
+</section>
+{% else %}
+<section class="card own-empty">{{ icon("calendar") }}<p>Šį mėnesį išvykstančių svečių nėra.</p></section>
+{% endfor %}
+{% if rows %}
+<section class="card">
+  <div class="row"><span>Iš viso nakvynių</span><b>{{ tot.nights }}</b></div>
+  <div class="row"><span>Svečiai sumokėjo</span><b>{{ eur(tot.gross) }}</b></div>
+  <div class="row"><span>Jums (prieš kitas išlaidas)</span><b class="own-strong">{{ eur(tot.net) }}</b></div>
+</section>
+<p class="muted small own-note">Kitos mėnesio išlaidos (priemonės, remontas) matomos skiltyje Apžvalga.</p>
+{% endif %}
+{% endblock %}

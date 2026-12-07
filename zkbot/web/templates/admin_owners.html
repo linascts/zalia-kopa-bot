@@ -1,0 +1,24 @@
+{% extends "admin_base.html" %}{% block main %}
+<h1>Savininkai</h1>
+<p class="note" style="margin-top:-8px">Savininkas prisijungia savo PIN kodu toje pačioje programėlėje ir mato tik savo butus: pajamas, užimtumą, kas lieka jam, valymus (tik peržiūra) ir jam skirtas užduotis.</p>
+{% if sync_error %}<div class="panel" style="border:2px solid var(--red)"><b>Nepavyko gauti pinigų duomenų iš Guesty.</b> <span class="note">{{ sync_error }}</span></div>{% endif %}
+<div class="bar">
+  <a class="btn primary" href="/admin/islaidos">{{ icon("wallet") }}&nbsp;Kitos išlaidos (įvesti)</a>
+  <span class="note">Pinigai iš Guesty {% if synced %}atnaujinti {{ synced }}{% else %}dar negauti (atsinaujins per kelias minutes po paleidimo){% endif %}.</span>
+</div>
+<div class="panel scroll"><h2>{{ month_title(cur) }}</h2><table class="stack">
+  <thead><tr><th>Savininkas</th><th>Butai</th><th>PIN</th><th>Užimtumas</th><th>Pajamos</th><th>Administravimas</th><th>Jam lieka</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td><a href="/admin/savininkai/{{ r.o.id }}"><b>{{ r.o.name }}</b></a>{% if not r.o.active %} <span class="note">(išjungtas)</span>{% endif %}</td>
+    <td>{% for a in r.aps %}{{ a.name }}{% if not loop.last %}, {% endif %}{% else %}<span class="note">nepriskirta</span>{% endfor %}</td>
+    <td>{% if r.pin %}<code class="pin-sm">{{ r.pin }}</code>{% else %}<a href="/admin/valytojos/{{ r.o.id }}#pin">nustatyti</a>{% endif %}</td>
+    <td>{{ pct(r.m.occupancy) if r.aps else "—" }}</td><td>{{ eur0(r.m.income) }}</td><td>{{ eur0(r.m.admin_fee) }}</td><td><b>{{ eur0(r.m.net) }}</b></td>
+    <td style="white-space:nowrap"><a class="btn" href="/admin/savininkai/{{ r.o.id }}">{{ icon("pencil") }} Butai ir sąlygos</a>
+      <a class="btn" href="/savininkas?kaip={{ r.o.id }}">{{ icon("monitor") }} Ką mato</a></td>
+  </tr>{% else %}<tr><td colspan="8">Savininkų dar nėra. Pridėkite žemiau.</td></tr>{% endfor %}</tbody></table></div>
+<form method="post" action="/admin/savininkai" class="panel bar"><h2 style="margin:0 10px 0 0">Naujas savininkas</h2>
+  <input type="text" name="name" placeholder="Vardas ir pavardė" required>
+  <button class="btn primary">Pridėti ir sukurti PIN</button>
+  <span class="note">Butus ir administravimo mokestį nustatysite kitame lange.</span></form>
+{% if free %}<div class="panel"><h2>Butai be savininko ({{ free|length }})</h2><p class="note">{% for l in free %}{{ l.listing_name }}{% if not loop.last %} · {% endif %}{% endfor %}</p></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,375 @@
+"""Owners' pages: what each apartment earned and what is left for its owner.
+
+Money per reservation comes from Guesty (read-only, `GuestyClient.reservation_money`).
+Everything else is ours:
+
+* who owns which apartment (`property_owners`, an owner is a person with the role "savininkas"),
+* the terms per apartment (`owner_terms`): the administration fee in percent and, optionally,
+  a fixed price per cleaning,
+* other expenses the team enters by hand (`owner_expenses`): toilet paper, supplies, repairs...
+
+How a month is worked out (the same for every page and the export):
+
+  Gross             = what guests paid for the stay (payout + channel commission), taxes excluded
+  Channel fees      = Airbnb / Booking.com commission (Guesty's host service fee)
+  Income            = payout from the channel, taxes excluded            (= Gross - Channel fees)
+  Cleaning          = fixed price per cleaning if set, else the guest's cleaning fee
+  Administration    = fee % of (Income - Cleaning)
+  Expenses          = entered by the team for that month
+  Owner keeps       = Income - Cleaning - Administration - Expenses
+
+Income is spread over the nights (a stay over the month end counts in both months, like
+occupancy). A cleaning counts in the month of the check-out.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+
+DEFAULT_FEE_PCT = 20.0
+
+CATEGORIES = {
+    "priemones": "Priemonės ir inventorius",
+    "remontas": "Remontas ir meistrai",
+    "komunaliniai": "Komunaliniai mokesčiai",
+    "skalbimas": "Skalbimas",
+    "kita": "Kita",
+}
+
+CHANNELS = {"airbnb": "Airbnb", "airbnb2": "Airbnb", "bookingcom": "Booking.com", "booking.com": "Booking.com",
+            "booking": "Booking.com", "manual": "Tiesioginė", "direct": "Tiesioginė", "website": "Svetainė",
+            "bookingengine": "Svetainė", "vrbo": "Vrbo", "homeaway": "Vrbo", "expedia": "Expedia"}
+
+MONTHS_SHORT = ["Sau", "Vas", "Kov", "Bal", "Geg", "Bir", "Lie", "Rgp", "Rgs", "Spa", "Lap", "Gru"]
+
+
+def setup(db: sqlite3.Connection) -> None:
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS owner_money (       -- one Guesty reservation's money
+            id TEXT PRIMARY KEY,
+            listing_id TEXT NOT NULL,
+            check_in TEXT NOT NULL,                    -- local date
+            check_out TEXT NOT NULL,
+            nights INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT '',
+            channel TEXT NOT NULL DEFAULT '',
+            currency TEXT NOT NULL DEFAULT 'EUR',
+            accommodation REAL NOT NULL DEFAULT 0,
+            cleaning_fee REAL NOT NULL DEFAULT 0,
+            payout REAL NOT NULL DEFAULT 0,
+            channel_fee REAL NOT NULL DEFAULT 0,
+            taxes REAL NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS owner_money_out ON owner_money (check_out);
+        CREATE TABLE IF NOT EXISTS property_owners (
+            listing_id TEXT NOT NULL,                  -- the apartment's (canonical) listing
+            person_id INTEGER NOT NULL,
+            PRIMARY KEY (listing_id, person_id)
+        );
+        CREATE TABLE IF NOT EXISTS owner_terms (
+            listing_id TEXT PRIMARY KEY,
+            fee_pct REAL NOT NULL DEFAULT 20,
+            cleaning_price REAL                        -- NULL: the guest's cleaning fee
+        );
+        CREATE TABLE IF NOT EXISTS owner_expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            listing_id TEXT NOT NULL,
+            day TEXT NOT NULL,
+            category TEXT NOT NULL DEFAULT 'kita',
+            description TEXT NOT NULL DEFAULT '',
+            amount REAL NOT NULL,
+            created_at TEXT NOT NULL,
+            created_by INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS owner_expenses_day ON owner_expenses (listing_id, day);""")
+    db.commit()
+
+
+# ---- Guesty money -------------------------------------------------------------------------
+
+def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date, checkout_to: date,
+               now: datetime) -> int:
+    """Make the stored money match Guesty for check-outs in [from, to]: upsert what came back,
+    drop what no longer does (cancelled). Returns the number of reservations saved."""
+    ids = set()
+    for r in records:
+        ids.add(r["id"])
+        db.execute("""INSERT INTO owner_money (id, listing_id, check_in, check_out, nights, status, channel, currency,
+                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                      ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, check_in=excluded.check_in,
+                        check_out=excluded.check_out, nights=excluded.nights, status=excluded.status,
+                        channel=excluded.channel, currency=excluded.currency, accommodation=excluded.accommodation,
+                        cleaning_fee=excluded.cleaning_fee, payout=excluded.payout, channel_fee=excluded.channel_fee,
+                        taxes=excluded.taxes, updated_at=excluded.updated_at""",
+                   (r["id"], r["listing_id"], r["check_in"], r["check_out"], r["nights"], r["status"], r["channel"],
+                    r["currency"], r["accommodation"], r["cleaning_fee"], r["payout"], r["channel_fee"], r["taxes"],
+                    now.isoformat(timespec="seconds")))
+    stale = [row[0] for row in db.execute("SELECT id FROM owner_money WHERE check_out >= ? AND check_out <= ?",
+                                          (checkout_from.isoformat(), checkout_to.isoformat())) if row[0] not in ids]
+    db.executemany("DELETE FROM owner_money WHERE id=?", [(i,) for i in stale])
+    db.commit()
+    return len(ids)
+
+
+MONEY_PAST_DAYS = 70        # regular refresh: changes after check-out (refunds, adjustments)
+MONEY_FUTURE_DAYS = 400     # and everything already booked
+MONEY_BACKFILL_DAYS = 760   # the first time: two years back, for last-year comparisons
+
+
+def money_window(store, today: date) -> tuple[date, date]:
+    first = store.meta("owner_money_backfill") != "1"
+    return today - timedelta(days=MONEY_BACKFILL_DAYS if first else MONEY_PAST_DAYS), today + timedelta(days=MONEY_FUTURE_DAYS)
+
+
+def sync_money(store, fetch_money, today: date, now: datetime) -> int:
+    lo, hi = money_window(store, today)
+    # One request range per ~4 months keeps each search small.
+    n, a = 0, lo
+    while a <= hi:
+        b = min(hi, a + timedelta(days=120))
+        n += save_money(store.db, fetch_money(a.isoformat(), b.isoformat()), a, b, now)
+        a = b + timedelta(days=1)
+    store.set_meta("owner_money_backfill", "1")
+    store.set_meta("owner_money_sync", now.strftime("%Y-%m-%d %H:%M"))
+    return n
+
+
+# ---- owners and terms ---------------------------------------------------------------------
+
+def owner_listings(db: sqlite3.Connection, person_id: int) -> list[str]:
+    return [r[0] for r in db.execute("SELECT listing_id FROM property_owners WHERE person_id=? ORDER BY listing_id",
+                                     (person_id,))]
+
+
+def owners_of(db: sqlite3.Connection) -> dict[str, list[int]]:
+    out: dict[str, list[int]] = {}
+    for lid, pid in db.execute("SELECT listing_id, person_id FROM property_owners"):
+        out.setdefault(lid, []).append(pid)
+    return out
+
+
+def set_owner_listings(db: sqlite3.Connection, person_id: int, listing_ids: list[str]) -> None:
+    db.execute("DELETE FROM property_owners WHERE person_id=?", (person_id,))
+    db.executemany("INSERT OR IGNORE INTO property_owners VALUES (?,?)", [(l, person_id) for l in dict.fromkeys(listing_ids)])
+    db.commit()
+
+
+@dataclass
+class Terms:
+    fee_pct: float = DEFAULT_FEE_PCT
+    cleaning_price: float | None = None
+
+
+def terms(db: sqlite3.Connection) -> dict[str, Terms]:
+    return {r[0]: Terms(r[1], r[2]) for r in db.execute("SELECT listing_id, fee_pct, cleaning_price FROM owner_terms")}
+
+
+def set_terms(db: sqlite3.Connection, listing_id: str, fee_pct: float, cleaning_price: float | None) -> None:
+    db.execute("INSERT OR REPLACE INTO owner_terms VALUES (?,?,?)", (listing_id, fee_pct, cleaning_price))
+    db.commit()
+
+
+# ---- expenses -----------------------------------------------------------------------------
+
+def add_expense(db: sqlite3.Connection, listing_id: str, day: date, category: str, description: str, amount: float,
+                by: int | None, now: datetime) -> int:
+    cur = db.execute("""INSERT INTO owner_expenses (listing_id, day, category, description, amount, created_at, created_by)
+                        VALUES (?,?,?,?,?,?,?)""",
+                     (listing_id, day.isoformat(), category if category in CATEGORIES else "kita",
+                      description.strip()[:200], round(amount, 2), now.isoformat(timespec="seconds"), by))
+    db.commit()
+    return cur.lastrowid
+
+
+def delete_expense(db: sqlite3.Connection, eid: int) -> None:
+    db.execute("DELETE FROM owner_expenses WHERE id=?", (eid,))
+    db.commit()
+
+
+def expenses(db: sqlite3.Connection, listing_ids: set[str], first: date, nxt: date) -> list[sqlite3.Row]:
+    if not listing_ids:
+        return []
+    marks = ",".join("?" * len(listing_ids))
+    return list(db.execute(f"""SELECT * FROM owner_expenses WHERE listing_id IN ({marks}) AND day >= ? AND day < ?
+                               ORDER BY day DESC, id DESC""", (*listing_ids, first.isoformat(), nxt.isoformat())))
+
+
+# ---- the numbers --------------------------------------------------------------------------
+
+def month_start(d: date) -> date:
+    return d.replace(day=1)
+
+
+def next_month(d: date) -> date:
+    return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+
+
+def add_months(d: date, n: int) -> date:
+    m = d.year * 12 + d.month - 1 + n
+    return date(m // 12, m % 12 + 1, 1)
+
+
+@dataclass
+class Month:
+    first: date
+    apartments: int = 1
+    nights: int = 0
+    stays: int = 0
+    gross: float = 0.0
+    channel_fees: float = 0.0
+    income: float = 0.0
+    accommodation: float = 0.0
+    cleanings: int = 0
+    cleaning: float = 0.0
+    admin_fee: float = 0.0
+    expenses: float = 0.0
+    channels: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def nxt(self) -> date:
+        return next_month(self.first)
+
+    @property
+    def days(self) -> int:
+        return (self.nxt - self.first).days * max(self.apartments, 1)
+
+    @property
+    def occupancy(self) -> float:
+        return min(self.nights / self.days, 1.0) if self.days else 0.0
+
+    @property
+    def net(self) -> float:
+        return self.income - self.cleaning - self.admin_fee - self.expenses
+
+    @property
+    def adr(self) -> float:
+        """Average price of a night (accommodation, before channel fees)."""
+        base = self.accommodation or self.gross
+        return base / self.nights if self.nights else 0.0
+
+    @property
+    def revpar(self) -> float:
+        return self.income / self.days if self.days else 0.0
+
+    @property
+    def label(self) -> str:
+        return MONTHS_SHORT[self.first.month - 1]
+
+    def add(self, o: "Month") -> None:
+        for k in ("nights", "stays", "gross", "channel_fees", "income", "accommodation", "cleanings", "cleaning",
+                  "admin_fee", "expenses"):
+            setattr(self, k, getattr(self, k) + getattr(o, k))
+        for ch, v in o.channels.items():
+            self.channels[ch] = self.channels.get(ch, 0.0) + v
+
+
+def channel_name(raw: str) -> str:
+    key = (raw or "").lower().replace(" ", "").replace("_", "")
+    for k, v in CHANNELS.items():
+        if key.startswith(k.replace(".", "")) or key == k:
+            return v
+    return "Kita" if not raw else raw[:1].upper() + raw[1:]
+
+
+def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, count: int,
+           all_terms: dict[str, Terms] | None = None) -> list[Month]:
+    """Month by month from `first` for the given apartments: {canonical listing ID: all its listing IDs}."""
+    all_terms = terms(db) if all_terms is None else all_terms
+    out = [Month(add_months(first, i), apartments=len(units)) for i in range(count)]
+    if not units or not out:
+        return out
+    lo, hi = out[0].first, out[-1].nxt
+    canon = {lid: c for c, ids in units.items() for lid in ids | {c}}
+    marks = ",".join("?" * len(canon))
+    rows = db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_out > ? AND check_in < ?""",
+                      (*canon, lo.isoformat(), hi.isoformat()))
+    by_first = {m.first: m for m in out}
+    for r in rows:
+        t = all_terms.get(canon[r["listing_id"]], Terms())
+        ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
+        nights = max((co - ci).days, 1)
+        income = r["payout"] - r["taxes"]
+        gross = income + r["channel_fee"]
+        cleaning = t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
+        # nights in each month
+        d = max(ci, lo)
+        while d < min(co, hi):
+            m = by_first[month_start(d)]
+            end = min(co, m.nxt, hi)
+            n = (end - d).days
+            share = n / nights
+            m.nights += n
+            m.gross += gross * share
+            m.channel_fees += r["channel_fee"] * share
+            m.income += income * share
+            m.accommodation += r["accommodation"] * share
+            ch = channel_name(r["channel"])
+            m.channels[ch] = m.channels.get(ch, 0.0) + income * share
+            # the administration fee follows the income; the cleaning's part is taken at check-out
+            m.admin_fee += t.fee_pct / 100 * income * share
+            d = end
+        if lo <= co < hi:
+            m = by_first[month_start(co)]
+            m.stays += 1
+            m.cleanings += 1
+            m.cleaning += cleaning
+            m.admin_fee -= t.fee_pct / 100 * cleaning
+    # expenses
+    for r in db.execute(f"""SELECT listing_id, day, amount FROM owner_expenses WHERE listing_id IN ({marks})
+                            AND day >= ? AND day < ?""", (*canon, lo.isoformat(), hi.isoformat())):
+        by_first[month_start(date.fromisoformat(r["day"]))].expenses += r["amount"]
+    for m in out:
+        m.admin_fee = max(m.admin_fee, 0.0)
+    return out
+
+
+class Summary:
+    """Several months added up, with occupancy over all their days."""
+
+    def __init__(self, ms: list[Month]):
+        self.months = ms
+        self.t = Month(ms[0].first if ms else date.today(), apartments=ms[0].apartments if ms else 1)
+        for m in ms:
+            self.t.add(m)
+        self.days = sum(m.days for m in ms)
+
+    def __getattr__(self, k):
+        return getattr(self.t, k)
+
+    @property
+    def occupancy(self) -> float:
+        return min(self.t.nights / self.days, 1.0) if self.days else 0.0
+
+    @property
+    def revpar(self) -> float:
+        return self.t.income / self.days if self.days else 0.0
+
+    @property
+    def net(self) -> float:
+        return self.t.net
+
+
+def eur(v: float, sign: bool = False) -> str:
+    """1234.5 -> '1 234,50 €' (Lithuanian style)."""
+    neg = v < -0.004
+    s = f"{abs(v):,.2f}".replace(",", " ").replace(".", ",")
+    return ("−" if neg else ("+" if sign and v > 0.004 else "")) + s + " €"
+
+
+def eur0(v: float) -> str:
+    neg = v < -0.5
+    return ("−" if neg else "") + f"{abs(v):,.0f}".replace(",", " ") + " €"
+
+
+def pct(v: float) -> str:
+    return f"{v * 100:.0f} %"
+
+
+def change(now: float, before: float) -> float | None:
+    if abs(before) < 1:
+        return None
+    return (now - before) / abs(before)

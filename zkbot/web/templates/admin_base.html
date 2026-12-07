@@ -16,13 +16,14 @@
   <a href="/admin/ataskaitos" class="nl {% if page=='reports' %}on{% endif %}">Ataskaitos</a>
   <a href="/admin/inventorius" class="nl {% if page=='inv' %}on{% endif %}">Inventorius</a>
   <a href="/admin/objektai" class="nl {% if page=='props' %}on{% endif %}">Objektai</a>
+  <a href="/admin/savininkai" class="nl {% if page=='owners' %}on{% endif %}">Savininkai</a>
   <span style="flex:1"></span><a href="/atsijungti" class="nl">Atsijungti</a><a href="/admin/pranesimai" class="bell {% if page=='notif' %}on{% endif %}" aria-label="Pranešimai">{{ icon("bell") }}{% if notif_unread %} <span class="badge">{{ notif_unread }}</span>{% endif %}</a></header>
 {% if page is defined %}<nav class="mnav" aria-label="Meniu">
   <a href="/admin" class="{% if page=='board' %}on{% endif %}">{{ icon("home") }}<span>Lenta</span></a>
   <a href="/admin/kalendorius" class="{% if page=='calendar' %}on{% endif %}">{{ icon("calendar") }}<span>Kalendorius</span></a>
   <a href="/admin/uzduotys" class="{% if page=='tasks' %}on{% endif %}">{{ icon("wrench") }}<span>Užduotys</span>{% if tasks_open %}<i class="badge">{{ tasks_open }}</i>{% endif %}</a>
   <a href="/admin/pokalbiai" class="{% if page=='chat' %}on{% endif %}">{{ icon("chat") }}<span>Pokalbiai</span>{% if chat_unread %}<i class="badge">{{ chat_unread }}</i>{% endif %}</a>
-  <a href="/admin/daugiau" class="{% if page in ('cleaners','off','reports','inv','props','more') %}on{% endif %}">{{ icon("menu") }}<span>Daugiau</span></a>
+  <a href="/admin/daugiau" class="{% if page in ('cleaners','off','reports','inv','props','more','owners') %}on{% endif %}">{{ icon("menu") }}<span>Daugiau</span></a>
 </nav>{% endif %}
 <main>{% block main %}{% endblock %}</main>
 <script src="/static/datepicker.js?v={{ v }}" defer></script>

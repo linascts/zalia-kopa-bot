@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{% block otitle %}Savininkas{% endblock %} · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/owner.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs own{% endblock %}
+{% block body %}
+{% if preview %}<div class="own-preview">{{ icon("monitor") }} <span>Taip mato savininkas <b>{{ owner.name }}</b></span><a href="/admin/savininkai/{{ owner.id }}">Grįžti</a></div>{% endif %}
+<header class="appbar simple own-bar">
+  <div class="appbar-row">
+    <div class="own-hello"><span>{% block kicker %}{{ owner.name }}{% endblock %}</span><h1 class="page-title">{% block heading %}{% endblock %}</h1></div>
+    <img class="own-logo" src="/static/logo-cream.png" alt="Žalia Kopa">
+  </div>
+  {% if aps|length > 1 and butas is defined %}
+  <nav class="own-chips" aria-label="Butai">
+    <a href="{{ u(request_path, men=sel.strftime('%Y-%m') if sel is defined else '') }}" class="{% if not butas %}on{% endif %}">Visi butai</a>
+    {% for a in aps %}<a href="{{ u(request_path, men=sel.strftime('%Y-%m') if sel is defined else '', butas=a.id) }}" class="{% if butas == a.id %}on{% endif %}">{{ a.name|short }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+</header>
+<main class="own-main">
+{% if not aps %}
+  <section class="card own-empty">{{ icon("home") }}<p>Jūsų butai dar nepriskirti. Kai administracija juos priskirs, čia matysite pajamas, užimtumą ir valymus.</p></section>
+{% else %}
+{% block main %}{% endblock %}
+{% endif %}
+{% if not preview %}<p class="own-foot"><a href="/atsijungti" data-logout>{{ icon("logout") }} Atsijungti</a></p>{% endif %}
+</main>
+<nav class="tabs" aria-label="Meniu">
+  {% for key, url, ic, label, badge in [
+      ("apzvalga", "/savininkas", "chart", "Apžvalga", 0),
+      ("rezervacijos", "/savininkas/rezervacijos", "calendar", "Rezervacijos", 0),
+      ("valymai", "/savininkas/valymai", "sparkles", "Valymai", 0),
+      ("uzduotys", "/savininkas/uzduotys", "wrench", "Užduotys", task_n)] %}
+  <a href="{{ u(url) }}" class="{% if otab == key %}on{% endif %}" {% if otab == key %}aria-current="page"{% endif %}>
+    {{ icon(ic) }}<span>{{ label }}</span>{% if badge %}<i class="tab-badge" aria-label="{{ badge }} atviros">{{ badge }}</i>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endblock %}

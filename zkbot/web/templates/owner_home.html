@@ -1,0 +1,87 @@
+{% extends "owner_base.html" %}
+{% block otitle %}Apžvalga{% endblock %}
+{% block heading %}Apžvalga{% endblock %}
+{% block main %}
+{% include "_own_month.html" %}
+
+<section class="card own-hero">
+  <span class="own-k">Jums lieka · {{ month_title(sel) }}</span>
+  <b class="own-big{% if m.net < 0 %} neg{% endif %}">{{ eur(m.net) }}</b>
+  {% if d_net is not none %}<span class="own-delta {{ 'up' if d_net >= 0 else 'down' }}">{{ "+" if d_net >= 0 else "−" }}{{ (d_net|abs * 100)|round|int }} % lyginant su {{ sel.year - 1 }} m. tuo pačiu mėnesiu</span>{% endif %}
+  {% if sel > cur %}<p class="muted small" style="margin:6px 0 0">Pagal šiuo metu patvirtintas rezervacijas; suma dar gali keistis.</p>{% elif sel == cur %}<p class="muted small" style="margin:6px 0 0">Mėnuo dar nesibaigė: įskaitytos ir likusios jau užsakytos nakvynės.</p>{% endif %}
+</section>
+
+<div class="own-tiles">
+  <div class="own-tile"><span>Užimtumas</span><b>{{ pct(m.occupancy) }}</b><i>{{ m.nights }} iš {{ m.days }} nakv.{% if d_occ is not none %} · {{ "+" if d_occ >= 0 else "−" }}{{ (d_occ|abs * 100)|round|int }} p.p.{% endif %}</i></div>
+  <div class="own-tile"><span>Vid. nakties kaina</span><b>{{ eur0(m.adr) }}</b><i>nakvynė, be valymo mokesčio</i></div>
+  <div class="own-tile"><span>Rezervacijos</span><b>{{ m.stays }}</b><i>išvykimai šį mėnesį</i></div>
+  <div class="own-tile"><span>Pajamos už naktį</span><b>{{ eur0(m.revpar) }}</b><i>vidutiniškai per kiekvieną mėnesio naktį</i></div>
+</div>
+
+<h2 class="lbl">Kaip susidaro suma</h2>
+<section class="card own-flow">
+  {% for r in flow %}
+  <div class="fl {{ r.kind }}"><div class="fl-top"><span>{{ r.label }}</span><b>{{ eur(r.v) }}</b></div><div class="fl-bar"><i style="width:{{ r.w }}%"></i></div></div>
+  {% endfor %}
+  <div class="fl net"><div class="fl-top"><span>Jums lieka</span><b>{{ eur(m.net) }}</b></div><div class="fl-bar"><i style="width:{{ [100 * (m.net|abs) / ([m.gross, m.net|abs, 1]|max), 100]|min }}%"></i></div></div>
+  {% if expenses %}
+  <details class="own-exp"><summary>Kitų išlaidų sąrašas ({{ expenses|length }})</summary>
+    {% for e in expenses %}<div class="row"><span>{{ e.day[5:] }} · {{ e.description or CATEGORIES.get(e.category, "Kita") }}<small>{{ CATEGORIES.get(e.category, "Kita") }}{% if aps|length > 1 and not butas %} · {% for a in aps if a.id == e.listing_id %}{{ a.name|short }}{% endfor %}{% endif %}</small></span><b>{{ eur(e.amount) }}</b></div>{% endfor %}
+  </details>
+  {% endif %}
+</section>
+
+<h2 class="lbl">Jums lieka per mėnesį · {{ sel.year }}</h2>
+<section class="card own-chartcard">
+  {% with ch=net_chart, aria="Jums lieka kiekvieną " ~ sel.year ~ " m. mėnesį", peak_text=eur0(m.net) %}{% include "_own_bars.html" %}{% endwith %}
+  <p class="own-legend"><i class="sw"></i><span>Įvykę mėnesiai</span><i class="sw muted"></i><span>Jau užsakyta ateičiai</span><span class="own-hint">Paspauskite mėnesį, kad pamatytumėte jo detales.</span></p>
+</section>
+
+<h2 class="lbl">Užimtumas · {{ sel.year }}</h2>
+<section class="card own-chartcard">
+  {% with ch=occ_chart, aria="Užimtumas kiekvieną " ~ sel.year ~ " m. mėnesį", peak_text=pct(m.occupancy) %}{% include "_own_bars.html" %}{% endwith %}
+</section>
+
+<h2 class="lbl">{{ ytd_label }}</h2>
+<section class="card">
+  <div class="row"><span>Jums lieka</span><b class="own-strong">{{ eur(ytd.net) }}{% if d_ytd is not none %} <small class="own-delta {{ 'up' if d_ytd >= 0 else 'down' }}">{{ "+" if d_ytd >= 0 else "−" }}{{ (d_ytd|abs * 100)|round|int }} %</small>{% endif %}</b></div>
+  <div class="row"><span>Svečiai sumokėjo</span><b>{{ eur(ytd.gross) }}</b></div>
+  <div class="row"><span>Užimtumas</span><b>{{ pct(ytd.occupancy) }} · {{ ytd.nights }} nakv.</b></div>
+  <div class="row"><span>Vid. nakties kaina</span><b>{{ eur(ytd.adr) }}</b></div>
+  <div class="row"><span>Rezervacijos</span><b>{{ ytd.stays }}</b></div>
+</section>
+
+{% if channels %}
+<h2 class="lbl">Iš kur ateina pajamos</h2>
+<section class="card own-flow">
+  {% for c in channels %}<div class="fl in"><div class="fl-top"><span>{{ c.name }}</span><b>{{ pct(c.share) }} · {{ eur0(c.v) }}</b></div><div class="fl-bar"><i style="width:{{ c.w }}%"></i></div></div>{% endfor %}
+</section>
+{% endif %}
+
+<h2 class="lbl">Jau užsakyta ateičiai</h2>
+<section class="card">
+  {% for a in ahead %}<a class="row rowlink" href="{{ u('/savininkas', men=a.first.strftime('%Y-%m'), butas=butas) }}"><span>{{ MONTHS_NOM[a.first.month - 1] }} · {{ pct(a.occupancy) }} užimta</span><b>{{ eur(a.net) }}</b></a>{% endfor %}
+</section>
+
+<h2 class="lbl">Mėnesiai · {{ sel.year }}</h2>
+<section class="card own-table-wrap">
+  <table class="own-table">
+    <thead><tr><th>Mėn.</th><th>Užimt., %</th><th>Pajamos</th><th>Valymas</th><th>Admin.</th><th>Kitos</th><th>Lieka</th></tr></thead>
+    <tbody>
+    {% for x in year %}<tr class="{% if x.first == sel %}on{% endif %}{% if x.first > cur %} fut{% endif %}">
+      <td><a href="{{ u('/savininkas', men=x.first.strftime('%Y-%m'), butas=butas) }}">{{ x.label }}</a></td>
+      <td>{{ (x.occupancy * 100)|round|int }}</td><td>{{ n0(x.income) }}</td><td>{{ n0(x.cleaning) }}</td><td>{{ n0(x.admin_fee) }}</td><td>{{ n0(x.expenses) }}</td><td><b>{{ n0(x.net) }}</b></td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small" style="margin:8px 4px 2px">Sumos eurais.</p>
+</section>
+
+<details class="card own-how"><summary>Kaip skaičiuojama</summary>
+  <p><b>Svečiai sumokėjo</b>: nakvynės ir valymo mokestis be turizmo ir kitų mokesčių valstybei.</p>
+  <p><b>Kanalų komisiniai</b>: tai, ką pasilieka Airbnb, Booking.com ir kiti kanalai.</p>
+  <p><b>Valymas</b>: kiekvieno išvykimo valymas pagal sutartą kainą (arba svečio sumokėtas valymo mokestis).</p>
+  <p><b>Administravimas ({{ fee_text }})</b>: nuo pajamų po kanalų komisinių ir valymo.</p>
+  <p><b>Kitos išlaidos</b>: priemonės, inventorius, smulkus remontas; kiekviena išlaida matoma sąraše.</p>
+  <p>Pajamos paskirstomos pagal nakvynes: jei svečias gyvena per mėnesio sandūrą, dalis tenka kiekvienam mėnesiui. Duomenys iš Guesty{% if synced %}, atnaujinta {{ synced }}{% endif %}.</p>
+</details>
+{% endblock %}

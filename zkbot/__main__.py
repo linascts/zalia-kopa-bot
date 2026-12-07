@@ -135,6 +135,7 @@ def make_fetcher(g: GuestyClient, note_fields: str = DEFAULT_NOTE_FIELDS):
             checkout_from=frm, checkout_to=co_to, checkin_from=frm, checkin_to=ci_to,
             guides={l["_id"]: guide_of(l) for l in listings} if wide else None,
         )
+    fetch.money = getattr(g, "reservation_money", None)   # owners' pages: reservation money, refreshed a few times a day
     return fetch
 
 

@@ -1,0 +1,5 @@
+<div class="own-month">
+  <a class="roundbtn" href="{{ u(request_path, men=prev.strftime('%Y-%m'), butas=butas) }}" aria-label="Ankstesnis mėnuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h2>{{ month_title(sel) }}</h2>
+  <a class="roundbtn" href="{{ u(request_path, men=next.strftime('%Y-%m'), butas=butas) }}" aria-label="Kitas mėnuo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+</div>

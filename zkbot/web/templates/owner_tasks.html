@@ -1,0 +1,19 @@
+{% extends "owner_base.html" %}
+{% block otitle %}Užduotys{% endblock %}
+{% block heading %}Užduotys{% endblock %}
+{% block main %}
+<p class="muted small own-note">Čia matote tik tai, ko administracija paprašė jūsų.</p>
+<h2 class="lbl">Laukia jūsų ({{ open_|length }})</h2>
+{% for x in open_ %}
+<a class="card own-task" href="{{ u('/savininkas/uzduotys/' ~ x.id) }}">
+  <span><b>{{ x.title }}</b><small>{{ pname(x.listing_id)|short }} · {{ x.created_at.strftime("%m-%d") }}</small></span>
+  {% if x.urgent %}<i class="pill p-problema">Skubu</i>{% endif %}{{ icon("chev") }}
+</a>
+{% else %}
+<section class="card own-empty">{{ icon("check") }}<p>Šiuo metu nieko nereikia.</p></section>
+{% endfor %}
+{% if done %}
+<h2 class="lbl">Atlikta</h2>
+<section class="card">{% for x in done %}<a class="row rowlink" href="{{ u('/savininkas/uzduotys/' ~ x.id) }}"><span>{{ x.title }}</span><b>{{ x.done_at.strftime("%m-%d") if x.done_at else "" }}</b></a>{% endfor %}</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a href="/admin/savininkai">‹ Savininkai</a></p>
+<h1>{{ o.name }}</h1>
+{% if saved == 'naujas' %}<div class="panel" style="border:2px solid var(--green)"><b>Savininkas sukurtas.</b> Jo PIN: <span class="pin">{{ pin }}</span><br><span class="note">Savininkas atsidaro tą pačią programėlę ir įveda šį PIN. Pažymėkite jo butus žemiau.</span></div>
+{% elif saved %}<div class="panel" style="border:2px solid var(--green)"><b>Išsaugota.</b></div>{% endif %}
+<div class="bar">
+  <a class="btn" href="/savininkas?kaip={{ o.id }}">{{ icon("monitor") }}&nbsp;Peržiūrėti, ką mato savininkas</a>
+  <a class="btn" href="/admin/valytojos/{{ o.id }}">{{ icon("key") }}&nbsp;PIN ir duomenys</a>
+  {% if pin and saved != 'naujas' %}<span class="note">PIN: <code class="pin-sm">{{ pin }}</code></span>{% endif %}
+</div>
+<form method="post" class="panel scroll"><h2>Butai ir sąlygos</h2>
+  <p class="note">Administravimo mokestis skaičiuojamas nuo pajamų po kanalų komisinių ir valymo. Valymo kaina: jei tuščia, imamas svečio sumokėtas valymo mokestis iš Guesty.</p>
+  <table><thead><tr><th></th><th>Butas</th><th>Administravimas, %</th><th>Valymo kaina, €</th><th></th></tr></thead>
+  <tbody>{% for p in props %}<tr>
+    <td><input type="checkbox" name="butai" value="{{ p.id }}" id="b-{{ loop.index }}" {% if p.on %}checked{% endif %}></td>
+    <td><label for="b-{{ loop.index }}"><b>{{ p.name }}</b> <span class="note">{{ p.city }}</span></label></td>
+    <td><input type="text" inputmode="decimal" name="fee-{{ p.id }}" value="{{ '%g'|format(p.t.fee_pct) }}" size="5"></td>
+    <td><input type="text" inputmode="decimal" name="valymas-{{ p.id }}" value="{{ '%g'|format(p.t.cleaning_price) if p.t.cleaning_price is not none else '' }}" size="6" placeholder="iš Guesty"></td>
+    <td>{% if p.others %}<span class="note">taip pat: {{ p.others|join(", ") }}</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody></table>
+  <p><button class="btn primary">Išsaugoti</button></p>
+</form>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a href="/admin/savininkai">‹ Savininkai</a></p>
+<h1>Kitos išlaidos</h1>
+<p class="note" style="margin-top:-8px">Tai, ką komanda nuperka ar sumoka už butą (tualetinis popierius, priemonės, smulkus remontas). Savininkas mato kiekvieną išlaidą savo apžvalgoje, ji atimama iš jam likusios sumos.</p>
+{% if saved == 'klaida' %}<div class="panel" style="border:2px solid var(--red)">Pasirinkite butą ir įrašykite sumą.</div>{% elif saved %}<div class="panel" style="border:2px solid var(--green)"><b>Išlaida įrašyta.</b></div>{% endif %}
+<form method="post" action="/admin/islaidos" class="panel bar">
+  <h2 style="margin:0 10px 0 0">Nauja išlaida</h2>
+  <select name="butas" required><option value="">Butas…</option>{% for l in props %}<option value="{{ l.listing_id }}" {% if l.listing_id == butas %}selected{% endif %}>{{ l.listing_name }}{% if l.listing_id not in owned %} (be savininko){% endif %}</option>{% endfor %}</select>
+  <input type="date" name="diena" value="{{ today.isoformat() if sel.strftime('%Y-%m') == today.strftime('%Y-%m') else sel.isoformat() }}">
+  <select name="kategorija">{% for k, v in CATEGORIES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <input type="text" name="aprasas" placeholder="Kas (pvz. tualetinis popierius, 2 pak.)" size="30">
+  <input type="text" name="suma" inputmode="decimal" placeholder="Suma, €" size="8" required>
+  <button class="btn primary">Įrašyti</button>
+</form>
+<div class="bar">
+  <a class="btn" href="/admin/islaidos?men={{ prev.strftime('%Y-%m') }}&amp;butas={{ butas }}">◀</a>
+  <b style="font-size:20px">{{ month_title(sel) }}</b>
+  <a class="btn" href="/admin/islaidos?men={{ next.strftime('%Y-%m') }}&amp;butas={{ butas }}">▶</a>
+  <form method="get" style="display:inline"><input type="hidden" name="men" value="{{ sel.strftime('%Y-%m') }}">
+    <select name="butas" onchange="this.form.submit()"><option value="">Visi butai</option>{% for l in props %}<option value="{{ l.listing_id }}" {% if l.listing_id == butas %}selected{% endif %}>{{ l.listing_name }}</option>{% endfor %}</select></form>
+  <span style="flex:1"></span><b>Iš viso: {{ eur(total) }}</b>
+</div>
+<div class="panel scroll"><table class="stack">
+  <thead><tr><th>Data</th><th>Butas</th><th>Kategorija</th><th>Aprašymas</th><th>Suma</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td class="t">{{ r.day }}</td><td>{{ names.get(r.listing_id, r.listing_id) }}</td><td>{{ CATEGORIES.get(r.category, "Kita") }}</td>
+    <td>{{ r.description }}</td><td><b>{{ eur(r.amount) }}</b></td>
+    <td><form method="post" action="/admin/islaidos/{{ r.id }}/istrinti" onsubmit="return confirm('Ištrinti šią išlaidą?')"><button class="btn">{{ icon("trash") }}</button></form></td></tr>
+  {% else %}<tr><td colspan="6">Šį mėnesį išlaidų neįrašyta.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}
