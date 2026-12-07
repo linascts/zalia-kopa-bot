@@ -335,3 +335,18 @@ def test_admin_approval_creates_and_cancel_cancels_owner_reservation_in_guesty(t
     assert w.canceled == [("GR1", "OWNER")] and ow.booking(store.db, b1)["status"] == "atsaukta"
     c.post(f"/savininkas/kalendorius/{b2}/atsaukti")
     assert w.canceled == [("GR1", "OWNER")]   # never made in Guesty, nothing to cancel
+
+
+def test_home_shows_statement_by_check_in_and_analytics_by_nights(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    pid = int(c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20"})
+    ow.save_money(store.db, [rec("R1", "L1", "2026-11-20", "2027-01-20", 2440, cleaning=40, acc=2400)],
+                  date(2026, 11, 1), date(2027, 1, 31), NOW)
+    dec = c.get(f"/savininkas?kaip={pid}&men=2026-12").text
+    assert "apskaita pagal atvykimą" in dec and "Uždirbta per šio mėnesio naktis" in dec
+    assert "31 naktis" in dec and "1 240 €" in dec      # carried from November
+    assert "Uždirbta kas mėnesį · pagal naktis" in dec
