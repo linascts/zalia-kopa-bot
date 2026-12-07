@@ -4,6 +4,8 @@
 {% block main %}
 {% macro delta(d, pp=False) %}{% if d is not none %}<span class="own-delta {{ 'up' if d >= 0 else 'down' }}">{% if d >= 0 %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>{% else %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg>{% endif %}{{ (d|abs * 100)|round|int }}{{ " p.p." if pp else " %" }}</span>{% endif %}{% endmacro %}
 
+{% macro carry(x) %}{% if x.prior_nights %}<p class="own-carry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span><b>{{ x.prior_nights }} {{ plural(x.prior_nights, "naktis", "naktys", "naktų") }}</b> šį mėnesį iš rezervacijų, prasidėjusių anksčiau. Jos ({{ eur0(x.prior_income) }}) apskaitytos atvykimo mėnesį.</span></p>{% endif %}{% if x.forward_nights %}<p class="own-carry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span>Įskaitytos ir <b>{{ x.forward_nights }} {{ plural(x.forward_nights, "naktis", "naktys", "naktų") }}</b> kituose mėnesiuose: rezervacija prasidėjo šį mėnesį, todėl visa jos suma apskaitoma čia.</span></p>{% endif %}{% endmacro %}
+
 <nav class="own-years" aria-label="Metai">
   {% for y in years %}<a href="{{ u('/savininkas', men='%d-%02d'|format(y, sel.month)) }}" class="{% if y == sel.year %}on{% endif %}">{{ y }}</a>{% endfor %}
 </nav>
@@ -15,14 +17,15 @@
   <div class="own-hero-sub">
     {% if d_net is not none %}{{ delta(d_net) }}<span class="muted small">lyginant su {{ sel.year - 1 }} m. tuo pačiu mėnesiu</span>
     {% elif sel > cur %}<span class="own-tag">Jau užsakyta</span><span class="muted small">pagal patvirtintas rezervacijas; dar gali keistis</span>
-    {% elif sel == cur %}<span class="own-tag">Mėnuo vyksta</span><span class="muted small">įskaitytos ir likusios jau užsakytos nakvynės</span>{% endif %}
+    {% elif sel == cur %}<span class="own-tag">Mėnuo vyksta</span><span class="muted small">įskaitytos ir šio mėnesio dar būsimos rezervacijos</span>{% endif %}
   </div>
+  {{ carry(m) }}
 </section>
 
 <div class="own-tiles">
   <div class="own-tile rise" style="--d:1"><span>Užimtumas</span><b data-count="{{ (m.occupancy * 100)|round|int }}" data-suffix=" %">{{ pct(m.occupancy) }}</b><i>{{ m.nights }} iš {{ m.days }} nakvynių {{ delta(d_occ, True) }}</i></div>
   <div class="own-tile rise" style="--d:2"><span>Vid. nakties kaina</span><b data-count="{{ m.adr|round|int }}" data-suffix=" €">{{ eur0(m.adr) }}</b><i>nakvynė, be valymo mokesčio</i></div>
-  <div class="own-tile rise" style="--d:3"><span>Rezervacijos</span><b data-count="{{ m.stays }}">{{ m.stays }}</b><i>išvykimai šį mėnesį</i></div>
+  <div class="own-tile rise" style="--d:3"><span>Rezervacijos</span><b data-count="{{ m.stays }}">{{ m.stays }}</b><i>atvykimai šį mėnesį</i></div>
   <div class="own-tile rise" style="--d:4"><span>Pajamos per naktį</span><b data-count="{{ m.revpar|round|int }}" data-suffix=" €">{{ eur0(m.revpar) }}</b><i>{{ "visi butai kartu" if aps|length > 1 and not butas else "vidutiniškai kas naktį" }}</i></div>
 </div>
 
@@ -83,7 +86,7 @@
 {% if ahead %}
 <h2 class="lbl">Jau užsakyta ateičiai</h2>
 <section class="card own-ahead rise">
-  {% for a in ahead %}<a class="row rowlink" href="{{ u('/savininkas', men=a.first.strftime('%Y-%m')) }}"><span>{{ month_title(a.first) }}<small>{{ pct(a.occupancy) }} užimta · {{ a.nights }} nakv.</small></span><b>{{ eur0(a.net) }}</b></a>{% endfor %}
+  {% for a in ahead %}<a class="row rowlink" href="{{ u('/savininkas', men=a.first.strftime('%Y-%m')) }}"><span>{{ month_title(a.first) }}<small>{{ pct(a.occupancy) }} užimta · {{ a.nights }} nakv.{% if a.prior_nights %} · {{ a.prior_nights }} n. apskaityta anksčiau{% endif %}</small></span><b>{{ eur0(a.net) }}</b></a>{% endfor %}
 </section>
 {% endif %}
 
@@ -104,6 +107,7 @@
       <div class="row"><span>Administravimas</span><b>{{ eur(-x.admin_fee) }}</b></div>
       <div class="row"><span>Kitos išlaidos</span><b>{{ eur(-x.expenses) }}</b></div>
       <div class="row tot"><span>Jums lieka</span><b>{{ eur(x.net) }}</b></div>
+      {{ carry(x) }}
       <a class="om-open" href="{{ u('/savininkas', men=x.first.strftime('%Y-%m')) }}">Atidaryti {{ MONTHS_NOM[x.first.month - 1]|lower }} ›</a>
     </div>
   </details>
@@ -113,9 +117,9 @@
 <details class="card own-how"><summary>Kaip skaičiuojama</summary>
   <p><b>Svečiai sumokėjo</b>: nakvynės ir valymo mokestis be turizmo ir kitų mokesčių valstybei.</p>
   <p><b>Kanalų komisiniai</b>: tai, ką pasilieka Airbnb, Booking.com ir kiti kanalai.</p>
-  <p><b>Valymas</b>: kiekvieno išvykimo valymas pagal sutartą kainą (arba svečio sumokėtas valymo mokestis).</p>
+  <p><b>Valymas</b>: kiekvienos rezervacijos valymas pagal sutartą kainą (arba svečio sumokėtas valymo mokestis).</p>
   <p><b>Administravimas ({{ fee_text }})</b>: nuo sumos, kurią sumokėjo svečiai (prieš kanalų komisinius), atėmus valymą.</p>
   <p><b>Kitos išlaidos</b>: priemonės, inventorius, smulkus remontas; kiekviena išlaida matoma sąraše.</p>
-  <p>Pajamos paskirstomos pagal nakvynes: jei svečias gyvena per mėnesio sandūrą, dalis tenka kiekvienam mėnesiui. Palyginimas su praėjusiais metais rodomas tik tada, kai turime to laikotarpio duomenis. Duomenys iš Guesty{% if synced %}, atnaujinta {{ synced }}{% endif %}.</p>
+  <p>Visa rezervacijos suma, valymas ir administravimas apskaitomi atvykimo mėnesį. Užimtumas skaičiuojamas pagal naktis: jei svečias gyvena kelis mėnesius, naktys tenka kiekvienam mėnesiui, o prie tų mėnesių parašyta, kad jų suma jau apskaityta atvykimo mėnesį. Palyginimas su praėjusiais metais rodomas tik tada, kai turime to laikotarpio duomenis. Duomenys iš Guesty{% if synced %}, atnaujinta {{ synced }}{% endif %}.</p>
 </details>
 {% endblock %}

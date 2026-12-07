@@ -149,7 +149,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
              remember: bool = False, **kw):
         resp = render(name, c=p, owner=p, preview=preview, otab=tab, aps=aps, butas=butas,
                       apt=next((a for a in aps if a["id"] == butas), None), u=url_maker(preview, p["id"]),
-                      eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title,
+                      eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title, plural=plural,
                       MONTHS_NOM=MONTHS_NOM, request_path=request.url.path, WD=tk.WD, day_text=day_text,
                       task_n=sum(1 for x in tk.listing(S.db, assignee_id=p["id"], open_only=True)), **kw)
         if remember and not preview:
@@ -178,7 +178,8 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         year = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms)
         last_year = ow.months(S.db, units, date(sel.year - 1, 1, 1), 12, all_terms)
         m, m_ly = year[sel.month - 1], last_year[sel.month - 1]
-        cmp_m = comparable(m_ly.first) and m_ly.has_data and m.has_data
+        cmp_m = (comparable(m_ly.first) and m_ly.has_data and m.has_data
+                 and not m.mostly_prior and not m_ly.mostly_prior)
         years = sorted(set(ow.years_with_data(S.db, ids)) | {today.year, sel.year})
         years = [y for y in years if y <= today.year + 1]
 
@@ -209,7 +210,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
 
         flow = [("Svečiai sumokėjo", m.gross, "in"),
                 ("Kanalų komisiniai (Airbnb, Booking.com)", -m.channel_fees, "out"),
-                (f"Valymas · {m.cleanings} {plural(m.cleanings, 'išvykimas', 'išvykimai', 'išvykimų')}", -m.cleaning, "out"),
+                (f"Valymas · {m.cleanings} {plural(m.cleanings, 'rezervacija', 'rezervacijos', 'rezervacijų')}", -m.cleaning, "out"),
                 (f"Administravimas · {fee_text}", -m.admin_fee, "out"),
                 ("Kitos išlaidos", -m.expenses, "out")]
         scale = max(m.gross, abs(m.net), 1.0)

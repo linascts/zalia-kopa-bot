@@ -281,7 +281,11 @@ def add_months(d: date, n: int) -> date:
 class Month:
     first: date
     apartments: int = 1
-    nights: int = 0
+    nights: int = 0          # nights occupied in this month (occupancy)
+    sold_nights: int = 0     # nights of the stays whose money is in this month (average price)
+    prior_nights: int = 0    # nights of this month whose money is in an earlier month (check-in there)
+    prior_income: float = 0.0
+    prior_accommodation: float = 0.0
     stays: int = 0
     gross: float = 0.0
     channel_fees: float = 0.0
@@ -313,7 +317,21 @@ class Month:
     def adr(self) -> float:
         """Average price of a night (accommodation, before channel fees)."""
         base = self.accommodation or self.gross
+        if self.sold_nights:
+            return base / self.sold_nights
+        if self.prior_nights:   # only stays that began earlier: their price
+            return (self.prior_accommodation or self.prior_income) / self.prior_nights
         return base / self.nights if self.nights else 0.0
+
+    @property
+    def mostly_prior(self) -> bool:
+        """Most of the month's nights were paid in an earlier month: comparing its money says little."""
+        return self.prior_nights * 2 > self.nights
+
+    @property
+    def forward_nights(self) -> int:
+        """Nights after this month of the stays whose money is in it (they began this month)."""
+        return max(self.sold_nights - (self.nights - self.prior_nights), 0)
 
     @property
     def calendar_days(self) -> int:
@@ -333,7 +351,7 @@ class Month:
         return MONTHS_SHORT[self.first.month - 1]
 
     def add(self, o: "Month") -> None:
-        for k in ("nights", "stays", "gross", "channel_fees", "income", "accommodation", "cleanings", "cleaning",
+        for k in ("nights", "sold_nights", "prior_nights", "prior_income", "prior_accommodation", "stays", "gross", "channel_fees", "income", "accommodation", "cleanings", "cleaning",
                   "admin_fee", "expenses"):
             setattr(self, k, getattr(self, k) + getattr(o, k))
         for ch, v in o.channels.items():
@@ -378,10 +396,17 @@ def channel_name(raw: str) -> str:
     return "Kita" if not raw else raw[:1].upper() + raw[1:]
 
 
+# The month a stay's money belongs to. True: all of it to the check-in month (the accounting:
+# the administration fee is taken then too); False: spread over the nights.
+# Occupancy always counts each night in its own month.
+MONEY_BY_CHECK_IN = True
+
+
 def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, count: int,
-           all_terms: dict[str, Terms] | None = None) -> list[Month]:
+           all_terms: dict[str, Terms] | None = None, by_check_in: bool | None = None) -> list[Month]:
     """Month by month from `first` for the given apartments: {canonical listing ID: all its listing IDs}."""
     all_terms = terms(db) if all_terms is None else all_terms
+    by_check_in = MONEY_BY_CHECK_IN if by_check_in is None else by_check_in
     out = [Month(add_months(first, i), apartments=len(units)) for i in range(count)]
     if not units or not out:
         return out
@@ -391,6 +416,18 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
     rows = db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_out > ? AND check_in < ?""",
                       (*canon, lo.isoformat(), hi.isoformat()))
     by_first = {m.first: m for m in out}
+
+    def money(m: Month, r, t: Terms, share: float, nights: int, gross: float, income: float) -> None:
+        m.sold_nights += nights
+        m.gross += gross * share
+        m.channel_fees += r["channel_fee"] * share
+        m.income += income * share
+        m.accommodation += r["accommodation"] * share
+        ch = channel_name(r["channel"])
+        m.channels[ch] = m.channels.get(ch, 0.0) + income * share
+        # the administration fee is taken before the channel's commission
+        m.admin_fee += t.fee_pct / 100 * gross * share
+
     for r in rows:
         t = all_terms.get(canon[r["listing_id"]], Terms())
         ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
@@ -398,26 +435,26 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
         income = r["payout"] - r["taxes"]
         gross = income + r["channel_fee"]
         cleaning = t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
-        # nights in each month
+        # occupied nights in each month (and, when spreading, the money with them)
         d = max(ci, lo)
         while d < min(co, hi):
             m = by_first[month_start(d)]
             end = min(co, m.nxt, hi)
             n = (end - d).days
-            share = n / nights
             m.nights += n
-            m.gross += gross * share
-            m.channel_fees += r["channel_fee"] * share
-            m.income += income * share
-            m.accommodation += r["accommodation"] * share
-            ch = channel_name(r["channel"])
-            m.channels[ch] = m.channels.get(ch, 0.0) + income * share
-            # the administration fee follows the stay (before the channel's commission);
-            # the cleaning's part is taken off at check-out
-            m.admin_fee += t.fee_pct / 100 * gross * share
+            if not by_check_in:
+                money(m, r, t, n / nights, n, gross, income)
+            elif month_start(d) != month_start(ci):
+                m.prior_nights += n
+                m.prior_income += income * n / nights
+                m.prior_accommodation += r["accommodation"] * n / nights
             d = end
-        if lo <= co < hi:
-            m = by_first[month_start(co)]
+        # the stay itself: its money at check-in, or (when spreading) its cleaning at check-out
+        day = ci if by_check_in else co
+        if lo <= day < hi:
+            m = by_first[month_start(day)]
+            if by_check_in:
+                money(m, r, t, 1.0, nights, gross, income)
             m.stays += 1
             m.cleanings += 1
             m.cleaning += cleaning

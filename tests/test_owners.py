@@ -57,7 +57,7 @@ def test_month_math_spreads_income_over_nights_and_takes_fee():
                          rec("R2", "L1", "2026-12-10", "2026-12-12", 200, cleaning=40)], date(2026, 11, 1), date(2026, 12, 31), now)
     ow.set_terms(S.db, "L1", 20, None)
     ow.add_expense(S.db, "L1", date(2026, 12, 5), "priemones", "Tualetinis popierius", 12.5, None, now)
-    nov, dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 11, 1), 2)
+    nov, dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 11, 1), 2, by_check_in=False)
     assert nov.nights == 2 and round(nov.income, 2) == 220 and nov.cleanings == 0
     assert dec.nights == 3 and round(dec.income, 2) == 310 and dec.cleanings == 2 and dec.cleaning == 70
     assert round(dec.gross, 2) == 330          # 110 + 200 + a third of the channel fee (20)
@@ -72,11 +72,30 @@ def test_month_math_spreads_income_over_nights_and_takes_fee():
     assert round(f["fee"], 2) == round(0.2 * (390 - 30), 2) and round(f["gross"], 2) == 390
     # a fixed cleaning price replaces the guest's cleaning fee
     ow.set_terms(S.db, "L1", 15, 25)
-    dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1)[0]
+    dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1, by_check_in=False)[0]
     assert dec.cleaning == 50
     # Guesty no longer returns R2 (cancelled): it disappears
     ow.save_money(S.db, [rec("R1", "L1", "2026-11-29", "2026-12-02", 330)], date(2026, 12, 1), date(2026, 12, 31), now)
-    assert ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1)[0].stays == 1
+    assert ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1, by_check_in=False)[0].stays == 1
+
+
+def test_money_goes_to_the_check_in_month_and_later_months_say_so():
+    from zkbot.store import Store
+    S = Store(":memory:")
+    # 61 nights from 11-20 to 01-20, paid 2440 (cleaning 40); the fee is taken in November, once
+    ow.save_money(S.db, [rec("R1", "L1", "2026-11-20", "2027-01-20", 2440, cleaning=40, acc=2400)],
+                  date(2026, 11, 1), date(2027, 1, 31), NOW)
+    ow.set_terms(S.db, "L1", 20, None)
+    nov, dec, jan = ow.months(S.db, {"L1": {"L1"}}, date(2026, 11, 1), 3)
+    assert nov.income == 2440 and nov.stays == 1 and nov.cleaning == 40
+    assert round(nov.admin_fee, 2) == round(0.2 * (2440 - 40), 2)
+    assert nov.nights == 11 and nov.forward_nights == 50 and round(nov.adr, 2) == round(2400 / 61, 2)
+    assert dec.income == 0 and dec.admin_fee == 0 and dec.nights == 31 and dec.occupancy == 1
+    assert dec.prior_nights == 31 and round(dec.prior_income) == round(2440 * 31 / 61)
+    assert jan.prior_nights == 19 and jan.forward_nights == 0
+    # spread over the nights instead, the same stay pays a part every month
+    n2, d2, j2 = ow.months(S.db, {"L1": {"L1"}}, date(2026, 11, 1), 3, by_check_in=False)
+    assert round(n2.income + d2.income + j2.income, 2) == 2440 and d2.prior_nights == 0
 
 
 def test_plural_and_money_format():
