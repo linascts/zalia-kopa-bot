@@ -30,6 +30,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from ..format_lt import WEEKDAYS
 from .. import inventory as inv
 from . import icons
+from . import owner_views
+from types import SimpleNamespace
 from .. import report
 from .. import timeoff
 from .. import guide as guides
@@ -383,6 +385,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
+        if owner_views.owner_only(c):
+            return RedirectResponse("/savininkas", status_code=303)
         if "valytoja" not in tk.roles_of(c):
             return RedirectResponse("/uzduotys", status_code=303)
         now = ctx.now()
@@ -2036,8 +2040,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         return [x for x in S.cleaners() if "meistras" in tk.roles_of(x)]
 
     def task_people():
-        """Who a task can be given to: handymen and administrators."""
-        return [x for x in S.cleaners() if {"meistras", "admin"} & tk.roles_of(x)]
+        """Who a task can be given to: handymen, administrators and apartment owners."""
+        return [x for x in S.cleaners() if {"meistras", "admin", "savininkas"} & tk.roles_of(x)]
 
     def windows_for(lid: str):
         if not lid:
@@ -2077,6 +2081,9 @@ def create_app(ctx: Ctx) -> FastAPI:
     def notify_task(x, title: str, to: list[int | None]) -> None:
         body = f"{x.title}\n{_short(prop_name(x.listing_id))}"
         for cid in dict.fromkeys(to):
+            if cid is not None and owner_views.owner_only(S.cleaner(cid)):
+                notify_now(cid, title, body, f"/savininkas/uzduotys/{x.id}", f"task-{x.id}")
+                continue
             if cid is not None and not ({"meistras", "valytoja"} & tk.roles_of(S.cleaner(cid) or {})):
                 cid = None   # an administrator without the worker app gets it on the admin side
             notify_now(cid, title, body, f"/admin/uzduotys/{x.id}" if cid is None else f"/uzduotys/{x.id}", f"task-{x.id}")
@@ -2116,6 +2123,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/admin/uzduotys" if is_admin(request) else "/prisijungti", status_code=303)
+        if owner_views.owner_only(c):
+            return RedirectResponse("/savininkas/uzduotys", status_code=303)
         mine = [task_card(x) for x in tk.listing(S.db, assignee_id=c["id"], open_only=True)]
         free = [task_card(x) for x in tk.listing(S.db, open_only=True) if x.assignee_id is None and x.listing_id] \
             if "meistras" in tk.roles_of(c) else []
@@ -2129,6 +2138,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         c = cleaner_or_redirect(request)
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
+        if owner_views.owner_only(c):
+            return RedirectResponse(f"/savininkas/uzduotys/{tid}", status_code=303)
         x = tk.get(S.db, tid)
         if not x or not can_see_task(c, x):
             raise HTTPException(404)
@@ -2511,5 +2522,9 @@ def create_app(ctx: Ctx) -> FastAPI:
             notify_task(tk.get(S.db, tid), "Nauja užduotis" + (" (skubu)" if fields["urgent"] else ""), [assignee])
         return RedirectResponse(f"/admin/uzduotys/{tid}", status_code=303)
 
+    owner_views.register(app, SimpleNamespace(
+        S=S, ctx=ctx, render=render, cleaner_or_redirect=cleaner_or_redirect, is_admin=is_admin,
+        admin_guard=admin_guard, admin_person=admin_person, prop_name=prop_name, notifs=notifs, TZ=TZ,
+        task_photos=task_photos, save_photos=save_photos, notify_now=notify_now, unique_pin=unique_pin))
 
     return app

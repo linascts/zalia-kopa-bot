@@ -1,0 +1,170 @@
+"""Owners' app: money from Guesty, the owner's numbers, and what an owner may see and do."""
+from datetime import date, timedelta
+
+import httpx
+
+from tests.test_web import NOW, env, login  # noqa: F401
+from tests.test_guesty import Clock, make
+
+from zkbot import owners as ow
+from zkbot import tasks as tk
+from zkbot.guesty import money_record
+
+
+def rec(rid, lid, ci, co, payout, cleaning=40.0, channel_fee=0.0, taxes=0.0, channel="airbnb2", acc=None):
+    nights = (date.fromisoformat(co) - date.fromisoformat(ci)).days
+    return {"id": rid, "listing_id": lid, "check_in": ci, "check_out": co, "nights": nights, "status": "confirmed",
+            "channel": channel, "currency": "EUR", "accommodation": acc if acc is not None else payout - cleaning,
+            "cleaning_fee": cleaning, "payout": payout, "channel_fee": channel_fee, "taxes": taxes}
+
+
+def test_money_record_reads_guesty_report_fields():
+    r = money_record({"_id": "R1", "listing": {"_id": "L1"}, "checkInDateLocalized": "2026-11-29",
+                      "checkOutDateLocalized": "2026-12-02", "nightsCount": 3, "status": "confirmed", "source": "Booking.com",
+                      "money": {"hostPayout": 300, "fareCleaning": 40, "hostServiceFee": 45.5, "totalTaxes": "6",
+                                "fareAccommodationAdjusted": 270, "currency": "EUR"}})
+    assert r["listing_id"] == "L1" and r["payout"] == 300 and r["channel_fee"] == 45.5 and r["taxes"] == 6
+    assert r["accommodation"] == 270 and r["check_in"] == "2026-11-29"
+    assert money_record({"_id": "R2"}) is None
+
+
+def test_reservation_money_pages_through_reports_search(tmp_path):
+    seen = []
+
+    def handler(req):
+        if req.url.path == "/oauth2/token":
+            return httpx.Response(200, json={"access_token": "T", "expires_in": 86400})
+        assert req.method == "GET" and req.url.path == "/v1/reservations-reports/reservations/search"
+        seen.append(dict(req.url.params))
+        skip = int(req.url.params["skip"])
+        n = 100 if skip == 0 else 3
+        return httpx.Response(200, json={"results": [
+            {"_id": f"R{skip + i}", "listingId": "L1", "checkInDateLocalized": "2026-12-01",
+             "checkOutDateLocalized": "2026-12-03", "money": {"hostPayout": 100}} for i in range(n)]})
+
+    g = make(tmp_path, handler, Clock())
+    out = g.reservation_money("2026-12-01", "2026-12-31")
+    assert len(out) == 103 and len(seen) == 2
+    assert seen[0]["filter[checkOutDate][gte]"] == "2026-12-01" and "checked_out" in seen[0]["filter[status][in]"]
+
+
+def test_month_math_spreads_income_over_nights_and_takes_fee():
+    from zkbot.store import Store
+    S = Store(":memory:")
+    now = NOW
+    # 3 nights 11-29 -> 12-02: the nights of 11-29 and 11-30 are November's, 12-01 is December's
+    ow.save_money(S.db, [rec("R1", "L1", "2026-11-29", "2026-12-02", 330, cleaning=30, channel_fee=60),
+                         rec("R2", "L1", "2026-12-10", "2026-12-12", 200, cleaning=40)], date(2026, 11, 1), date(2026, 12, 31), now)
+    ow.set_terms(S.db, "L1", 20, None)
+    ow.add_expense(S.db, "L1", date(2026, 12, 5), "priemones", "Tualetinis popierius", 12.5, None, now)
+    nov, dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 11, 1), 2)
+    assert nov.nights == 2 and round(nov.income, 2) == 220 and nov.cleanings == 0
+    assert dec.nights == 3 and round(dec.income, 2) == 310 and dec.cleanings == 2 and dec.cleaning == 70
+    assert round(dec.gross, 2) == 330          # 110 + 200 + a third of the channel fee (20)
+    # fee: 20 % of income, minus 20 % of the cleaning in the check-out month
+    assert round(nov.admin_fee, 2) == 44 and round(dec.admin_fee, 2) == round(0.2 * 310 - 0.2 * 70, 2)
+    assert dec.expenses == 12.5
+    assert round(dec.net, 2) == round(310 - 70 - 48 - 12.5, 2)
+    assert round(dec.occupancy, 3) == round(3 / 31, 3)
+    # a fixed cleaning price replaces the guest's cleaning fee
+    ow.set_terms(S.db, "L1", 15, 25)
+    dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1)[0]
+    assert dec.cleaning == 50
+    # Guesty no longer returns R2 (cancelled): it disappears
+    ow.save_money(S.db, [rec("R1", "L1", "2026-11-29", "2026-12-02", 330)], date(2026, 12, 1), date(2026, 12, 31), now)
+    assert ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1)[0].stays == 1
+
+
+def test_plural_and_money_format():
+    from zkbot.web.owner_views import plural
+    assert [plural(n, "valymas", "valymai", "valymų") for n in (1, 2, 10, 11, 21, 25)] == \
+        ["valymas", "valymai", "valymų", "valymų", "valymas", "valymai"]
+    assert ow.eur(1234.5) == "1 234,50 €" and ow.eur(-3) == "−3,00 €"
+
+
+def test_owner_sees_only_own_apartment_and_admin_can_preview(env):
+    c, store, pushes = env
+    ow.save_money(store.db, [rec("R1", "L1", "2026-11-28", "2026-12-03", 500, cleaning=50, channel="bookingcom"),
+                             rec("R9", "L2", "2026-12-04", "2026-12-06", 900)], date(2026, 11, 1), date(2027, 1, 31), NOW)
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius")])
+    r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+    pid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    page = c.get(f"/admin/savininkai/{pid}?issaugota=naujas").text
+    pin = page.split('class="pin">')[1].split("<")[0]
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20", "valymas-L1": ""})
+    c.post("/admin/islaidos", data={"butas": "L1", "diena": "2026-12-05", "kategorija": "priemones",
+                                    "aprasas": "Tualetinis popierius", "suma": "12,40"})
+    assert "Tualetinis popierius" in c.get("/admin/islaidos?men=2026-12").text
+    assert "Petras" in c.get("/admin/savininkai").text
+    # the administrator sees exactly the owner's page
+    prev = c.get(f"/savininkas?kaip={pid}").text
+    assert "Taip mato savininkas" in prev and "Jums lieka" in prev and "Tualetinis popierius" in prev
+    c.get("/atsijungti")
+
+    assert login(c, pin).headers["location"] == "/"
+    assert c.get("/", follow_redirects=False).headers["location"] == "/savininkas"
+    home = c.get("/savininkas?men=2026-12").text
+    assert "Jums lieka" in home and "Tualetinis popierius" in home and "Booking.com" in home
+    assert "Krokuvos" not in home and "Taip mato savininkas" not in home
+    # someone else's apartment can't be picked, and admin pages stay closed
+    assert "Krokuvos" not in c.get("/savininkas?butas=L2").text
+    assert c.get("/savininkas?kaip=1", follow_redirects=False).status_code == 200  # own session wins, own data
+    assert c.get("/admin/savininkai", follow_redirects=False).status_code in (303, 401, 404)
+    assert c.get("/admin/islaidos", follow_redirects=False).status_code in (303, 401, 404)
+    stays = c.get("/savininkas/rezervacijos?men=2026-12").text
+    assert "11-28 – 12-03" in stays and "Booking.com" in stays
+    cleans = c.get("/savininkas/valymai?men=2026-12").text
+    assert "12-01" in cleans and "Suplanuota" in cleans
+    assert c.get("/darbas/A").status_code == 404     # not a cleaner
+
+
+def test_task_for_owner(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+    pid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    pin = c.get(f"/admin/savininkai/{pid}?issaugota=naujas").text.split('class="pin">')[1].split("<")[0]
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20"})
+    tid = tk.create(store.db, "L1", "Nupirkti naują virdulį", "Senasis sugedo", "technika", False, None, "", NOW)
+    c.post(f"/admin/uzduotys/{tid}", data={"title": "Nupirkti naują virdulį", "assignee": str(pid), "status": "nauja",
+                                           "kind": "technika"})
+    assert tk.get(store.db, tid).assignee_id == pid
+    assert any(cid == pid and m["url"] == f"/savininkas/uzduotys/{tid}" for cid, m in pushes)
+    other = tk.create(store.db, "L1", "Pakeisti lemputę", "", "elektra", False, None, "", NOW)
+    c.get("/atsijungti")
+    login(c, pin)
+    lst = c.get("/savininkas/uzduotys").text
+    assert "Nupirkti naują virdulį" in lst and "Pakeisti lemputę" not in lst
+    assert c.get(f"/savininkas/uzduotys/{other}").status_code == 404
+    assert c.get(f"/uzduotys/{tid}", follow_redirects=False).headers["location"] == f"/savininkas/uzduotys/{tid}"
+    c.post(f"/savininkas/uzduotys/{tid}/atlikta", data={"note": "Nupirkau"})
+    assert tk.get(store.db, tid).status == "atlikta"
+
+
+def test_scheduler_backfills_money_once_then_keeps_a_short_window(tmp_path):
+    from zkbot.store import Store
+    from zkbot.web.server import Scheduler
+    asked = []
+
+    def fetch(*a, **k):
+        raise AssertionError("not used here")
+    fetch.money = lambda a, b: asked.append((a, b)) or [rec(f"R{a}", "L1", a, b, 100)]
+    s = Scheduler(tmp_path / "db.sqlite", fetch, pusher=None)
+    store = Store(tmp_path / "db.sqlite")
+    s.sync_owner_money(store, NOW)
+    first = date.fromisoformat(asked[0][0])
+    assert (NOW.date() - first).days == ow.MONEY_BACKFILL_DAYS and store.meta("owner_money_backfill") == "1"
+    assert asked[-1][1] == (NOW.date() + timedelta(days=ow.MONEY_FUTURE_DAYS)).isoformat()
+    n = len(asked)
+    s.sync_owner_money(store, NOW)          # not due yet
+    assert len(asked) == n
+    s.next_money = 0
+    s.sync_owner_money(store, NOW)
+    assert (NOW.date() - date.fromisoformat(asked[n][0])).days == ow.MONEY_PAST_DAYS
+    # a failing Guesty call is recorded, not raised
+    fetch.money = lambda a, b: (_ for _ in ()).throw(RuntimeError("429"))
+    s.next_money = 0
+    s.sync_owner_money(store, NOW)
+    assert "429" in store.meta("owner_money_error")

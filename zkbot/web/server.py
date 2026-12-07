@@ -25,6 +25,7 @@ from .app import Ctx, create_app
 log = logging.getLogger("zkbot.web")
 SYNC_EVERY = 10 * 60
 WIDE_SYNC_EVERY = 60 * 60  # the calendar's full −60/+180-day range: once an hour is plenty
+MONEY_SYNC_EVERY = 4 * 60 * 60  # reservation money for the owners: a few times a day
 TICK = 60
 HORIZON_DAYS = JOB_HORIZON_DAYS
 
@@ -73,6 +74,7 @@ class Scheduler(threading.Thread):
         self.wake = threading.Event()
         self.next_sync = 0.0
         self.next_wide = 0.0
+        self.next_money = 0.0
 
     def request_sync(self) -> None:
         self.next_sync = 0.0
@@ -97,6 +99,21 @@ class Scheduler(threading.Thread):
                 log.exception("Notification tick failed")
             self.wake.wait(TICK)
             self.wake.clear()
+
+    def sync_owner_money(self, store: Store, now: datetime) -> None:
+        """Reservation money for the owners' pages, every few hours. Never breaks the cleaning sync."""
+        fetch_money = getattr(self.fetch, "money", None)
+        if not fetch_money or time.monotonic() < self.next_money:
+            return
+        self.next_money = time.monotonic() + MONEY_SYNC_EVERY
+        try:
+            from .. import owners
+            n = owners.sync_money(store, fetch_money, now.date(), now)
+            store.set_meta("owner_money_error", "")
+            log.info("Owner money: %d reservations", n)
+        except Exception as e:
+            log.exception("Owner money sync failed")
+            store.set_meta("owner_money_error", str(e)[:200])
 
     def do_sync(self, store: Store, now: datetime) -> None:
         today = now.date()
@@ -129,6 +146,7 @@ class Scheduler(threading.Thread):
                 log.info("Stays: %d new, %d changed, %d cancelled", len(sr.new), len(sr.changed), len(sr.cancelled))
             if wide:
                 self.next_wide = time.monotonic() + WIDE_SYNC_EVERY
+            self.sync_owner_money(store, now)
             store.set_meta("last_sync", now.strftime("%Y-%m-%d %H:%M"))
             store.set_meta("last_sync_error", "")
             log.info("Sync: %d new, %d changed, %d cancelled", len(r.new), len(r.changed), len(r.cancelled))

@@ -1,0 +1,27 @@
+{% extends "owner_base.html" %}
+{% block otitle %}{{ x.title }}{% endblock %}
+{% block kicker %}<a class="own-back" href="{{ u('/savininkas/uzduotys') }}">‹ Užduotys</a>{% endblock %}
+{% block heading %}{{ x.title }}{% endblock %}
+{% block main %}
+<section class="card">
+  <div class="row"><span>Butas</span><b>{{ pname|short }}</b></div>
+  <div class="row"><span>Sukurta</span><b>{{ x.created_at.strftime("%Y-%m-%d") }}</b></div>
+  {% if x.urgent %}<div class="row"><span>Skubumas</span><b>Skubu</b></div>{% endif %}
+</section>
+{% if x.details %}<h2 class="lbl">Ko prašome</h2><section class="card"><div class="guide-text">{{ x.details }}</div></section>{% endif %}
+{% if photos %}<div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt="Nuotrauka" loading="lazy"></a>{% endfor %}</div>{% endif %}
+{% if x.open %}
+  {% if not preview %}
+  <form class="card off-form" method="post" action="/savininkas/uzduotys/{{ x.id }}/atlikta" enctype="multipart/form-data">
+    <textarea name="note" rows="2" class="off-note" placeholder="Komentaras administracijai (nebūtina)"></textarea>
+    <label class="photo">{{ icon("camera") }}<span>Pridėti nuotrauką</span><input type="file" name="photo" accept="image/*" multiple></label>
+    <button class="big">{{ icon("check") }} Atlikta</button>
+  </form>
+  {% endif %}
+{% else %}
+  <div class="ok-line" style="font-size:20px">{{ "Atlikta" if x.status == 'atlikta' else "Atšaukta" }}{% if x.done_at %} · {{ x.done_at.strftime("%m-%d %H:%M") }}{% endif %}</div>
+  {% if x.done_note %}<section class="card"><div class="guide-text">{{ x.done_note }}</div></section>{% endif %}
+{% endif %}
+{% if not preview %}{% set chat_url = "/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = False %}{% set chat_title = "Pokalbis su administracija" %}
+{% set quick = ["Gerai, padarysiu", "Atlikta", "Paskambinkite man"] %}{% include "_chat.html" %}{% endif %}
+{% endblock %}

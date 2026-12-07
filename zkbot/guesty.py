@@ -187,6 +187,64 @@ class GuestyClient:
                 return out
 
 
+    def reservation_money(self, start: str, end: str) -> list[dict[str, Any]]:
+        """Money of the stays checking out in [start, end] (local dates), for the owners' pages.
+
+        Reservation search (v3) has no money, so this reads the reports search, which returns
+        Guesty's money object. Read-only, 100 per page. Returns flat records, see `money_record`.
+        """
+        params = {
+            "filter[checkOutDate][gte]": start,
+            "filter[checkOutDate][lte]": end,
+            "filter[status][in]": "confirmed,checked_in,checked_out",
+            "sort": "checkOut",
+        }
+        out: list[dict[str, Any]] = []
+        skip = 0
+        while True:
+            body = self.get("/reservations-reports/reservations/search", {**params, "limit": PAGE_SIZE, "skip": skip})
+            results = body.get("results", []) if isinstance(body, dict) else []
+            out.extend(rec for r in results if (rec := money_record(r)))
+            skip += len(results)
+            total = body.get("count") if isinstance(body, dict) else None
+            more = (body.get("pagination") or {}).get("hasMore") if isinstance(body, dict) else None
+            if not results or len(results) < PAGE_SIZE or more is False or (total is not None and skip >= total):
+                return out
+
+
+def _num(v: Any) -> float:
+    try:
+        return round(float(v), 2) if v not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
+    """One reservation's dates and money, flat. None when it lacks an ID, listing or dates."""
+    m = r.get("money") or {}
+    listing = r.get("listing") if isinstance(r.get("listing"), dict) else {}
+    lid = r.get("listingId") or listing.get("_id")
+    ci = str(r.get("checkInDateLocalized") or r.get("checkIn") or "")[:10]
+    co = str(r.get("checkOutDateLocalized") or r.get("checkOut") or "")[:10]
+    rid = r.get("_id") or r.get("reservationId")
+    if not (rid and lid and len(ci) == 10 and len(co) == 10):
+        return None
+    channel_fee = m.get("hostServiceFeeIncTax")
+    if channel_fee in (None, ""):
+        channel_fee = m.get("hostServiceFee")
+    acc = m.get("fareAccommodationAdjusted")
+    if acc in (None, ""):
+        acc = m.get("fareAccommodation")
+    return {
+        "id": str(rid), "listing_id": str(lid), "check_in": ci, "check_out": co,
+        "nights": int(r.get("nightsCount") or 0), "status": str(r.get("status") or ""),
+        "channel": str(r.get("source") or (r.get("integration") or {}).get("platform") or ""),
+        "currency": str(m.get("currency") or "EUR"),
+        "accommodation": _num(acc), "cleaning_fee": _num(m.get("fareCleaning")),
+        "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": _num(m.get("totalTaxes")),
+    }
+
+
 def _cleaning_note(notes: Any) -> str:
     if not isinstance(notes, dict):
         return ""

@@ -1,0 +1,18 @@
+{% extends "owner_base.html" %}
+{% block otitle %}Valymai{% endblock %}
+{% block heading %}Valymai{% endblock %}
+{% block main %}
+{% include "_own_month.html" %}
+<p class="muted small own-note">{{ items|length }} {{ "valymas" if items|length % 10 == 1 and items|length % 100 != 11 else "valymai" if 2 <= items|length % 10 <= 9 and not 12 <= items|length % 100 <= 19 else "valymų" }} · {{ done }} jau išvalyta. Valymus organizuoja administracija.</p>
+<section class="card own-clean">
+{% for x in items %}
+  <div class="row oc {{ x.status }}">
+    <span><b>{{ WD[x.day.weekday()] }} {{ x.day.strftime("%m-%d") }}</b>{% if aps|length > 1 %} · {{ x.apt|short }}{% endif %}
+      <small>{% if x.done %}Baigta {{ x.done.strftime("%H:%M") }}{% elif x.window %}{{ x.window[0].strftime("%H:%M") }}–{{ x.window[1].strftime("%H:%M") if x.window[1].date() == x.window[0].date() else "vėliau" }}{% else %}po svečių išvykimo{% endif %}</small></span>
+    <i class="pill {{ 'p-baigta' if x.status in ('baigta', 'problema') else 'p-vyksta' if x.status == 'vyksta' else 'p-plan' }}">{{ x.label }}</i>
+  </div>
+{% else %}
+  <p class="muted" style="margin:6px 0">Šį mėnesį valymų nėra.</p>
+{% endfor %}
+</section>
+{% endblock %}
