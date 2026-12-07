@@ -244,6 +244,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         channels = [{"name": k, "v": v, "share": v / ch_total, "w": round(v / ch_total * 100, 1)}
                     for k, v in sorted(ytd.channels.items(), key=lambda kv: -kv[1]) if v > 0.5]
         month_rows = [x for x in statement if x.first <= cur or x.has_data]
+        month_rows_n = [x for x in year if x.first <= cur or x.has_data]
         best = max((x.net for x in month_rows), default=0) or 1.0
         return page("owner_home.html", request, p, preview, "apzvalga", aps=aps, butas=butas, remember=remember,
                     sel=sel, m=m, e=e, e_ly=e_ly, d_net=ow.change(e.net, e_ly.net) if cmp_m else None,
@@ -251,7 +252,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                     year=year, last_year=last_year, ytd=ytd, ytd_ly=ytd_ly, booked=booked,
                     d_ytd=ow.change(ytd.net, ytd_ly.net) if cmp_y else None, cmp_y=cmp_y, flow=flow_rows,
                     net_chart=net_chart, occ_chart=occ_chart, ly_ok=ly_ok, channels=channels, ahead=ahead,
-                    fee_text=fee_text, years=years, per_year=per_year, month_rows=month_rows, best=best,
+                    fee_text=fee_text, years=years, per_year=per_year, month_rows=month_rows, month_rows_n=month_rows_n, best=best,
                     expenses=ow.expenses(S.db, set(units), sel, ow.next_month(sel)), CATEGORIES=ow.CATEGORIES,
                     prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today, cur=cur,
                     ytd_label=("Šie metai iki šiol" if sel.year == today.year else f"{sel.year} metai"),

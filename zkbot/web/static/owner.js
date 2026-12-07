@@ -104,3 +104,20 @@
     history.pushState({ sheet: 'sh-book' }, '');
   });
 })();
+
+// Mėnesių apskaita: by check-in or by nights (remembered on this device)
+(function () {
+  const seg = document.querySelector('[data-seg]');
+  if (!seg) return;
+  const panes = document.querySelectorAll('[data-seg-pane]');
+  const show = (to, keep) => {
+    seg.querySelectorAll('[data-seg-to]').forEach(b => b.setAttribute('aria-selected', b.dataset.segTo === to ? 'true' : 'false'));
+    seg.dataset.on = to;
+    panes.forEach(p => { p.hidden = p.dataset.segPane !== to; });
+    if (keep) try { localStorage.setItem('zk_own_months', to); } catch (e) {}
+  };
+  let saved = null;
+  try { saved = localStorage.getItem('zk_own_months'); } catch (e) {}
+  show(saved === 'naktys' ? 'naktys' : 'atvykimas', false);
+  seg.addEventListener('click', e => { const b = e.target.closest('[data-seg-to]'); if (b) show(b.dataset.segTo, true); });
+})();
