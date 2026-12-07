@@ -1,13 +1,14 @@
-{# A small single-series bar chart. ch = owner_views.bar_chart(...); fmt = the peak's label text #}
+{# A small bar chart. ch = owner_views.bar_chart(...); peak_text = label above the selected bar #}
 <svg class="own-chart" viewBox="0 0 {{ ch.w }} {{ ch.h }}" role="img" aria-label="{{ aria }}">
   <line x1="0" x2="{{ ch.w }}" y1="{{ ch.zero }}" y2="{{ ch.zero }}" class="axis"/>
   {% for b in ch.bars %}
-  <g class="bar{% if b.muted %} muted{% endif %}{% if b.on %} on{% endif %}{% if b.neg %} neg{% endif %}">
+  <g class="bar{% if b.muted %} muted{% endif %}{% if b.on %} on{% endif %}{% if b.neg %} neg{% endif %}" style="--i:{{ b.i }}">
     {% if b.href %}<a href="{{ b.href }}">{% endif %}
     <rect class="hit" x="{{ b.slot_x }}" y="0" width="{{ b.slot_w }}" height="{{ ch.h }}"><title>{{ b.title }}</title></rect>
+    {% if b.ghost %}<rect class="ghost" x="{{ b.ghost.x }}" y="{{ b.ghost.y }}" width="{{ b.ghost.w }}" height="{{ b.ghost.h }}" rx="4"/>{% endif %}
     <rect class="mark" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="{{ [4, b.w / 2]|min }}"><title>{{ b.title }}</title></rect>
     <text x="{{ b.cx }}" y="{{ ch.label_y }}" class="xl">{{ b.label }}</text>
-    {% if b.on and peak_text %}<text x="{{ b.cx }}" y="{{ [b.y - 5, 11]|max if not b.neg else b.y + b.h + 12 }}" class="vl">{{ peak_text }}</text>{% endif %}
+    {% if b.on and peak_text %}<text x="{{ b.vx }}" y="{{ b.vy }}" class="vl">{{ peak_text }}</text>{% endif %}
     {% if b.href %}</a>{% endif %}
   </g>
   {% endfor %}

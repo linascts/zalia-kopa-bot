@@ -61,11 +61,15 @@ def test_month_math_spreads_income_over_nights_and_takes_fee():
     assert nov.nights == 2 and round(nov.income, 2) == 220 and nov.cleanings == 0
     assert dec.nights == 3 and round(dec.income, 2) == 310 and dec.cleanings == 2 and dec.cleaning == 70
     assert round(dec.gross, 2) == 330          # 110 + 200 + a third of the channel fee (20)
-    # fee: 20 % of income, minus 20 % of the cleaning in the check-out month
-    assert round(nov.admin_fee, 2) == 44 and round(dec.admin_fee, 2) == round(0.2 * 310 - 0.2 * 70, 2)
+    # fee: 20 % of what guests paid (before the channel's commission), minus 20 % of the cleaning
+    assert round(nov.admin_fee, 2) == 52 and round(dec.admin_fee, 2) == round(0.2 * 330 - 0.2 * 70, 2)
     assert dec.expenses == 12.5
-    assert round(dec.net, 2) == round(310 - 70 - 48 - 12.5, 2)
+    assert round(dec.net, 2) == round(310 - 70 - 52 - 12.5, 2)
     assert round(dec.occupancy, 3) == round(3 / 31, 3)
+    # per stay, the same rule
+    r = dict(S.db.execute("SELECT * FROM owner_money WHERE id='R1'").fetchone())
+    f = ow.stay_figures(r, ow.Terms(20, None))
+    assert round(f["fee"], 2) == round(0.2 * (390 - 30), 2) and round(f["gross"], 2) == 390
     # a fixed cleaning price replaces the guest's cleaning fee
     ow.set_terms(S.db, "L1", 15, 25)
     dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1)[0]
@@ -79,7 +83,7 @@ def test_plural_and_money_format():
     from zkbot.web.owner_views import plural
     assert [plural(n, "valymas", "valymai", "valymų") for n in (1, 2, 10, 11, 21, 25)] == \
         ["valymas", "valymai", "valymų", "valymų", "valymas", "valymai"]
-    assert ow.eur(1234.5) == "1 234,50 €" and ow.eur(-3) == "−3,00 €"
+    assert ow.eur(1234.5) == "1\u00a0234,50\u00a0€" and ow.eur(-3) == "−3,00\u00a0€"
 
 
 def test_owner_sees_only_own_apartment_and_admin_can_preview(env):
@@ -114,8 +118,8 @@ def test_owner_sees_only_own_apartment_and_admin_can_preview(env):
     assert c.get("/admin/islaidos", follow_redirects=False).status_code in (303, 401, 404)
     stays = c.get("/savininkas/rezervacijos?men=2026-12").text
     assert "11-28 – 12-03" in stays and "Booking.com" in stays
-    cleans = c.get("/savininkas/valymai?men=2026-12").text
-    assert "12-01" in cleans and "Suplanuota" in cleans
+    cal = c.get("/savininkas/kalendorius").text
+    assert 'id="owncal"' in cal and "Gruodis 2026" in cal and "r-guest" in cal and "Krokuvos" not in cal
     assert c.get("/darbas/A").status_code == 404     # not a cleaner
 
 
@@ -168,3 +172,147 @@ def test_scheduler_backfills_money_once_then_keeps_a_short_window(tmp_path):
     s.next_money = 0
     s.sync_owner_money(store, NOW)
     assert "429" in store.meta("owner_money_error")
+
+
+def test_no_comparison_without_last_years_data_and_revpar_over_all_apartments(env):
+    c, store, _ = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius")])
+    r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+    pid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1", "L2"], "fee-L1": "20", "fee-L2": "20"})
+    # data only from mid-December 2025: December 2026 must not be compared with it
+    ow.save_money(store.db, [rec("O1", "L1", "2025-12-20", "2025-12-22", 50),
+                             rec("N1", "L1", "2026-12-02", "2026-12-12", 1000), rec("N2", "L2", "2026-12-02", "2026-12-12", 1000)],
+                  date(2025, 1, 1), date(2027, 12, 31), NOW)
+    page = c.get(f"/savininkas?kaip={pid}&men=2026-12&butas=visi").text
+    assert "lyginant su 2025" not in page and "Metai palyginus" in page
+    m = ow.months(store.db, {"L1": {"L1"}, "L2": {"L2"}}, date(2026, 12, 1), 1)[0]
+    assert round(m.revpar, 2) == round(2000 / 31, 2) and round(m.occupancy, 3) == round(20 / 62, 3)
+    # future months with nothing booked are not listed under "Jau užsakyta"
+    assert "Kovas 2027" not in page
+
+
+def test_owner_asks_for_own_stay_and_admin_confirms(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+    pid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    pin = c.get(f"/admin/savininkai/{pid}?issaugota=naujas").text.split('class="pin">')[1].split("<")[0]
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20"})
+    ow.save_money(store.db, [rec("G1", "L1", "2026-12-20", "2026-12-24", 400)], date(2026, 12, 1), date(2027, 1, 31), NOW)
+    c.get("/atsijungti")
+    login(c, pin)
+    # taken nights are refused, free ones are asked for
+    r = c.post("/savininkas/kalendorius", data={"butas": "L1", "nuo": "2026-12-22", "iki": "2026-12-26"}, follow_redirects=False)
+    assert "klaida=uzimta" in r.headers["location"]
+    r = c.post("/savininkas/kalendorius", data={"butas": "L1", "nuo": "2026-11-20", "iki": "2026-11-22"}, follow_redirects=False)
+    assert "klaida=datos" in r.headers["location"]
+    r = c.post("/savininkas/kalendorius", data={"butas": "L1", "nuo": "2026-12-24", "iki": "2026-12-27", "svieciai": "2",
+                                                "pastaba": "Kalėdos"}, follow_redirects=False)
+    assert "ok=1" in r.headers["location"]
+    assert any(cid is None and "Savininko rezervacija" in m["title"] for cid, m in pushes)
+    cal = c.get("/savininkas/kalendorius?butas=L1").text
+    assert "Laukia patvirtinimo" in cal and "r-pend" in cal
+    assert c.post("/savininkas/kalendorius", data={"butas": "L2", "nuo": "2026-12-28", "iki": "2026-12-29"}).status_code == 404
+    bid = ow.bookings(store.db, {"L1"}, date(2026, 12, 1), date(2027, 1, 1))[0]["id"]
+    c.get("/atsijungti")
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    assert "Kalėdos" in c.get("/admin/savininkai/rezervacijos").text
+    c.post(f"/admin/savininkai/rezervacijos/{bid}", data={"veiksmas": "patvirtinti", "pastaba": "Gero poilsio"})
+    assert ow.booking(store.db, bid)["status"] == "patvirtinta"
+    assert any(cid == pid and m["title"] == "Jūsų rezervacija patvirtinta" for cid, m in pushes)
+    cal = c.get(f"/savininkas/kalendorius?kaip={pid}&butas=L1").text
+    assert "r-own" in cal and "Patvirtinta" in cal
+
+
+def test_owner_reservation_is_written_to_guesty(tmp_path):
+    calls = []
+
+    def handler(req):
+        if req.url.path == "/oauth2/token":
+            return httpx.Response(200, json={"access_token": "T", "expires_in": 86400})
+        calls.append((req.method, req.url.path, req.content and __import__("json").loads(req.content)))
+        if req.url.path == "/v1/owners/listings/L1/ownerships":
+            return httpx.Response(200, json={"ownerships": [{"ownerId": "O-small", "share": 20},
+                                                            {"ownerId": "O-big", "share": 80}]})
+        if req.url.path == "/v1/reservations-v3/owner/confirmed":
+            return httpx.Response(200, json={"reservationId": "GR1", "status": "confirmed"})
+        if req.url.path == "/v1/reservations-v3/GR1/status":
+            return httpx.Response(200, json={})
+        return httpx.Response(422, json={"error": {"message": "nope"}})
+
+    g = make(tmp_path, handler, Clock())
+    assert g.create_owner_reservation("L1", "2026-12-24", "2026-12-27", 2, "Kalėdos") == "GR1"
+    method, path, body = calls[-1]
+    assert method == "POST" and body["listingId"] == "L1" and body["source"] == "owner"
+    assert body["checkInDateLocalized"] == "2026-12-24" and body["checkOutDateLocalized"] == "2026-12-27"
+    assert body["creationInfo"] == {"owner": {"_id": "O-big"}} and body["guestsCount"] == 2
+    assert body["notes"] == {"other": "Kalėdos"}
+    g.cancel_reservation("GR1")
+    assert calls[-1] == ("PUT", "/v1/reservations-v3/GR1/status", {"status": "canceled", "canceledBy": "OWNER"})
+    import pytest
+    from zkbot.guesty import GuestyWriteError
+    with pytest.raises(GuestyWriteError, match="nope"):
+        g.send("POST", "/kita", {})
+    # the owner's own stays earn nothing and stay out of the money
+    assert money_record({"_id": "R9", "listingId": "L1", "checkInDateLocalized": "2026-12-24",
+                         "checkOutDateLocalized": "2026-12-27", "source": "owner"}) is None
+
+
+def test_admin_approval_creates_and_cancel_cancels_owner_reservation_in_guesty(tmp_path):
+    from fastapi.testclient import TestClient
+    from zkbot.store import Store
+    from zkbot.web.app import Ctx, create_app
+
+    class Writer:
+        def __init__(self):
+            self.made, self.canceled, self.fail = [], [], False
+
+        def create_owner_reservation(self, lid, a, b, guests, note=""):
+            if self.fail:
+                raise RuntimeError("422: dates not available")
+            self.made.append((lid, a, b, guests, note))
+            return f"GR{len(self.made)}"
+
+        def cancel_reservation(self, gid, by="OWNER"):
+            self.canceled.append((gid, by))
+
+    store = Store(":memory:", check_same_thread=False)
+    pushes, syncs = [], []
+    ctx = Ctx(store, tmp_path, b"k" * 32, "slaptas-admin", "PUB", lambda cid, m: pushes.append((cid, m)) or 1,
+              lambda: syncs.append(1), now=lambda: NOW, secure_cookies=False)
+    w = ctx.guesty_writer = Writer()
+    c = TestClient(create_app(ctx))
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    pid = int(c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"]})
+    b1 = ow.add_booking(store.db, "L1", pid, date(2026, 12, 24), date(2026, 12, 27), 2, "Kalėdos", NOW)
+    b2 = ow.add_booking(store.db, "L1", pid, date(2027, 1, 10), date(2027, 1, 12), 1, "", NOW)
+
+    assert "Patvirtinti ir įvesti į Guesty" in c.get("/admin/savininkai/rezervacijos").text
+    c.post(f"/admin/savininkai/rezervacijos/{b1}", data={"veiksmas": "patvirtinti"})
+    assert w.made == [("L1", "2026-12-24", "2026-12-27", 2, "Kalėdos")] and syncs
+    assert ow.booking(store.db, b1)["status"] == "patvirtinta" and ow.booking(store.db, b1)["guesty_id"] == "GR1"
+
+    # Guesty refuses: the stay keeps waiting, the admin sees why and may approve without Guesty
+    w.fail = True
+    r = c.post(f"/admin/savininkai/rezervacijos/{b2}", data={"veiksmas": "patvirtinti"}, follow_redirects=False)
+    assert r.headers["location"].endswith(f"klaida={b2}")
+    assert ow.booking(store.db, b2)["status"] == "laukia"
+    page = c.get(r.headers["location"]).text
+    assert "dates not available" in page and "Patvirtinti be Guesty" in page
+    c.post(f"/admin/savininkai/rezervacijos/{b2}", data={"veiksmas": "be_guesty"})
+    assert ow.booking(store.db, b2)["status"] == "patvirtinta" and ow.booking(store.db, b2)["guesty_id"] == ""
+
+    # the owner cancels: Guesty is canceled too
+    pin = c.get(f"/admin/savininkai/{pid}?issaugota=naujas").text.split('class="pin">')[1].split("<")[0]
+    c.get("/atsijungti")
+    login(c, pin)
+    c.post(f"/savininkas/kalendorius/{b1}/atsaukti")
+    assert w.canceled == [("GR1", "OWNER")] and ow.booking(store.db, b1)["status"] == "atsaukta"
+    c.post(f"/savininkas/kalendorius/{b2}/atsaukti")
+    assert w.canceled == [("GR1", "OWNER")]   # never made in Guesty, nothing to cancel

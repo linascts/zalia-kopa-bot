@@ -4,6 +4,7 @@
 {% if sync_error %}<div class="panel" style="border:2px solid var(--red)"><b>Nepavyko gauti pinigų duomenų iš Guesty.</b> <span class="note">{{ sync_error }}</span></div>{% endif %}
 <div class="bar">
   <a class="btn primary" href="/admin/islaidos">{{ icon("wallet") }}&nbsp;Kitos išlaidos (įvesti)</a>
+  <a class="btn{% if pending %} primary{% endif %}" href="/admin/savininkai/rezervacijos">{{ icon("calendar") }}&nbsp;Savininkų rezervacijos{% if pending %} <span class="badge">{{ pending }}</span>{% endif %}</a>
   <span class="note">Pinigai iš Guesty {% if synced %}atnaujinti {{ synced }}{% else %}dar negauti (atsinaujins per kelias minutes po paleidimo){% endif %}.</span>
 </div>
 <div class="panel scroll"><h2>{{ month_title(cur) }}</h2><table class="stack">
