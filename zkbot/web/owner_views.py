@@ -149,7 +149,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
              remember: bool = False, **kw):
         resp = render(name, c=p, owner=p, preview=preview, otab=tab, aps=aps, butas=butas,
                       apt=next((a for a in aps if a["id"] == butas), None), u=url_maker(preview, p["id"]),
-                      eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title,
+                      eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title, plural=plural,
                       MONTHS_NOM=MONTHS_NOM, request_path=request.url.path, WD=tk.WD, day_text=day_text,
                       task_n=sum(1 for x in tk.listing(S.db, assignee_id=p["id"], open_only=True)), **kw)
         if remember and not preview:
@@ -175,10 +175,15 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
             """We have money from the start of that month (else a % would compare with nothing)."""
             return bool(start) and start <= first + timedelta(days=3)
 
-        year = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms)
-        last_year = ow.months(S.db, units, date(sel.year - 1, 1, 1), 12, all_terms)
-        m, m_ly = year[sel.month - 1], last_year[sel.month - 1]
-        cmp_m = comparable(m_ly.first) and m_ly.has_data and m.has_data
+        # Two views of the same stays. The statement (what the owner is paid, the administration
+        # fee) puts a stay's money in its check-in month; the analytics (charts, prices, comparisons)
+        # spread it over the nights, so a long stay never leaves a month at 0 €.
+        statement = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms)
+        m = statement[sel.month - 1]
+        year = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms, by_check_in=False)
+        last_year = ow.months(S.db, units, date(sel.year - 1, 1, 1), 12, all_terms, by_check_in=False)
+        e, e_ly = year[sel.month - 1], last_year[sel.month - 1]
+        cmp_m = comparable(e_ly.first) and e_ly.has_data and e.has_data
         years = sorted(set(ow.years_with_data(S.db, ids)) | {today.year, sel.year})
         years = [y for y in years if y <= today.year + 1]
 
@@ -192,7 +197,8 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         # every year side by side
         per_year = []
         for y in years:
-            ms = year if y == sel.year else last_year if y == sel.year - 1 else ow.months(S.db, units, date(y, 1, 1), 12, all_terms)
+            ms = (year if y == sel.year else last_year if y == sel.year - 1
+                  else ow.months(S.db, units, date(y, 1, 1), 12, all_terms, by_check_in=False))
             done = [x for x in ms if x.first <= cur]
             sm = ow.Summary(ms)
             per_year.append({"y": y, "net": sm.net, "gross": sm.gross, "occ": ow.Summary(done or ms[:1]).occupancy,
@@ -203,13 +209,14 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
             r["w"] = round(abs(r["net"]) / top * 100, 1)
             r["wb"] = round(max(r["booked"], 0) / top * 100, 1)
 
-        ahead = [x for x in ow.months(S.db, units, ow.next_month(cur), 12, all_terms) if x.has_data]
+        ahead = [x for x in ow.months(S.db, units, ow.next_month(cur), 12, all_terms, by_check_in=False)
+                 if abs(x.net) >= 0.5 or x.nights]
         fees = sorted({all_terms.get(lid, ow.Terms()).fee_pct for lid in units}) or [ow.DEFAULT_FEE_PCT]
         fee_text = (f"{fees[0]:g} %" if len(fees) == 1 else "pagal butą")
 
         flow = [("Svečiai sumokėjo", m.gross, "in"),
                 ("Kanalų komisiniai (Airbnb, Booking.com)", -m.channel_fees, "out"),
-                (f"Valymas · {m.cleanings} {plural(m.cleanings, 'išvykimas', 'išvykimai', 'išvykimų')}", -m.cleaning, "out"),
+                (f"Valymas · {m.cleanings} {plural(m.cleanings, 'rezervacija', 'rezervacijos', 'rezervacijų')}", -m.cleaning, "out"),
                 (f"Administravimas · {fee_text}", -m.admin_fee, "out"),
                 ("Kitos išlaidos", -m.expenses, "out")]
         scale = max(m.gross, abs(m.net), 1.0)
@@ -221,7 +228,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         ly_ok = comparable(date(sel.year - 1, 1, 1)) and any(x.has_data for x in last_year)
         letters = [ow.MONTHS_SHORT[i][:1] for i in range(12)]
         net_chart = bar_chart([x.net for x in year], letters,
-                              [f"{MONTHS_NOM[x.first.month - 1]} {x.first.year}: jums lieka {ow.eur(x.net)}"
+                              [f"{MONTHS_NOM[x.first.month - 1]} {x.first.year}: uždirbta per mėnesio naktis {ow.eur(x.net)}"
                                + (" (jau užsakyta)" if future[i] else "")
                                + (f"; {sel.year - 1} m.: {ow.eur(last_year[i].net)}" if ly_ok else "")
                                for i, x in enumerate(year)],
@@ -236,11 +243,11 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         ch_total = sum(ytd.channels.values()) or 1.0
         channels = [{"name": k, "v": v, "share": v / ch_total, "w": round(v / ch_total * 100, 1)}
                     for k, v in sorted(ytd.channels.items(), key=lambda kv: -kv[1]) if v > 0.5]
-        month_rows = [x for x in year if x.first <= cur or x.has_data]
+        month_rows = [x for x in statement if x.first <= cur or x.has_data]
         best = max((x.net for x in month_rows), default=0) or 1.0
         return page("owner_home.html", request, p, preview, "apzvalga", aps=aps, butas=butas, remember=remember,
-                    sel=sel, m=m, m_ly=m_ly, d_net=ow.change(m.net, m_ly.net) if cmp_m else None,
-                    d_occ=(m.occupancy - m_ly.occupancy) if cmp_m else None,
+                    sel=sel, m=m, e=e, e_ly=e_ly, d_net=ow.change(e.net, e_ly.net) if cmp_m else None,
+                    d_occ=(e.occupancy - e_ly.occupancy) if cmp_m else None, split=abs(e.net - m.net) >= 1,
                     year=year, last_year=last_year, ytd=ytd, ytd_ly=ytd_ly, booked=booked,
                     d_ytd=ow.change(ytd.net, ytd_ly.net) if cmp_y else None, cmp_y=cmp_y, flow=flow_rows,
                     net_chart=net_chart, occ_chart=occ_chart, ly_ok=ly_ok, channels=channels, ahead=ahead,
