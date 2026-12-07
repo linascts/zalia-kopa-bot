@@ -5,8 +5,8 @@
 {% include "_own_month.html" %}
 <p class="muted small own-note">Rezervacijos, kurių išvykimas šį mėnesį. Svečių duomenys nerodomi.</p>
 {% for r in rows %}
-<section class="card own-stay">
-  <div class="os-top"><b>{{ r.ci.strftime("%m-%d") }} – {{ r.co.strftime("%m-%d") }}</b><span>{{ r.nights }} nakv. · {{ r.channel }}</span>{% if r.future %}<i class="pill p-plan">Būsima</i>{% endif %}</div>
+<section class="card own-stay rise" style="--d:{{ [loop.index0, 6]|min }}">
+  <div class="os-top"><b>{{ r.ci.strftime("%m-%d") }} – {{ r.co.strftime("%m-%d") }}</b><span>{{ r.nights }} nakv. · {{ r.channel }}</span>{% if r.now %}<i class="pill p-vyksta">Gyvena dabar</i>{% elif r.future %}<i class="pill p-plan">Būsima</i>{% endif %}</div>
   {% if aps|length > 1 %}<div class="muted small">{{ r.apt|short }}</div>{% endif %}
   <div class="os-grid">
     <span>Svečias sumokėjo</span><b>{{ eur(r.gross) }}</b>

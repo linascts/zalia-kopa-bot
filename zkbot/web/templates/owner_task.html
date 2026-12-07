@@ -1,8 +1,9 @@
 {% extends "owner_base.html" %}
+{% set hide_apt = True %}
 {% block otitle %}{{ x.title }}{% endblock %}
-{% block kicker %}<a class="own-back" href="{{ u('/savininkas/uzduotys') }}">‹ Užduotys</a>{% endblock %}
 {% block heading %}{{ x.title }}{% endblock %}
 {% block main %}
+<a class="own-back" href="{{ u('/savininkas/uzduotys') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Visos užduotys</a>
 <section class="card">
   <div class="row"><span>Butas</span><b>{{ pname|short }}</b></div>
   <div class="row"><span>Sukurta</span><b>{{ x.created_at.strftime("%Y-%m-%d") }}</b></div>

@@ -1,0 +1,64 @@
+{% extends "owner_base.html" %}
+{% set allow_all = False %}
+{% block otitle %}Kalendorius{% endblock %}
+{% block heading %}Kalendorius{% endblock %}
+{% block main %}
+{% if ok %}<div class="banner ok own-flash">{{ icon("check") }} Užklausa išsiųsta. Kai administracija patvirtins, gausite pranešimą.</div>{% endif %}
+{% if klaida == 'uzimta' %}<div class="banner own-flash">Šios datos jau užimtos. Pasirinkite kitas.</div>{% elif klaida %}<div class="banner own-flash">Patikrinkite datas (ne praeityje, iki {{ max_nights }} nakvynių).</div>{% endif %}
+
+<div class="own-cal-legend">
+  <span><i class="lg guest"></i>Svečiai</span><span><i class="lg own"></i>Jūsų viešnagė</span><span><i class="lg pend"></i>Laukia patvirtinimo</span><span><i class="lg free"></i>Laisva</span>
+</div>
+<p class="muted small own-note">Norite pagyventi patys? Paspauskite atvykimo dieną, tada išvykimo dieną.</p>
+
+{% if mine %}
+<h2 class="lbl">Jūsų viešnagės</h2>
+<section class="card own-mine">
+  {% for b in mine %}
+  <div class="row om-b {{ b.status }}">
+    <span><b>{{ fdate(b.start) }} – {{ fdate(b.end) }}</b><small>{{ BOOKING_STATUS[b.status] }}{% if b.admin_note %} · {{ b.admin_note }}{% endif %}</small></span>
+    {% if b.status in ('laukia', 'patvirtinta') and not preview %}<form method="post" action="/savininkas/kalendorius/{{ b.id }}/atsaukti" onsubmit="return confirm('Atšaukti šią viešnagę?')"><button class="own-link">Atšaukti</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="own-cal" id="owncal" data-busy='{{ busy }}' data-today="{{ today.isoformat() }}" data-max="{{ max_nights }}">
+  <div class="own-wd">{% for w in WD %}<span>{{ w }}</span>{% endfor %}</div>
+  {% for g in grids %}
+  <section class="own-cm rise" style="--d:{{ [loop.index0, 4]|min }}">
+    <h3><span>{{ g.title }}</span><small>{{ pct(g.occ) }} užimta</small></h3>
+    <div class="own-grid">
+      {% for wk in g.weeks %}{% for c in wk %}
+        {% if c %}<button type="button" class="cd{% if c.past %} past{% endif %}{% if c.today %} today{% endif %}{% if c.l %} l-{{ c.l }}{% endif %}{% if c.r %} r-{{ c.r }}{% endif %}" data-d="{{ c.d.isoformat() }}" aria-label="{{ day_text(c.d) }}{% if c.r == 'guest' %}, užimta{% elif c.r == 'own' %}, jūsų viešnagė{% elif c.r == 'pend' %}, laukia patvirtinimo{% else %}, laisva{% endif %}"{% if c.past %} disabled{% endif %}><span>{{ c.d.day }}</span></button>
+        {% else %}<span class="cd pad"></span>{% endif %}
+      {% endfor %}{% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+<div class="own-month own-cal-nav">
+  <a class="big light" href="{{ u('/savininkas/kalendorius', nuo=prev.strftime('%Y-%m')) }}">‹ Ankstesni</a>
+  <a class="big light" href="{{ u('/savininkas/kalendorius', nuo=next.strftime('%Y-%m')) }}">Vėlesni ›</a>
+</div>
+
+<div class="own-selbar" id="ownsel" hidden>
+  <div><b data-sel-text>Pasirinkite išvykimo dieną</b><small data-sel-sub></small></div>
+  <button type="button" class="own-link" data-sel-clear>Atšaukti</button>
+  <button type="button" class="own-go" data-sel-go disabled>Toliau</button>
+</div>
+<div class="sheet" id="sh-book" role="dialog" aria-modal="true" aria-label="Jūsų viešnagė">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-card"><a href="#" class="sheet-x" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
+    <h3>Jūsų viešnagė</h3>
+    <form method="post" action="/savininkas/kalendorius" class="off-form own-book">
+      <input type="hidden" name="butas" value="{{ lid }}"><input type="hidden" name="nuo"><input type="hidden" name="iki">
+      <div class="own-book-sum"><b data-book-dates></b><small data-book-nights></small><small>{{ lid_name|short }}</small></div>
+      <label>Kiek žmonių<select name="svieciai" class="off-note">{% for n in range(1, 9) %}<option>{{ n }}</option>{% endfor %}</select></label>
+      <label>Pastaba administracijai<textarea name="pastaba" rows="2" class="off-note" placeholder="Pvz. atvyksime vakare, reikės papildomos patalynės"></textarea></label>
+      {% if preview %}<p class="muted small">Peržiūros režimas: užklausa nesiunčiama.</p>{% else %}<button class="big">{{ icon("send") }} Siųsti užklausą</button>{% endif %}
+      <p class="muted small" style="margin:0">Administracija patvirtins ir užblokuos šias datas Guesty, kad jų neužsakytų svečiai.</p>
+    </form>
+  </div>
+</div>
+{% endblock %}

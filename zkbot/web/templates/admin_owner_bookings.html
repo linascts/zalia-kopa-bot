@@ -1,0 +1,16 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a href="/admin/savininkai">‹ Savininkai</a></p>
+<h1>Savininkų rezervacijos</h1>
+<p class="note" style="margin-top:-8px">Savininkas kalendoriuje pasirenka datas, kada pats nori gyventi bute. Patvirtinus jis gauna pranešimą. Datas Guesty užblokuokite kaip „Owner reservation“, kad jų neužsakytų svečiai.</p>
+<div class="panel scroll"><table class="stack">
+  <thead><tr><th>Savininkas</th><th>Butas</th><th>Datos</th><th>Žmonės</th><th>Pastaba</th><th>Būsena</th><th></th></tr></thead>
+  <tbody>{% for b in rows %}<tr {% if b.status in ('atmesta', 'atsaukta') %}style="opacity:.55"{% endif %}>
+    <td><b>{{ people.get(b.person_id, "?") }}</b></td><td>{{ pname(b.listing_id) }}</td>
+    <td class="t">{{ b.start }} – {{ b.end }}</td><td>{{ b.guests }}</td><td>{{ b.note }}{% if b.admin_note %}<br><span class="note">Jūsų: {{ b.admin_note }}</span>{% endif %}</td>
+    <td><span class="st {{ 'baigta' if b.status == 'patvirtinta' else 'vyksta' if b.status == 'laukia' else 'atsaukta' }}">{{ BOOKING_STATUS[b.status] }}</span></td>
+    <td>{% if b.status in ('laukia', 'patvirtinta') %}<form method="post" action="/admin/savininkai/rezervacijos/{{ b.id }}" class="bar" style="margin:0">
+      <input type="text" name="pastaba" placeholder="Pastaba savininkui" size="18">
+      {% if b.status == 'laukia' %}<button class="btn primary" name="veiksmas" value="patvirtinti">Patvirtinti</button>{% endif %}
+      <button class="btn" name="veiksmas" value="atmesti" onclick="return confirm('Atmesti šią rezervaciją?')">Atmesti</button></form>{% endif %}</td>
+  </tr>{% else %}<tr><td colspan="7">Savininkų rezervacijų nėra.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}
