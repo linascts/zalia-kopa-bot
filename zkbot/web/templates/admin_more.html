@@ -7,7 +7,7 @@
 <header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Valdymas</h1>{% include "_bell.html" %}</div></header>
 <main>
   {% if my_owner %}
-  <a class="card side-card" href="/perjungti/savininkas">{{ icon("chart") }}<span><b>Mano butai</b><small>Pajamos, kalendorius ir užduotys kaip savininkui</small></span>{{ icon("chev", "chev") }}</a>
+  <a class="card side-card" href="/perjungti/savininkas">{{ icon("chart") }}<span><b>Savininkas</b><small>Jūsų butų pajamos, kalendorius ir užduotys</small></span>{{ icon("chev", "chev") }}</a>
   {% endif %}
   {% if scope and scope.can %}
   <h2 class="lbl">Rodyti butus</h2>
