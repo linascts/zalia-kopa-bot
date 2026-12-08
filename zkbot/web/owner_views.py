@@ -163,27 +163,41 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         return u
 
     def apartments(pid: int) -> list[dict]:
-        out = [{"id": lid, "name": h.prop_name(lid)} for lid in ow.owner_listings(S.db, pid)]
-        return sorted(out, key=lambda a: a["name"])
+        out = []
+        for lid in ow.owner_listings(S.db, pid):
+            row = S.db.execute("SELECT city FROM listings WHERE listing_id=?", (lid,)).fetchone()
+            out.append({"id": lid, "name": h.prop_name(lid), "city": h.region(row[0] if row else "")})
+        return sorted(out, key=lambda a: (a["city"], a["name"]))
+
+    def cities(aps: list[dict]) -> list[str]:
+        """The owner's cities (regions, as the team knows them), when there is more than one."""
+        cs = sorted({a["city"] for a in aps})
+        return cs if len(cs) > 1 else []
 
     def pick_apartment(request: Request, aps: list[dict], butas: str | None) -> tuple[str, bool]:
-        """The chosen apartment ('' = all of them) and whether the choice changed (then it is remembered)."""
-        ids = {a["id"] for a in aps}
+        """The choice: an apartment's ID, 'm:<city>' for all apartments in a city, or '' for all of
+        them; and whether it changed (then it is remembered)."""
+        ok = {a["id"] for a in aps} | {f"m:{c}" for c in cities(aps)}
         if butas is not None:
-            b = butas if butas in ids else ""
-            return b, True
+            return (butas if butas in ok else ""), True
         b = request.cookies.get(APT_COOKIE, "")
-        return (b if b in ids else ""), False
+        return (b if b in ok else ""), False
+
+    def chosen(aps: list[dict], butas: str) -> list[dict]:
+        if butas.startswith("m:"):
+            return [a for a in aps if a["city"] == butas[2:]]
+        return [a for a in aps if not butas or a["id"] == butas]
 
     def units_for(aps: list[dict], butas: str) -> dict[str, set[str]]:
-        chosen = [a["id"] for a in aps if not butas or a["id"] == butas]
-        return {lid: S.expand({lid}) for lid in chosen}
+        return {a["id"]: S.expand({a["id"]}) for a in chosen(aps, butas)}
 
     def page(name: str, request: Request, p, preview: bool, tab: str, *, aps: list[dict], butas: str = "",
              remember: bool = False, **kw):
         resp = render(name, c=p, owner=p, preview=preview, otab=tab,
                       can_admin=not preview and h.is_admin(request), aps=aps, butas=butas,
                       apt=next((a for a in aps if a["id"] == butas), None), u=url_maker(preview, p["id"]),
+                      cities=cities(aps), city=butas[2:] if butas.startswith("m:") else "",
+                      n_sel=len(chosen(aps, butas)),
                       eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title, plural=plural,
                       MONTHS_NOM=MONTHS_NOM, request_path=request.url.path, WD=tk.WD, day_text=day_text,
                       task_n=sum(1 for x in tk.listing(S.db, assignee_id=p["id"], open_only=True)), **kw)
@@ -244,6 +258,18 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
             r["w"] = round(abs(r["net"]) / top * 100, 1)
             r["wb"] = round(max(r["booked"], 0) / top * 100, 1)
 
+        # the cities side by side (all apartments chosen, in more than one city): the same period as the year card
+        by_city = []
+        if not butas and cities(aps):
+            for cname in cities(aps):
+                cu = units_for(aps, f"m:{cname}")
+                ms = ow.months(S.db, cu, date(sel.year, 1, 1), 12, all_terms, by_check_in=False)
+                sm = ow.Summary([x for x in ms if x.first <= cur] if sel.year == today.year else ms)
+                by_city.append({"city": cname, "key": f"m:{cname}", "n": len(cu), "net": sm.net, "occ": sm.occupancy,
+                                "adr": sm.adr, "revpar": sm.revpar / max(len(cu), 1), "gross": sm.gross})
+            top_c = max([abs(r["net"]) for r in by_city] + [1.0])
+            for r in by_city:
+                r["w"] = round(abs(r["net"]) / top_c * 100, 1)
         ahead = [x for x in ow.months(S.db, units, ow.next_month(cur), 12, all_terms, by_check_in=False)
                  if abs(x.net) >= 0.5 or x.nights]
         fees = sorted({all_terms.get(lid, ow.Terms()).fee_pct for lid in units}) or [ow.DEFAULT_FEE_PCT]
@@ -287,7 +313,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                     year=year, last_year=last_year, ytd=ytd, ytd_ly=ytd_ly, booked=booked,
                     d_ytd=ow.change(ytd.net, ytd_ly.net) if cmp_y else None, cmp_y=cmp_y, flow=flow_rows,
                     net_chart=net_chart, occ_chart=occ_chart, ly_ok=ly_ok, channels=channels, ahead=ahead,
-                    fee_text=fee_text, years=years, per_year=per_year, month_rows=month_rows, month_rows_n=month_rows_n, best=best,
+                    fee_text=fee_text, years=years, per_year=per_year, by_city=by_city, month_rows=month_rows, month_rows_n=month_rows_n, best=best,
                     expenses=ow.expenses(S.db, set(units), sel, ow.next_month(sel)), CATEGORIES=ow.CATEGORIES,
                     prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today, cur=cur,
                     ytd_label=("Šie metai iki šiol" if sel.year == today.year else f"{sel.year} metai"),
@@ -339,7 +365,8 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         p, preview = guard(request, kaip)
         aps = apartments(p["id"])
         butas, remember = pick_apartment(request, aps, butas)
-        lid = butas or (aps[0]["id"] if aps else "")
+        lid = (butas if butas and not butas.startswith("m:") else
+               next((a["id"] for a in chosen(aps, butas)), "") if butas else (aps[0]["id"] if aps else ""))
         today = ctx.now().date()
         first = parse_month(nuo, today)
         if first < ow.add_months(today.replace(day=1), -12):

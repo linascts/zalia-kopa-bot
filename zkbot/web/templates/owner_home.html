@@ -35,7 +35,7 @@
   <div class="own-tile rise" style="--d:1"><span>Užimtumas</span><b data-count="{{ (e.occupancy * 100)|round|int }}" data-suffix=" %">{{ pct(e.occupancy) }}</b><i>{{ e.nights }} iš {{ e.days }} nakvynių {{ delta(d_occ, True) }}</i></div>
   <div class="own-tile rise" style="--d:2"><span>Vid. nakties kaina</span><b data-count="{{ e.adr|round|int }}" data-suffix=" €">{{ eur0(e.adr) }}</b><i>nakvynė, be valymo mokesčio</i></div>
   <div class="own-tile rise" style="--d:3"><span>Rezervacijos</span><b data-count="{{ m.stays }}">{{ m.stays }}</b><i>atvykimai šį mėnesį</i></div>
-  <div class="own-tile rise" style="--d:4"><span>Pajamos per naktį</span><b data-count="{{ e.revpar|round|int }}" data-suffix=" €">{{ eur0(e.revpar) }}</b><i>{{ "visi butai kartu" if aps|length > 1 and not butas else "vidutiniškai kas naktį" }}</i></div>
+  <div class="own-tile rise" style="--d:4"><span>Pajamos per naktį</span><b data-count="{{ e.revpar|round|int }}" data-suffix=" €">{{ eur0(e.revpar) }}</b><i>{{ "visi butai kartu" if n_sel > 1 else "vidutiniškai kas naktį" }}</i></div>
 </div>
 
 <h2 class="lbl">Kaip susidaro suma</h2>
@@ -46,7 +46,7 @@
   <div class="fl net"><div class="fl-top"><span>Jums lieka</span><b>{{ eur(m.net) }}</b></div><div class="fl-bar"><i style="--w:{{ [100 * (m.net|abs) / ([m.gross, m.net|abs, 1]|max), 100]|min }}%"></i></div></div>
   {% if expenses %}
   <details class="own-exp"><summary>Kitų išlaidų sąrašas ({{ expenses|length }})</summary>
-    <div class="own-exp-list">{% for e in expenses %}<div class="row"><span>{{ e.description or CATEGORIES.get(e.category, "Kita") }}<small>{{ e.day[5:].replace('-', '.') }} · {{ CATEGORIES.get(e.category, "Kita") }}{% if aps|length > 1 and not butas %} · {% for a in aps if a.id == e.listing_id %}{{ a.name|short }}{% endfor %}{% endif %}</small></span><b>{{ eur(e.amount) }}</b></div>{% endfor %}</div>
+    <div class="own-exp-list">{% for e in expenses %}<div class="row"><span>{{ e.description or CATEGORIES.get(e.category, "Kita") }}<small>{{ e.day[5:].replace('-', '.') }} · {{ CATEGORIES.get(e.category, "Kita") }}{% if n_sel > 1 %} · {% for a in aps if a.id == e.listing_id %}{{ a.name|short }}{% endfor %}{% endif %}</small></span><b>{{ eur(e.amount) }}</b></div>{% endfor %}</div>
   </details>
   {% endif %}
 </section>
@@ -80,6 +80,19 @@
     <div class="yr-top"><b>{{ r.y }}</b><span>{% if r.future %}užsakyta{% elif r.part %}iki šiol + užsakyta{% elif not r.full %}nuo duomenų pradžios{% endif %}</span><strong>{{ eur0(r.net) }}</strong></div>
     <div class="yr-bar"><i style="--w:{{ r.w }}%"></i></div>
     <div class="yr-sub">Užimtumas {{ pct(r.occ) }} · {{ r.nights }} nakv. · svečiai sumokėjo {{ eur0(r.gross) }}</div>
+  </a>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if by_city %}
+<h2 class="lbl">Pagal miestą · {{ ytd_label|lower }}</h2>
+<section class="card own-years-cmp own-cities rise">
+  {% for r in by_city %}
+  <a class="yr" href="{{ u('/savininkas', butas=r.key, men=sel.strftime('%Y-%m')) }}">
+    <div class="yr-top"><b>{{ r.city }}</b><span>{{ r.n }} {{ plural(r.n, "butas", "butai", "butų") }}</span><strong>{{ eur0(r.net) }}</strong></div>
+    <div class="yr-bar"><i style="--w:{{ r.w }}%"></i></div>
+    <div class="yr-sub">Užimtumas {{ pct(r.occ) }} · nakties kaina {{ eur0(r.adr) }} · per naktį butui {{ eur0(r.revpar) }}</div>
   </a>
   {% endfor %}
 </section>

@@ -394,3 +394,24 @@ def test_administrator_who_owns_apartments_switches_sides_in_one_tap(env):
     login(c, pin)
     assert "/perjungti/valdymas" not in c.get("/savininkas").text
     assert c.get("/perjungti/valdymas", follow_redirects=False).status_code == 404
+
+
+def test_owner_with_apartments_in_two_cities_picks_a_city_and_compares_them(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius"),
+                         ("L3", "Savanorių 5", "Kaunas")])
+    pid = int(c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1", "L2", "L3"]})
+    ow.save_money(store.db, [rec("K1", "L1", "2026-12-01", "2026-12-04", 300), rec("K2", "L3", "2026-12-05", "2026-12-07", 200),
+                             rec("V1", "L2", "2026-12-02", "2026-12-03", 150)], date(2026, 11, 1), date(2027, 1, 31), NOW)
+    home = c.get(f"/savininkas?kaip={pid}&men=2026-12&butas=visi").text
+    assert "Pagal miestą" in home and "Visi: Kaunas" in home and "m%3AVilnius" in home
+    kaunas = c.get(f"/savininkas?kaip={pid}&men=2026-12&butas=m:Kaunas").text
+    assert "Kaunas · 2" in kaunas and "Pagal miestą" not in kaunas
+    # only Kaunas' money: 300 + 200 paid, Vilnius' 150 left out
+    assert "500,00" in kaunas.split("Svečiai sumokėjo")[1][:200]
+    # the calendar opens the city's first apartment
+    cal = c.get(f"/savininkas/kalendorius?kaip={pid}&butas=m:Vilnius").text
+    assert 'name="butas" value="L2"' in cal

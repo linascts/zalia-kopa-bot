@@ -2534,7 +2534,7 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     owner_views.register(app, SimpleNamespace(
         S=S, ctx=ctx, render=render, cleaner_or_redirect=cleaner_or_redirect, is_admin=is_admin,
-        admin_guard=admin_guard, admin_person=admin_person, prop_name=prop_name, notifs=notifs, TZ=TZ,
+        admin_guard=admin_guard, admin_person=admin_person, prop_name=prop_name, region=region_of, notifs=notifs, TZ=TZ,
         task_photos=task_photos, save_photos=save_photos, notify_now=notify_now, unique_pin=unique_pin))
 
     return app
