@@ -744,3 +744,15 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .free-next span { flex: 1; } .free-next .chev { width: 18px; height: 18px; color: var(--soft); }
 /* iOS 26 visual-viewport drift (set by app.js): bottom-fixed bars follow the visible bottom edge */
 .tabs, .fab { translate: 0 var(--vv-shift, 0px); }
+
+/* An administrator who owns apartments: one tap between Valdymas and Mano butai */
+.appbar-r, .own-top-r { display: inline-flex; align-items: center; gap: 8px; }
+.side-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; border-radius: 99px;
+  background: rgba(255,255,255,.14); color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; white-space: nowrap;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); transition: background .2s, transform .15s; }
+.side-pill:hover { background: rgba(255,255,255,.22); } .side-pill:active { transform: scale(.95); }
+.side-pill svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.side-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-bottom: 14px; text-decoration: none; color: inherit; }
+.side-card > svg:first-child { width: 26px; height: 26px; flex: none; color: var(--green2, #4f5d2f); fill: none; stroke: currentColor; stroke-width: 2; }
+.side-card span { flex: 1; display: flex; flex-direction: column; } .side-card small { color: var(--soft, #6b6b5e); font-size: 13px; }
+.side-card .chev { width: 18px; height: 18px; opacity: .5; }

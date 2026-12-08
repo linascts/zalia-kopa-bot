@@ -26,6 +26,7 @@ from .. import tasks as tk
 
 OWNER = "savininkas"
 APT_COOKIE = "zk_own_apt"
+SIDE_COOKIE = "zk_side"   # an administrator who owns apartments: the side they used last (savininkas | admin)
 MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis",
               "Spalis", "Lapkritis", "Gruodis"]
 MONTHS_GEN = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "liepos", "rugpjūčio", "rugsėjo",
@@ -101,11 +102,44 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
     S, ctx, render = h.S, h.ctx, h.render
 
     # ---- who is looking -------------------------------------------------------------------
-    def viewer(request: Request, kaip: int | None):
-        """(owner row, preview) for an owner's own session, or an administrator previewing an owner."""
+    def me(request: Request):
+        """The owner using the app themselves: an owner's own login, or an administrator who owns
+        apartments too (most often: they look after their own flat), from the admin login."""
         c = h.cleaner_or_redirect(request)
         if is_owner(c):
-            return c, False
+            return c
+        if h.is_admin(request):
+            pid = h.admin_person(request)
+            p = S.cleaner(pid) if pid else None
+            if is_owner(p) and p["active"] and not p["deleted"]:
+                return p
+        return None
+
+    def side(to: str, request: Request) -> RedirectResponse:
+        r = RedirectResponse(to, status_code=303)
+        r.set_cookie(SIDE_COOKIE, "savininkas" if to.startswith("/savininkas") else "admin",
+                     max_age=365 * 24 * 3600, httponly=True, samesite="lax", secure=ctx.secure_cookies)
+        return r
+
+    @app.get("/perjungti/savininkas")
+    def to_owner_side(request: Request):
+        """Administration -> my own apartments, in one tap."""
+        if not h.is_admin(request) or me(request) is None:
+            raise HTTPException(404)
+        return side("/savininkas", request)
+
+    @app.get("/perjungti/valdymas")
+    def to_admin_side(request: Request):
+        """My own apartments -> administration."""
+        if not h.is_admin(request):
+            raise HTTPException(404)
+        return side("/admin", request)
+
+    def viewer(request: Request, kaip: int | None):
+        """(owner row, preview) for an owner's own session, or an administrator previewing an owner."""
+        c = me(request)
+        if c is not None and (not kaip or kaip == c["id"] or not h.is_admin(request)):
+            return c, False   # an owner's own session always shows their own data
         if kaip and h.is_admin(request):
             p = S.cleaner(kaip)
             if is_owner(p) and not p["deleted"]:
@@ -147,7 +181,8 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
 
     def page(name: str, request: Request, p, preview: bool, tab: str, *, aps: list[dict], butas: str = "",
              remember: bool = False, **kw):
-        resp = render(name, c=p, owner=p, preview=preview, otab=tab, aps=aps, butas=butas,
+        resp = render(name, c=p, owner=p, preview=preview, otab=tab,
+                      can_admin=not preview and h.is_admin(request), aps=aps, butas=butas,
                       apt=next((a for a in aps if a["id"] == butas), None), u=url_maker(preview, p["id"]),
                       eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title, plural=plural,
                       MONTHS_NOM=MONTHS_NOM, request_path=request.url.path, WD=tk.WD, day_text=day_text,
@@ -331,7 +366,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
 
     @app.post("/savininkas/kalendorius")
     async def owner_book(request: Request):
-        c = h.cleaner_or_redirect(request)
+        c = me(request)
         if not is_owner(c):
             raise HTTPException(404)
         form = await request.form()
@@ -362,7 +397,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
 
     @app.post("/savininkas/kalendorius/{bid}/atsaukti")
     def owner_book_cancel(request: Request, bid: int):
-        c = h.cleaner_or_redirect(request)
+        c = me(request)
         b = ow.booking(S.db, bid)
         if not is_owner(c) or not b or b["person_id"] != c["id"] or b["status"] not in ow.ACTIVE_BOOKING:
             raise HTTPException(404)
@@ -425,7 +460,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
 
     @app.post("/savininkas/uzduotys/{tid}/atlikta")
     async def owner_task_done(request: Request, tid: int):
-        c = h.cleaner_or_redirect(request)
+        c = me(request)
         x = tk.get(S.db, tid)
         if not is_owner(c) or not x or x.assignee_id != c["id"] or not x.open:
             raise HTTPException(404)

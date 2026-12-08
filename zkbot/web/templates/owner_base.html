@@ -7,7 +7,10 @@
 <header class="appbar own-bar">
   <div class="own-top">
     <img class="own-logo" src="/static/logo-cream.png" alt="Žalia Kopa">
-    <button type="button" class="own-me" data-msheet="sh-me" aria-label="Paskyra: {{ owner.name }}">{{ initials(owner.name) }}</button>
+    <div class="own-top-r">
+      {% if can_admin %}<a class="side-pill" href="/perjungti/valdymas">{{ icon("menu") }}<span>Valdymas</span></a>{% endif %}
+      <button type="button" class="own-me" data-msheet="sh-me" aria-label="Paskyra: {{ owner.name }}">{{ initials(owner.name) }}</button>
+    </div>
   </div>
   <div class="own-head">
     <h1 class="page-title">{% block heading %}{% endblock %}</h1>
@@ -50,8 +53,9 @@
 <div class="sheet" id="sh-me" role="dialog" aria-modal="true" aria-label="Paskyra">
   <div class="sheet-bg" data-close></div>
   <div class="sheet-card"><a href="#" class="sheet-x" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
-    <div class="own-profile"><span class="own-me big">{{ initials(owner.name) }}</span><div><b>{{ owner.name }}</b><small>Savininkas · {{ aps|length }} {{ "butas" if aps|length == 1 else "butai" if aps|length < 10 else "butų" }}</small></div></div>
+    <div class="own-profile"><span class="own-me big">{{ initials(owner.name) }}</span><div><b>{{ owner.name }}</b><small>{{ "Savininkas ir administratorius" if can_admin else "Savininkas" }} · {{ aps|length }} {{ "butas" if aps|length == 1 else "butai" if aps|length < 10 else "butų" }}</small></div></div>
     <p class="muted small">Klausimų dėl butų, sąskaitų ar rezervacijų? Parašykite administracijai per užduotis arba skambinkite.</p>
+    {% if can_admin %}<a class="big" href="/perjungti/valdymas">{{ icon("menu") }} Atidaryti valdymą</a>{% endif %}
     {% if not preview %}<a class="big light" href="/atsijungti" data-logout>{{ icon("logout") }} Atsijungti</a>{% endif %}
   </div>
 </div>
