@@ -1,0 +1,15 @@
+node_modules/
+# Firebase config files are written by CI from repository secrets
+ios/App/App/GoogleService-Info.plist
+android/app/google-services.json
+# Absolute-path symlinks that `cap sync` recreates
+ios/App/CapApp-SPM/symlinks/
+# Build output and signing material
+*.keystore
+*.jks
+*.p8
+*.ipa
+*.aab
+fastlane/report.xml
+fastlane/README.md
+build/

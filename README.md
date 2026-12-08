@@ -43,3 +43,8 @@ Phones need HTTPS for push, so real use needs the app deployed (e.g. Fly.io) at 
 ```bash
 pytest
 ```
+
+## iPhone and Android app
+
+`mobile/` holds the store apps (Capacitor around the live site, with native push through Firebase).
+Builds and uploads run in GitHub Actions. Setup and the list of secrets: [mobile/README.md](mobile/README.md).

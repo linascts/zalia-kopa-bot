@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi.responses import RedirectResponse
 
-from .. import notifs, webpush
+from .. import fcm, notifs, webpush
 from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
@@ -31,10 +31,11 @@ HORIZON_DAYS = JOB_HORIZON_DAYS
 
 
 class Pusher:
-    """Sends a message to every device of a cleaner (or of the admin)."""
+    """Sends a message to every device of a cleaner (or of the admin): browsers by Web Push,
+    the iPhone and Android apps through Firebase (FCM)."""
 
-    def __init__(self, store_path: Path, vapid: webpush.Vapid):
-        self.store_path, self.vapid = store_path, vapid
+    def __init__(self, store_path: Path, vapid: webpush.Vapid, fcm_client: "fcm.Fcm | None" = None):
+        self.store_path, self.vapid, self.fcm = store_path, vapid, fcm_client
         self.http = httpx.Client(timeout=15)
         self._local = threading.local()
 
@@ -51,12 +52,17 @@ class Pusher:
                           message.get("url") or "/", tag, datetime.now(TZ))
         message = dict(message, unread=notifs.unread(store.db, cleaner_id))  # app icon badge
         for sub in store.subs_for(cleaner_id):
-            info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
             try:
-                webpush.send(self.vapid, info, message, http=self.http)
+                if fcm.is_fcm(sub["endpoint"]):
+                    if not self.fcm:
+                        raise RuntimeError("FCM_SERVICE_ACCOUNT nenustatytas serveryje")
+                    self.fcm.send(sub["endpoint"], message)
+                else:
+                    info = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}}
+                    webpush.send(self.vapid, info, message, http=self.http)
                 store.mark_sub(sub["endpoint"], True)
                 sent += 1
-            except webpush.PushGone:
+            except (webpush.PushGone, fcm.TokenGone):
                 log.warning("Push subscription gone for cleaner %s; removing", cleaner_id)
                 store.delete_sub(sub["endpoint"])
             except Exception as e:  # network, push service error
@@ -156,7 +162,7 @@ class Scheduler(threading.Thread):
 
 
 def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str, secure_cookies: bool,
-          public_url: str = ""):
+          public_url: str = "", fcm_service_account: str = ""):
     data = settings.data_dir
     data.mkdir(parents=True, exist_ok=True)
     secret_path = data / "secret.key"
@@ -165,7 +171,12 @@ def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str,
         secret_path.chmod(0o600)
     vapid = webpush.Vapid.load_or_create(data / "vapid.pem", vapid_subject)
 
-    pusher = Pusher(settings.db_path, vapid)
+    fcm_client = None
+    try:
+        fcm_client = fcm.Fcm.from_env(fcm_service_account)
+    except Exception:
+        log.exception("FCM_SERVICE_ACCOUNT could not be read; the phone apps get no notifications")
+    pusher = Pusher(settings.db_path, vapid, fcm_client)
     scheduler = Scheduler(settings.db_path, fetch, pusher)
 
     ctx = Ctx(LocalStore(settings.db_path), data, secret_path.read_bytes(), admin_password,

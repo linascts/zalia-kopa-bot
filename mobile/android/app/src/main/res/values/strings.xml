@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Žalia Kopa Darbai</string>
+    <string name="title_activity_main">Žalia Kopa Darbai</string>
+    <string name="package_name">lt.zaliakopa.darbai</string>
+    <string name="custom_url_scheme">lt.zaliakopa.darbai</string>
+</resources>
