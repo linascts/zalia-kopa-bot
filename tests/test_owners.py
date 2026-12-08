@@ -369,7 +369,8 @@ def test_administrator_who_owns_apartments_switches_sides_in_one_tap(env):
     # the PIN opens the administration, with a way to the own apartments on every screen
     assert login(c, pin).headers["location"] == "/admin"
     assert "/perjungti/savininkas" in c.get("/admin").text
-    assert "Mano butai" in c.get("/admin/daugiau").text
+    more = c.get("/admin/daugiau").text
+    assert "<b>Savininkas</b>" in more and "/perjungti/savininkas" in more
     r = c.get("/perjungti/savininkas", follow_redirects=False)
     assert r.headers["location"] == "/savininkas"
     home = c.get("/savininkas?men=2026-12").text

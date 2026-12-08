@@ -745,7 +745,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 /* iOS 26 visual-viewport drift (set by app.js): bottom-fixed bars follow the visible bottom edge */
 .tabs, .fab { translate: 0 var(--vv-shift, 0px); }
 
-/* An administrator who owns apartments: one tap between Valdymas and Mano butai */
+/* An administrator who owns apartments: one tap between Valdymas and Savininkas */
 .appbar-r, .own-top-r { display: inline-flex; align-items: center; gap: 8px; }
 .side-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; border-radius: 99px;
   background: rgba(255,255,255,.14); color: #fff; text-decoration: none; font-weight: 700; font-size: 14px; white-space: nowrap;
