@@ -9,7 +9,35 @@
     return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
   }
 
+  // Inside the iPhone/Android app (Capacitor) notifications come through Firebase, not Web Push.
+  const cap = window.Capacitor;
+  const FM = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.FirebaseMessaging;
+  const nativePerm = async () => {
+    const r = await FM.checkPermissions();
+    return r.receive === 'granted' ? 'granted' : r.receive === 'denied' ? 'denied' : 'default';
+  };
+  const requestPerm = async () => FM
+    ? ((await FM.requestPermissions()).receive === 'granted' ? 'granted' : 'denied')
+    : Notification.requestPermission();
+  async function subscribeNative() {
+    if (cap.getPlatform() === 'android') {
+      try { await FM.createChannel({ id: 'darbai', name: 'Darbai', importance: 5, visibility: 1, vibration: true }); } catch (e) {}
+    }
+    const { token } = await FM.getToken();
+    await fetch('/api/push/native', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    return token;
+  }
+  if (FM) {
+    // Tapping a notification opens the page it is about.
+    FM.addListener('notificationActionPerformed', e => {
+      const url = e && e.notification && e.notification.data && e.notification.data.url;
+      if (url && url.startsWith('/')) location.href = url;
+    });
+    FM.addListener('tokenReceived', () => { subscribeNative().catch(() => {}); });
+  }
+
   async function subscribe() {
+    if (FM) return subscribeNative();
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(pub) });
@@ -17,7 +45,28 @@
     return sub;
   }
 
+  async function initNative() {
+    if (!banner) return;
+    const p = await nativePerm();
+    if (p === 'granted') { try { await subscribeNative(); } catch (e) { banner.hidden = false; } }
+    else banner.hidden = false;
+    banner.querySelector('button').addEventListener('click', async () => {
+      if ((await requestPerm()) !== 'granted') {
+        banner.querySelector('p').textContent = 'Pranešimai užblokuoti. Atidarykite telefono nustatymus ir leiskite pranešimus šiai programėlei.';
+        return;
+      }
+      try {
+        await subscribeNative();
+        await fetch('/api/push/test', { method: 'POST' });
+        banner.hidden = true;
+      } catch (e) {
+        banner.querySelector('p').textContent = 'Nepavyko įjungti pranešimų. Paskambinkite Linui.';
+      }
+    });
+  }
+
   async function init() {
+    if (FM) return initNative();
     if (!('serviceWorker' in navigator)) return;
     await navigator.serviceWorker.register('/sw.js', { scope: '/' });
     if (!banner || !('PushManager' in window) || !pub) {
@@ -441,13 +490,21 @@
   document.querySelectorAll('[data-logout]').forEach(a => a.addEventListener('click', () => {
     try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage('logout'); } catch (e) {}
     try { window.caches && caches.delete('zk-pages'); } catch (e) {}
+    try { FM && FM.deleteToken(); } catch (e) {}   // the next person on this phone gets their own token
   }));
 
   // Profile: notification status with enable and test buttons.
   const state = document.getElementById('push-state');
   if (state) {
     const en = document.getElementById('push-enable'), test = document.getElementById('push-test');
-    const show = () => {
+    const show = async () => {
+      if (FM) {
+        const p = await nativePerm();
+        state.textContent = p === 'granted' ? '✓ Pranešimai įjungti' : p === 'denied'
+          ? 'Pranešimai užblokuoti. Leiskite juos telefono nustatymuose.' : 'Pranešimai dar neįjungti';
+        en.hidden = p !== 'default'; test.hidden = p !== 'granted';
+        return;
+      }
       if (!('Notification' in window) || !('PushManager' in window)) {
         state.textContent = 'Šiame telefone pranešimai neveikia. iPhone: pirmiausia pridėkite programėlę prie pradžios ekrano.';
         return;
@@ -459,7 +516,7 @@
     };
     show();
     en.addEventListener('click', async () => {
-      if ((await Notification.requestPermission()) === 'granted') { try { await subscribe(); } catch (e) {} }
+      if ((await requestPerm()) === 'granted') { try { await subscribe(); } catch (e) {} }
       show();
     });
     test.addEventListener('click', async () => {

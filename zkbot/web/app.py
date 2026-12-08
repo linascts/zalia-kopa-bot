@@ -1233,6 +1233,19 @@ def create_app(ctx: Ctx) -> FastAPI:
             raise HTTPException(400)
         return {"ok": True}
 
+    @app.post("/api/push/native")
+    async def push_native(request: Request):
+        """The iPhone/Android app registers its Firebase token for the logged-in person."""
+        s = session(request)
+        if not s:
+            raise HTTPException(401)
+        body = await request.json()
+        token = body.get("token") if isinstance(body, dict) else None
+        if not isinstance(token, str) or not (20 <= len(token) <= 4096):
+            raise HTTPException(400)
+        S.save_sub("fcm:" + token, "", "", s["cleaner_id"])
+        return {"ok": True}
+
     @app.post("/api/push/test")
     def push_test(request: Request):
         s = session(request)

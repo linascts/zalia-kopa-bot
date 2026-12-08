@@ -6,3 +6,4 @@ tests/
 screenshots/
 __pycache__/
 *.egg-info/
+mobile/

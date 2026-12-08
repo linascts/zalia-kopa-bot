@@ -120,6 +120,17 @@ def test_push_subscribe_requires_login(env):
     assert len(store.subs_for(store.cleaners()[0]["id"])) == 1
 
 
+def test_native_app_token_requires_login_and_is_stored_as_fcm(env):
+    c, store, _ = env
+    tok = {"token": "f" * 40}
+    assert c.post("/api/push/native", json=tok).status_code == 401
+    login(c, "4821")
+    assert c.post("/api/push/native", json={"token": "short"}).status_code == 400
+    assert c.post("/api/push/native", json=tok).status_code == 200
+    subs = store.subs_for(store.cleaners()[0]["id"])
+    assert [s["endpoint"] for s in subs] == ["fcm:" + "f" * 40]
+
+
 def test_manifest_and_sw(env):
     c, _, _ = env
     assert c.get("/manifest.webmanifest").json()["lang"] == "lt"
