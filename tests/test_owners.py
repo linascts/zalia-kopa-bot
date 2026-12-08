@@ -351,3 +351,45 @@ def test_home_shows_statement_by_check_in_and_analytics_by_nights(env):
     assert "31 naktis" in dec and "1 240 €" in dec      # carried from November
     assert "Uždirbta kas mėnesį · pagal naktis" in dec
     assert "Pagal naktis" in dec and dec.count("class=\"om") >= 24   # both statements, one shown at a time
+
+
+def test_administrator_who_owns_apartments_switches_sides_in_one_tap(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    pid = int(c.post("/admin/savininkai", data={"name": "Linas"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    pin = c.get(f"/admin/savininkai/{pid}?issaugota=naujas").text.split('class="pin">')[1].split("<")[0]
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20"})
+    store.db.execute("UPDATE cleaners SET roles='admin,savininkas' WHERE id=?", (pid,))
+    store.db.commit()
+    ow.save_money(store.db, [rec("R1", "L1", "2026-12-01", "2026-12-04", 300)], date(2026, 11, 1), date(2027, 1, 31), NOW)
+    c.get("/atsijungti")
+
+    # the PIN opens the administration, with a way to the own apartments on every screen
+    assert login(c, pin).headers["location"] == "/admin"
+    assert "/perjungti/savininkas" in c.get("/admin").text
+    assert "Mano butai" in c.get("/admin/daugiau").text
+    r = c.get("/perjungti/savininkas", follow_redirects=False)
+    assert r.headers["location"] == "/savininkas"
+    home = c.get("/savininkas?men=2026-12").text
+    assert "Jums lieka" in home and "Taip mato savininkas" not in home and "/perjungti/valdymas" in home
+    # they can ask for their own stay like any owner
+    r = c.post("/savininkas/kalendorius", data={"butas": "L1", "nuo": "2026-12-20", "iki": "2026-12-22"},
+               follow_redirects=False)
+    assert "ok=1" in r.headers["location"]
+    # next time they land where they were
+    c.get("/atsijungti")
+    assert login(c, pin).headers["location"] == "/savininkas"
+    assert c.get("/", follow_redirects=False).headers["location"] == "/savininkas"
+    assert c.get("/perjungti/valdymas", follow_redirects=False).headers["location"] == "/admin"
+    assert c.get("/", follow_redirects=False).headers["location"] == "/admin"
+    c.get("/atsijungti")
+    assert login(c, pin).headers["location"] == "/admin"
+    # an owner without admin rights has no switch
+    store.db.execute("UPDATE cleaners SET roles='savininkas' WHERE id=?", (pid,))
+    store.db.commit()
+    c.get("/atsijungti")
+    login(c, pin)
+    assert "/perjungti/valdymas" not in c.get("/savininkas").text
+    assert c.get("/perjungti/valdymas", follow_redirects=False).status_code == 404

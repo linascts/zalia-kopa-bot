@@ -208,6 +208,8 @@ def create_app(ctx: Ctx) -> FastAPI:
             req = _req.get()
             me = admin_person(req) if req is not None else None
             mine = my_listings(req) if req is not None else None
+            # an administrator who owns apartments too: one tap to their own owner's pages
+            kw.setdefault("my_owner", bool(me) and owner_views.is_owner(S.cleaner(me)))
             kw.setdefault("scope", {"on": mine is not None, "can": bool(me) and len(admin_people()) > 1,
                                     "back": (req.url.path + ("?" + req.url.query if req.url.query else "")) if req is not None else "/admin"})
             if "chat_unread" not in kw:
@@ -357,9 +359,13 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not row or (admin and "admin" not in roles):
             fail(request)
             return RedirectResponse(back + "?klaida=1", status_code=303)
-        if "admin" in roles and (admin or roles == {"admin"}):
+        # an administrator (who may also own apartments) gets an admin session, like the password login;
+        # one who owns apartments lands on the side they used last
+        if "admin" in roles and (admin or roles - {owner_views.OWNER} == {"admin"}):
             S.log(None, row["id"], "prisijungė kaip administratorius")
-            return login_response(None, "/admin", row["id"])  # an admin session, like the password login
+            side = "/savininkas" if (owner_views.is_owner(row) and not admin
+                                     and request.cookies.get(owner_views.SIDE_COOKIE) == "savininkas") else "/admin"
+            return login_response(None, side, row["id"])
         return login_response(row["id"], "/")
 
     @app.post("/admin/perjungti")
@@ -382,6 +388,9 @@ def create_app(ctx: Ctx) -> FastAPI:
     @app.get("/")
     def home(request: Request, d: str | None = None, diena: str = ""):
         if is_admin(request) and not cleaner_or_redirect(request):
+            me = admin_person(request)
+            if request.cookies.get(owner_views.SIDE_COOKIE) == "savininkas" and owner_views.is_owner(S.cleaner(me) if me else None):
+                return RedirectResponse("/savininkas", status_code=303)
             return RedirectResponse("/admin", status_code=303)
         c = cleaner_or_redirect(request)
         if not c:
