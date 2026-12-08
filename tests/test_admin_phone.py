@@ -321,3 +321,19 @@ def test_cancelled_cleaning_stays_faintly_in_admin_calendar(env):
     c.get("/atsijungti")
     c.post("/prisijungti", data={"pin": "1937"})
     assert "st-atsaukta" not in c.get("/kalendorius").text
+
+
+def test_office_todos_are_shared_by_all_admins_in_tik_mano(env):
+    from zkbot import tasks as tk
+    c, store, _ = env
+    guesty(store)
+    linas = store.add_cleaner("Linas", "x", "Vilnius")
+    aiste = store.add_cleaner("Aistė", "x2", "Kaunas")
+    store.db.execute("UPDATE cleaners SET roles='admin' WHERE id IN (?,?)", (linas, aiste)); store.db.commit()
+    admin(c)
+    c.post("/admin/objektai/L1/admin", data={"admin_id": str(aiste)})
+    tk.create(store.db, "", "Užsakyti popierių", "", "kita", False, aiste, "x", NOW)
+    tk.create(store.db, "L1", "Aistės bute", "", "kita", False, aiste, "x", NOW)
+    c.get("/admin/apimtis?v=mano&back=/admin/uzduotys")
+    page = c.get("/admin/uzduotys", headers=IPHONE).text
+    assert "Užsakyti popierių" in page and "Aistės bute" not in page

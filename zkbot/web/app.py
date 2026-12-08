@@ -286,7 +286,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return True
         if x.listing_id:
             return x.listing_id in mine
-        return x.assignee_id in (None, me) or bool(x.ext_name)   # office to-dos: mine and the free ones
+        return True   # office to-dos (no apartment) are shared by all administrators
 
     def rid_in_scope(rid: str, mine: set[str] | None, me: int | None) -> bool:
         if mine is None:
