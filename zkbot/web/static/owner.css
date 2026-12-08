@@ -250,3 +250,14 @@
 @keyframes own-grow { from { transform: scaleX(0); } }
 @keyframes own-up { from { transform: scaleY(0); } }
 @keyframes own-sheet { from { transform: translateY(40%); opacity: .4; } }
+/* Mėnesių apskaita: by check-in / by nights */
+.own-seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin: 0 0 10px; border-radius: 14px;
+  background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); }
+.own-seg::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 10px;
+  background: var(--brand); box-shadow: 0 1px 3px rgba(0,0,0,.12); transition: transform .28s var(--ease); }
+.own-seg[data-on="naktys"]::before { transform: translateX(100%); }
+.own-seg button { position: relative; z-index: 1; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 650;
+  padding: 9px 6px; color: var(--soft); cursor: pointer; transition: color .2s; }
+.own-seg button[aria-selected="true"] { color: var(--ink-fixed); }
+.own-seg-note { margin: 0 0 4px; font-size: 13px; color: var(--soft); }
+@media (prefers-reduced-motion: reduce) { .own-seg::before { transition: none; } }

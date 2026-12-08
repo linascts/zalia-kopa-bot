@@ -99,9 +99,8 @@
 </section>
 {% endif %}
 
-<h2 class="lbl">Mėnesių apskaita · {{ sel.year }}</h2>
-<section class="card own-months rise">
-  {% for x in month_rows %}
+{% macro month_list(rows) %}
+  {% for x in rows %}
   <details class="om{% if x.first == sel %} on{% endif %}{% if x.first > cur %} fut{% endif %}">
     <summary>
       <span class="om-name">{{ MONTHS_NOM[x.first.month - 1] }}</span>
@@ -121,7 +120,18 @@
     </div>
   </details>
   {% endfor %}
-</section>
+{% endmacro %}
+<h2 class="lbl">Mėnesių apskaita · {{ sel.year }}</h2>
+<div class="own-seg" role="tablist" aria-label="Kaip apskaityti mėnesius" data-seg>
+  <button type="button" role="tab" data-seg-to="atvykimas" aria-selected="true">Pagal atvykimą</button>
+  <button type="button" role="tab" data-seg-to="naktys" aria-selected="false">Pagal naktis</button>
+</div>
+<section class="card own-months rise" data-seg-pane="atvykimas">
+  <p class="own-seg-note">Visa rezervacijos suma, valymas ir administravimas priskiriami atvykimo mėnesiui.</p>
+{{ month_list(month_rows) }}</section>
+<section class="card own-months" data-seg-pane="naktys" hidden>
+  <p class="own-seg-note">Suma padalinta pagal naktis: kiekvienas mėnuo gauna savo nakčių dalį.</p>
+{{ month_list(month_rows_n) }}</section>
 
 <details class="card own-how"><summary>Kaip skaičiuojama</summary>
   <p><b>Svečiai sumokėjo</b>: nakvynės ir valymo mokestis be turizmo ir kitų mokesčių valstybei.</p>

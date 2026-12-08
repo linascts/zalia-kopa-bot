@@ -350,3 +350,4 @@ def test_home_shows_statement_by_check_in_and_analytics_by_nights(env):
     assert "apskaita pagal atvykimą" in dec and "Uždirbta per šio mėnesio naktis" in dec
     assert "31 naktis" in dec and "1 240 €" in dec      # carried from November
     assert "Uždirbta kas mėnesį · pagal naktis" in dec
+    assert "Pagal naktis" in dec and dec.count("class=\"om") >= 24   # both statements, one shown at a time
