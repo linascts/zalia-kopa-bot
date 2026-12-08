@@ -17,6 +17,7 @@
     {% if aps and not hide_apt %}
     <button type="button" class="own-apt" data-msheet="sh-apt" aria-label="Pasirinkti butą">
       {% if apt %}{% set src = cover(apt.id, 28) %}{% if src %}<img src="{{ src }}" alt="">{% else %}{{ icon("home") }}{% endif %}<span>{{ apt.name|short }}</span>
+      {% elif city %}{{ icon("pin") }}<span>{{ city }} · {{ n_sel }}</span>
       {% else %}{{ icon("home") }}<span>{% if aps|length > 1 %}Visi butai · {{ aps|length }}{% else %}{{ aps[0].name|short }}{% endif %}</span>{% endif %}
       {% if aps|length > 1 or apt %}<svg viewBox="0 0 24 24" aria-hidden="true" class="chev"><path d="m6 9 6 6 6-6"/></svg>{% endif %}
     </button>
@@ -37,14 +38,24 @@
   <div class="sheet-card"><a href="#" class="sheet-x" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
     <h3>Kurį butą rodyti?</h3>
     <div class="own-pick">
-      {% if allow_all is not defined or allow_all %}
+      {% set all_ok = allow_all is not defined or allow_all %}
+      {% if all_ok %}
       <a href="{{ u(request_path, butas='visi', men=sel.strftime('%Y-%m') if sel is defined else '') }}" class="{% if not butas %}on{% endif %}">
-        <span class="op-ic">{{ icon("users") }}</span><span class="op-t"><b>Visi butai</b><small>{{ aps|length }} {{ "butas" if aps|length == 1 else "butai" if aps|length < 10 else "butų" }} kartu</small></span>{% if not butas %}{{ icon("check") }}{% endif %}</a>
+        <span class="op-ic">{{ icon("users") }}</span><span class="op-t"><b>Visi butai</b><small>{{ aps|length }} {{ plural(aps|length, "butas", "butai", "butų") }} kartu</small></span>{% if not butas %}{{ icon("check") }}{% endif %}</a>
       {% endif %}
-      {% for a in aps %}{% set on = butas == a.id or (allow_all is defined and not allow_all and not butas and loop.first) %}
+      {% for cname in (cities or [""]) %}
+      {% if cname %}{% set ca = aps|selectattr("city", "equalto", cname)|list %}
+      <div class="op-city">{{ cname }}</div>
+      {% if all_ok and ca|length > 1 %}
+      <a href="{{ u(request_path, butas='m:' ~ cname, men=sel.strftime('%Y-%m') if sel is defined else '') }}" class="{% if city == cname %}on{% endif %}">
+        <span class="op-ic">{{ icon("pin") }}</span><span class="op-t"><b>Visi: {{ cname }}</b><small>{{ ca|length }} {{ plural(ca|length, "butas", "butai", "butų") }} kartu</small></span>{% if city == cname %}{{ icon("check") }}{% endif %}</a>
+      {% endif %}
+      {% else %}{% set ca = aps %}{% endif %}
+      {% for a in ca %}{% set on = butas == a.id or (not all_ok and (not butas or butas.startswith('m:')) and a.id == (lid if lid is defined else '')) %}
       <a href="{{ u(request_path, butas=a.id, men=sel.strftime('%Y-%m') if sel is defined else '') }}" class="{% if on %}on{% endif %}">
         {% set src = cover(a.id, 52) %}<span class="op-ic">{% if src %}<img src="{{ src }}" alt="">{% else %}{{ icon("home") }}{% endif %}</span>
         <span class="op-t"><b>{{ a.name|short }}</b></span>{% if on %}{{ icon("check") }}{% endif %}</a>
+      {% endfor %}
       {% endfor %}
     </div>
   </div>
