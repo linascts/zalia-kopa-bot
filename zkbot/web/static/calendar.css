@@ -87,7 +87,7 @@
 .c2-inner{display:inline-block;min-width:100%}
 .c2-row{display:flex;min-height:var(--rh);border-bottom:1px solid var(--line)}
 .c2-tracks{display:flex;flex:none}
-.c2-name{position:sticky;left:0;z-index:4;width:var(--nm);flex:none;background:var(--paper);padding:6px 8px 6px 10px;
+.c2-name{position:sticky;left:0;z-index:5;width:var(--nm);flex:none;background:var(--paper);padding:6px 8px 6px 10px;
   border-right:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;line-height:1.15;
   box-shadow:4px 0 8px -6px rgba(0,0,0,.25)}
 .c2-name b{font-size:14px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
