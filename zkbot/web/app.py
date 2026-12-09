@@ -1323,6 +1323,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         kw = dict(months=months, hidden=[x for x in rows if x["e"]["hidden"]], region=r, ok=ok,
                   regions=["Vilnius", "Kaunas", "Pajūris"], sources=events.sources(S.db),
                   ignore=S.meta("events_ignore") if S.meta("events_ignore") is not None else events.DEFAULT_IGNORE,
+                  venues="\n".join(f"{n} = {c}" for n, c in events.venues(S.db)),
                   last=S.meta("events_date") or "", WD=["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"],
                   remind_days=events.REMIND_DAYS, can_check=ctx.check_events is not None)
         if phone(request):
@@ -1370,13 +1371,15 @@ def create_app(ctx: Ctx) -> FastAPI:
         act = str(form.get("act") or "")
         if act == "prideti":
             name, city, url = (str(form.get(k) or "").strip() for k in ("name", "city", "url"))
-            if not (name and city and url.startswith(("https://", "http://"))):
+            if not (name and (city or form.get("popular")) and url.startswith(("https://", "http://"))):
                 return RedirectResponse("/admin/renginiai?ok=klaida#saltiniai", status_code=303)
             events.add_source(S.db, name[:80], city[:40], url[:500], bool(form.get("popular")))
         elif act == "istrinti" and str(form.get("id") or "").isdigit():
             events.delete_source(S.db, int(str(form.get("id"))))
         elif act == "zodziai":
             S.set_meta("events_ignore", str(form.get("ignore") or "")[:500])
+        elif act == "vietos":
+            S.set_meta("events_venues", str(form.get("venues") or "")[:3000])
         elif act == "tikrinti" and ctx.check_events:
             ctx.check_events()
             return RedirectResponse("/admin/renginiai?ok=tikrinu#saltiniai", status_code=303)

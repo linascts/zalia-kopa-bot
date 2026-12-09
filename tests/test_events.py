@@ -128,7 +128,7 @@ def test_admin_page(env):
                 "Kaunas", "Žalgirio arena", None, NOW)
     c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
     page = c.get("/admin/renginiai").text
-    assert "SEL 50" in page and "Žalgirio arena" in page and "Šaltiniai (5)" in page
+    assert "SEL 50" in page and "Žalgirio arena" in page and "Šaltiniai (6)" in page
     assert "Renginiai" in c.get("/admin/daugiau").text
     eid = store.db.execute("SELECT id FROM events").fetchone()[0]
     c.post(f"/admin/renginiai/{eid}/kainos", data={"r": "Kaunas"})
@@ -187,4 +187,29 @@ def test_venue_sources_become_city_pages():
     assert rows["https://www.bilietai.lt/en/tickets/events-in-vilnius"]["only_popular"] == 1
     assert rows["https://www.bilietai.lt/en/tickets/events-by-the-sea"]["city"] == "Pajūris"
     events.setup(s.db)
-    assert len(events.sources(s.db)) == 6                      # runs once
+    assert len(events.sources(s.db)) == 7                      # runs once
+
+
+VISI = """<div class="grid">
+<div class="card"><a href="/en/series/7V/jessica-shy"><h3>Jessica Shy</h3><div>Fr 2027-07-23 - Sa 2027-07-24</div>
+  <div>Dariaus ir Girėno stadionas</div></a></div>
+<div class="card"><span>Popular</span><a href="/en/tickets/X/kitas"><h3>Kažkas Šiauliuose</h3><div>Sa 2027-01-09 • 19:00</div>
+  <div>Šiaulių arena</div></a></div>
+<div class="card"><a href="/en/tickets/Y/maza"><h3>Maža ekskursija</h3><div>Sa 2027-01-09 • 10:00</div>
+  <div>Pažaislio vienuolynas</div></a></div>
+</div>"""
+
+
+def test_big_venues_count_without_the_badge():
+    s = _store()
+    s.db.execute("DELETE FROM event_sources")
+    url = "https://www.bilietai.lt/en/tickets/visi"
+    events.add_source(s.db, "bilietai.lt visi", "", url, only_popular=True)
+    events.run(s, lambda u: VISI if u == url else "<p>2026-01-01</p>", NOW, pause=0)
+    rows = {e["title"]: e for e in events.upcoming(s.db, NOW.date())}
+    assert set(rows) == {"Jessica Shy"}                       # popular but city unknown: skipped
+    assert rows["Jessica Shy"]["city"] == "Kaunas" and rows["Jessica Shy"]["venue"] == "Dariaus ir Girėno stadionas"
+    s.set_meta("events_venues", "Šiaulių arena = Šiauliai")
+    s.db.execute("DELETE FROM events")
+    events.run(s, lambda u: VISI if u == url else "<p>2026-01-01</p>", NOW, pause=0)
+    assert {e["title"] for e in events.upcoming(s.db, NOW.date())} == {"Kažkas Šiauliuose"}
