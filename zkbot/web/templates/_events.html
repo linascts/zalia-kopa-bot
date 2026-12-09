@@ -1,0 +1,81 @@
+{# Renginiai: big events in our cities, for raising prices before the dates book up. Shared by the phone and desktop pages. #}
+<p class="ev-intro">Kartą per dieną (9:00) perskaitau didžiųjų vietų renginių sąrašus. Apie naują renginį gausite pranešimą, o {{ remind_days|join(" ir ") }} d. prieš primenu dar kartą, jei tą naktį dar yra laisvų butų. Kainos automatiškai nekeičiamos.</p>
+{% if ok == "klaida" %}<p class="ev-msg bad">Patikrinkite laukus: reikia pavadinimo, miesto ir datos (adresas turi prasidėti https://).</p>
+{% elif ok == "yra" %}<p class="ev-msg">Toks renginys jau yra sąraše.</p>
+{% elif ok == "tikrinu" %}<p class="ev-msg">Tikrinu šaltinius. Po minutės atnaujinkite puslapį.</p>{% endif %}
+<nav class="ev-reg" aria-label="Miestas">
+  <a href="/admin/renginiai" class="{% if not region %}on{% endif %}">Visi</a>
+  {% for r in regions %}<a href="/admin/renginiai?r={{ r|urlencode }}" class="{% if region == r %}on{% endif %}">{{ r }}</a>{% endfor %}
+</nav>
+{% for label, items in months %}
+<h2 class="ev-month">{{ label }}</h2>
+<div class="ev-list">
+  {% for x in items %}{% set e = x.e %}
+  <div class="ev-row{% if e.prices_done %} done{% endif %}" id="e{{ e.id }}">
+    <div class="ev-date"><b>{{ x.start.strftime('%m-%d') }}</b><small>{{ WD[x.start.weekday()] }}{% if x.end != x.start %} – {{ x.end.strftime('%m-%d') }}{% endif %}</small></div>
+    <div class="ev-main">
+      <b>{% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}</b>
+      <small>{{ e.venue or e.city }} · {{ x.region }} · {% if x.days == 0 %}šiandien{% elif x.days == 1 %}rytoj{% elif x.days > 0 %}po {{ x.days }} d.{% else %}vyksta{% endif %}</small>
+      <span class="ev-tags">
+        {% if x.free is none %}<span class="ev-tag">laisvumas dar nežinomas</span>
+        {% elif x.free[0] == 0 %}<span class="ev-tag full">visi {{ x.free[1] }} užimti</span>
+        {% else %}<span class="ev-tag free">laisvi {{ x.free[0] }} iš {{ x.free[1] }}</span>{% endif %}
+        {% if e.prices_done %}<span class="ev-tag ok">kainos pakeistos</span>{% endif %}
+        {% if not e.source_id %}<span class="ev-tag">įvesta ranka</span>{% endif %}
+      </span>
+    </div>
+    <div class="ev-acts">
+      <form method="post" action="/admin/renginiai/{{ e.id }}/kainos"><input type="hidden" name="r" value="{{ region }}"><button class="ev-btn{% if e.prices_done %} on{% endif %}" title="Pažymėti, kad kainos jau pakeistos: priminimų nebebus">{% if e.prices_done %}Kainos pakeistos ✓{% else %}Kainos pakeistos{% endif %}</button></form>
+      <form method="post" action="/admin/renginiai/{{ e.id }}/slepti"><input type="hidden" name="r" value="{{ region }}"><button class="ev-btn quiet" title="Nesvarbus renginys: paslėpti ir nebeprimininti">Slėpti</button></form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="ev-empty">{% if last %}Būsimų renginių{% if region %} ({{ region }}){% endif %} kol kas nėra.{% else %}Renginiai dar netikrinti: pirmas patikrinimas šiandien 9:00{% if can_check %} arba paspauskite „Tikrinti dabar“ apačioje{% endif %}.{% endif %}</div>
+{% endfor %}
+
+{% if hidden %}
+<details class="ev-fold"><summary>Paslėpti renginiai ({{ hidden|length }})</summary>
+  <div class="ev-list">{% for x in hidden %}{% set e = x.e %}
+    <div class="ev-row" id="e{{ e.id }}"><div class="ev-date"><b>{{ x.start.strftime('%m-%d') }}</b><small>{{ x.start.year }}</small></div>
+      <div class="ev-main"><b>{{ e.title }}</b><small>{{ e.venue or e.city }}</small></div>
+      <div class="ev-acts"><form method="post" action="/admin/renginiai/{{ e.id }}/slepti"><input type="hidden" name="r" value="{{ region }}"><button class="ev-btn quiet">Rodyti</button></form></div></div>
+  {% endfor %}</div>
+</details>
+{% endif %}
+
+<details class="ev-fold" id="prideti"><summary>Pridėti renginį ranka</summary>
+  <form method="post" action="/admin/renginiai" class="ev-form">
+    <label>Pavadinimas<input name="title" required maxlength="160" placeholder="pvz. Krepšinio finalas"></label>
+    <label>Data<input type="date" name="start" required></label>
+    <label>Iki (jei kelios dienos)<input type="date" name="end"></label>
+    <label>Miestas<input name="city" required list="ev-cities" placeholder="Vilnius"></label>
+    <label>Vieta<input name="venue" maxlength="80" placeholder="pvz. Vingio parkas"></label>
+    <label>Nuoroda<input type="url" name="url" placeholder="https://"></label>
+    <button class="ev-btn on">Pridėti</button>
+  </form>
+</details>
+<datalist id="ev-cities"><option>Vilnius</option><option>Kaunas</option><option>Klaipėda</option><option>Palanga</option><option>Šventoji</option><option>Nida</option></datalist>
+
+<details class="ev-fold" id="saltiniai"><summary>Šaltiniai ({{ sources|length }}){% if last %} · tikrinta {{ last }}{% endif %}</summary>
+  <div class="ev-list">{% for s in sources %}
+    <div class="ev-row"><div class="ev-main"><b><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a></b>
+      <small>{{ s.city }} · {% if s.last_error %}<span class="ev-err">klaida: {{ s.last_error }}</span>{% elif s.last_ok %}gerai, rasta {{ s.last_count }} ({{ s.last_ok[:16]|replace('T', ' ') }}){% else %}dar netikrinta{% endif %}</small></div>
+      <div class="ev-acts"><form method="post" action="/admin/renginiai-saltiniai" onsubmit="return confirm('Nebeskaityti šio šaltinio?')"><input type="hidden" name="act" value="istrinti"><input type="hidden" name="id" value="{{ s.id }}"><button class="ev-btn quiet">Išimti</button></form></div></div>
+  {% endfor %}</div>
+  {% if can_check %}<form method="post" action="/admin/renginiai-saltiniai" class="ev-inline"><input type="hidden" name="act" value="tikrinti"><button class="ev-btn">Tikrinti dabar</button></form>{% endif %}
+  <form method="post" action="/admin/renginiai-saltiniai" class="ev-form">
+    <input type="hidden" name="act" value="prideti">
+    <p class="ev-hint">Naujas šaltinis: vietos renginių puslapis, kuriame matyti datos (pvz. bilietai.lt vietos puslapis).</p>
+    <label>Vieta<input name="name" required maxlength="80" placeholder="pvz. Palangos vasaros estrada"></label>
+    <label>Miestas<input name="city" required list="ev-cities"></label>
+    <label>Puslapio adresas<input type="url" name="url" required placeholder="https://"></label>
+    <button class="ev-btn on">Pridėti šaltinį</button>
+  </form>
+  <form method="post" action="/admin/renginiai-saltiniai" class="ev-form">
+    <input type="hidden" name="act" value="zodziai">
+    <label>Praleisti renginius, kurių pavadinime yra (per kablelį)<input name="ignore" value="{{ ignore }}"></label>
+    <button class="ev-btn">Išsaugoti</button>
+  </form>
+</details>

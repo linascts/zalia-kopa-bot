@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Renginiai · Žalia Kopa{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/admin/daugiau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Daugiau</a>
+  <div class="hi">Renginiai</div>
+  <div class="date">Dideli renginiai mūsų miestuose</div>
+</div>
+<main class="ev-page">{% include "_events.html" %}</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}

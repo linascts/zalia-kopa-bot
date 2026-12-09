@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi.responses import RedirectResponse
 
-from .. import notifs, webpush
+from .. import events, notifs, webpush
 from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
@@ -75,6 +75,7 @@ class Scheduler(threading.Thread):
         self.next_sync = 0.0
         self.next_wide = 0.0
         self.next_money = 0.0
+        self.get_page = events.http_getter()
 
     def request_sync(self) -> None:
         self.next_sync = 0.0
@@ -97,8 +98,24 @@ class Scheduler(threading.Thread):
                     self.pusher(push.cleaner_id, push.__dict__)
             except Exception:
                 log.exception("Notification tick failed")
+            if events.due(store, now):
+                store.set_meta("events_date", now.date().isoformat())
+                self.check_events()
             self.wake.wait(TICK)
             self.wake.clear()
+
+    def check_events(self) -> threading.Thread:
+        """Big events from the venues' pages, once a day, in the background (a slow site must not
+        hold up the cleaners' notifications)."""
+        def work():
+            try:
+                r = events.run(Store(self.store_path), self.get_page, datetime.now(TZ))
+                log.info("Events: %d new, %d reminders", r["new"], r["reminded"])
+            except Exception:
+                log.exception("Events check failed")
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        return t
 
     def sync_owner_money(self, store: Store, now: datetime) -> None:
         """Reservation money for the owners' pages, every few hours. Never breaks the cleaning sync."""
@@ -171,6 +188,7 @@ def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str,
     ctx = Ctx(LocalStore(settings.db_path), data, secret_path.read_bytes(), admin_password,
               vapid.public_key_b64, pusher, scheduler.request_sync, secure_cookies=secure_cookies)
     ctx.guesty_writer = getattr(fetch, "owner_stays", None)
+    ctx.check_events = scheduler.check_events
     app = create_app(ctx)
 
     # One address for everyone: push subscriptions and the home-screen app belong to a
