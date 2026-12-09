@@ -38,6 +38,7 @@ from .. import guide as guides
 from .. import chat
 from .. import tasks as tk
 from .. import notifs
+from .. import events
 from .. import overrides
 from ..notify import is_quiet
 from ..notify import TZ, message
@@ -118,6 +119,7 @@ class Ctx:
         self.send_push, self.sync_now, self.now = send_push, sync_now, now
         self.secure_cookies = secure_cookies
         self.guesty_writer = None   # creates/cancels owner reservations in Guesty (set by server.build)
+        self.check_events = None    # reads the event sources now, in the background (set by server.build)
         self.photo_dir = data_dir / "photos"
         self.photo_dir.mkdir(parents=True, exist_ok=True)
         self.failures: dict[str, list[float]] = defaultdict(list)
@@ -1297,6 +1299,88 @@ def create_app(ctx: Ctx) -> FastAPI:
     def admin_more(request: Request):
         admin_guard(request)
         return render("admin_more.html", atab="daugiau", ph=phone(request))
+
+    # ---- big events (Renginiai): information for setting prices early ----------------------
+    @app.get("/admin/renginiai")
+    def admin_events(request: Request, r: str = "", ok: str = ""):
+        admin_guard(request)
+        today = ctx.now().date()
+        rows = []
+        for e in events.upcoming(S.db, today, include_hidden=True):
+            start = date.fromisoformat(e["start_date"])
+            reg = region_of(e["city"])
+            if r and reg != r:
+                continue
+            rows.append({"e": e, "start": start, "end": date.fromisoformat(e["end_date"]), "region": reg,
+                         "days": (start - today).days, "free": events.free_count(S, e["city"], start, today)})
+        shown = [x for x in rows if not x["e"]["hidden"]]
+        months: list[tuple[str, list]] = []
+        for x in shown:
+            label = f"{MONTHS_NOM[x['start'].month - 1]} {x['start'].year}"
+            if not months or months[-1][0] != label:
+                months.append((label, []))
+            months[-1][1].append(x)
+        kw = dict(months=months, hidden=[x for x in rows if x["e"]["hidden"]], region=r, ok=ok,
+                  regions=["Vilnius", "Kaunas", "Pajūris"], sources=events.sources(S.db),
+                  ignore=S.meta("events_ignore") if S.meta("events_ignore") is not None else events.DEFAULT_IGNORE,
+                  last=S.meta("events_date") or "", WD=["Pr", "An", "Tr", "Kt", "Pn", "Št", "Sk"],
+                  remind_days=events.REMIND_DAYS, can_check=ctx.check_events is not None)
+        if phone(request):
+            return render("admin_events_m.html", atab="daugiau", **kw)
+        return render("admin_events.html", page="events", **kw)
+
+    def events_back(form, eid: int | None = None) -> RedirectResponse:
+        reg = str(form.get("r") or "")
+        q = f"?r={quote(reg)}" if reg in ("Vilnius", "Kaunas", "Pajūris") else ""
+        return RedirectResponse(f"/admin/renginiai{q}" + (f"#e{eid}" if eid else ""), status_code=303)
+
+    @app.post("/admin/renginiai/{eid}/{what}")
+    async def admin_event_flag(request: Request, eid: int, what: str):
+        admin_guard(request)
+        form = await request.form()
+        e = events.get(S.db, eid)
+        if not e or what not in ("kainos", "slepti"):
+            raise HTTPException(404)
+        flag = "prices_done" if what == "kainos" else "hidden"
+        events.set_flag(S.db, eid, flag, not e[flag])
+        return events_back(form, eid)
+
+    @app.post("/admin/renginiai")
+    async def admin_event_add(request: Request):
+        """An event typed in by hand (heard about it before any ticket site)."""
+        admin_guard(request)
+        form = await request.form()
+        title, city = str(form.get("title") or "").strip(), str(form.get("city") or "").strip()
+        try:
+            start = date.fromisoformat(str(form.get("start") or ""))
+            end = date.fromisoformat(str(form.get("end") or "")) if form.get("end") else start
+        except ValueError:
+            return RedirectResponse("/admin/renginiai?ok=klaida#prideti", status_code=303)
+        if not title or not city or end < start:
+            return RedirectResponse("/admin/renginiai?ok=klaida#prideti", status_code=303)
+        eid = events.save(S.db, events.Found(title[:160], start, end, str(form.get("url") or "").strip()[:500]),
+                          city, str(form.get("venue") or "").strip()[:80], None, ctx.now())
+        return RedirectResponse("/admin/renginiai" + (f"#e{eid}" if eid else "?ok=yra"), status_code=303)
+
+    @app.post("/admin/renginiai-saltiniai")
+    async def admin_event_sources(request: Request):
+        """Add or remove a page to read, change the words to skip, or read all pages now."""
+        admin_guard(request)
+        form = await request.form()
+        act = str(form.get("act") or "")
+        if act == "prideti":
+            name, city, url = (str(form.get(k) or "").strip() for k in ("name", "city", "url"))
+            if not (name and city and url.startswith(("https://", "http://"))):
+                return RedirectResponse("/admin/renginiai?ok=klaida#saltiniai", status_code=303)
+            events.add_source(S.db, name[:80], city[:40], url[:500])
+        elif act == "istrinti" and str(form.get("id") or "").isdigit():
+            events.delete_source(S.db, int(str(form.get("id"))))
+        elif act == "zodziai":
+            S.set_meta("events_ignore", str(form.get("ignore") or "")[:500])
+        elif act == "tikrinti" and ctx.check_events:
+            ctx.check_events()
+            return RedirectResponse("/admin/renginiai?ok=tikrinu#saltiniai", status_code=303)
+        return RedirectResponse("/admin/renginiai#saltiniai", status_code=303)
 
     def admin_planned(start: date, end: date, ids: set[str] | None) -> dict[date, list[dict]]:
         """Beyond the job horizon: every check-out is a planned cleaning (from stored reservations)."""
