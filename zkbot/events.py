@@ -42,6 +42,7 @@ BILIETAI = "https://www.bilietai.lt/en/tickets/"
 DEFAULT_SOURCES = [
     ("bilietai.lt populiarūs", "Vilnius", BILIETAI + "events-in-vilnius", 1),
     ("bilietai.lt populiarūs", "Kaunas", BILIETAI + "events-in-kaunas", 1),
+    ("bilietai.lt visi (didelės vietos)", "", BILIETAI + "visi", 1),
     ("bilietai.lt populiarūs", "Klaipėda", BILIETAI + "events-in-klaipeda", 1),
     ("bilietai.lt populiarūs", "Pajūris", BILIETAI + "events-by-the-sea", 1),
     ("Litexpo", "Vilnius", "https://www.litexpo.lt/en/events/", 0),
@@ -54,7 +55,21 @@ OLD_VENUE_SOURCES = [
     "https://www.bilietai.lt/en/venues/21-61-4751/klaipedos-svyturio-arena",
     "https://www.bilietai.lt/vietos/21-61-4755/palangos-koncertu-sale",
 ]
-MAX_PAGES = 12
+MAX_PAGES = 40
+# Places big enough that any event there fills apartments, popular badge or not. "name = city";
+# the administrators can change the list on the page. Matched in the card text, letters only.
+DEFAULT_VENUES = """Žalgirio arena = Kaunas
+Dariaus ir Girėno stadion = Kaunas
+Twinsbet arena = Vilnius
+Avia Solutions Group arena = Vilnius
+Siemens arena = Vilnius
+Litexpo = Vilnius
+Vingio park = Vilnius
+LFF stadion = Vilnius
+Kalnų park = Vilnius
+Švyturio arena = Klaipėda
+Palangos vasaros estrada = Palanga
+Palangos koncertų salė = Palanga"""
 
 WEEKDAYS = ["pirmadienis", "antradienis", "trečiadienis", "ketvirtadienis", "penktadienis", "šeštadienis",
             "sekmadienis"]
@@ -98,6 +113,15 @@ def setup(db: sqlite3.Connection) -> None:
         have = {r[0] for r in db.execute("SELECT url FROM event_sources")}
         db.executemany("INSERT INTO event_sources (name, city, url, only_popular) VALUES (?,?,?,?)",
                        [x for x in DEFAULT_SOURCES if x[2] not in have])
+    if (db.execute("SELECT value FROM meta WHERE key='events_rules'").fetchone() or [""])[0] != "2":
+        # big venues count too now: add the "all events" page, and read the bilietai.lt pages once
+        # more quietly, so events that qualify only now aren't announced as news all at once
+        have = {r[0] for r in db.execute("SELECT url FROM event_sources")}
+        if BILIETAI + "events-in-kaunas" in have and BILIETAI + "visi" not in have:
+            db.execute("INSERT INTO event_sources (name, city, url, only_popular) VALUES (?,?,?,1)",
+                       ("bilietai.lt visi (didelės vietos)", "", BILIETAI + "visi"))
+        db.execute("UPDATE event_sources SET baselined=0 WHERE only_popular=1")
+        db.execute("INSERT OR REPLACE INTO meta VALUES ('events_rules', '2')")
     db.commit()
 
 
@@ -179,6 +203,7 @@ class Found:
     cancelled: bool = False
     popular: bool = False
     venue: str = ""
+    card: str = ""
 
 
 class _Node:
@@ -384,7 +409,7 @@ def parse(html: str, base: str = "") -> list[Found]:
             if len(title) >= 3:
                 card = _card_text(n, cand_ids)
                 found.append(Found(title, s, e, _href(n, base), bool(_CANCEL.search(card)),
-                                   bool(_POPULAR.search(card)), _venue(card, title)))
+                                   bool(_POPULAR.search(card)), _venue(card, title), card[:600]))
     out, seen = [], set()
     for f in found:
         k = (f.start, norm(f.title))
@@ -442,6 +467,26 @@ def save(db, f: Found, city: str, venue: str, source_id: int | None, now: dateti
          f.url, now.isoformat(timespec="seconds"), past))
     db.commit()
     return cur.lastrowid if cur.rowcount else None
+
+
+def venues(db) -> list[tuple[str, str]]:
+    """(name, city) of the big venues."""
+    r = db.execute("SELECT value FROM meta WHERE key='events_venues'").fetchone()
+    raw = r[0] if r and r[0] is not None else DEFAULT_VENUES
+    out = []
+    for line in raw.splitlines():
+        name, _, city = line.partition("=")
+        if norm(name) and city.strip():
+            out.append((name.strip(), city.strip()))
+    return out
+
+
+def big_venue(f: Found, big: list[tuple[str, str]]) -> tuple[str, str] | None:
+    text = norm(" ".join((f.venue, f.card or f.title)))
+    for name, city in big:
+        if norm(name) in text:
+            return name, city
+    return None
 
 
 def keep(f: Found, today: date, ignore: list[str]) -> bool:
@@ -548,12 +593,17 @@ def run(store, get_page: Callable[[str], str], now: datetime, *, pause: float = 
             stamp = now.isoformat(timespec="seconds")
             if not found:
                 raise ValueError("puslapyje neradau renginių (gal pasikeitė svetainė)")
-            if src["only_popular"]:
-                found = [f for f in found if f.popular]
-            fresh = []
+            big = venues(db)
+            picked = []
             for f in found:
-                if keep(f, today, ignore):
-                    rid = save(db, f, src["city"], "" if src["only_popular"] else src["name"], src["id"], now)
+                place = big_venue(f, big)
+                if src["only_popular"] and not (place or (f.popular and src["city"])):
+                    continue  # bilietai.lt lists: only "Popular" ones, or any at a big venue
+                picked.append((f, place[1] if place else src["city"]))
+            fresh = []
+            for f, city in picked:
+                if city and keep(f, today, ignore):
+                    rid = save(db, f, city, "" if src["only_popular"] else src["name"], src["id"], now)
                     if rid:
                         fresh.append(rid)
             db.execute("UPDATE event_sources SET last_ok=?, last_error=NULL, last_count=? WHERE id=?",
@@ -562,7 +612,7 @@ def run(store, get_page: Callable[[str], str], now: datetime, *, pause: float = 
                 # first read: everything already on sale is not "news"; one line says the watch started
                 db.execute("UPDATE event_sources SET baselined=1 WHERE id=?", (src["id"],))
                 if fresh:
-                    store.queue(None, f"Stebimi renginiai: {src['name']}, {src['city']}",
+                    store.queue(None, f"Stebimi renginiai: {src['name']}" + (f", {src['city']}" if src["city"] else ""),
                                 f"Rasta {len(fresh)} būsimų renginių. Toliau pranešiu apie naujus.", URL)
             else:
                 new_rows += [get(db, r) for r in fresh]
