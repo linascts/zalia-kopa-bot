@@ -41,6 +41,7 @@ def test_dates_in_many_spellings():
         "2027 gegužės 14 d.": (date(2027, 5, 14), date(2027, 5, 14)),
         "2027-05-14T19:00:00+03:00": (date(2027, 5, 14), date(2027, 5, 14)),
         "14.05.2027": (date(2027, 5, 14), date(2027, 5, 14)),
+        "Pn 2026-10-09 - Sk 2026-10-11": (date(2026, 10, 9), date(2026, 10, 11)),
     }
     for text, want in cases.items():
         assert events.find_dates(text)[:2] == want, text
@@ -143,3 +144,12 @@ def test_admin_page(env):
     assert "Vasaros estrada" in c.get("/admin/renginiai").text
     c.get("/atsijungti")
     assert c.get("/admin/renginiai", follow_redirects=False).status_code == 303
+
+
+def test_old_arena_page_is_replaced():
+    s = Store(":memory:")
+    s.db.execute("UPDATE event_sources SET url='https://zalgirioarena.lt/en/gauti-renginiu-kalendoriu', "
+                 "last_error='x' WHERE name='Žalgirio arena'")
+    events.setup(s.db)
+    row = s.db.execute("SELECT * FROM event_sources WHERE name='Žalgirio arena'").fetchone()
+    assert row["url"] == "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena" and row["last_error"] is None
