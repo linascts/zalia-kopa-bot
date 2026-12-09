@@ -34,16 +34,27 @@ REMIND_DAYS = (30, 7)           # reminders this many days before an event
 MAX_SINGLE = 5                  # more new events at once than this: one summary notification
 HORIZON_YEARS = 3
 USER_AGENT = "ZaliaKopaRenginiai/1.0 (+https://zaliakopa.lt; once a day)"
-DEFAULT_IGNORE = "Atšaukt, Perkelt, Dovanų kupon, LKL, KMT"
+DEFAULT_IGNORE = "Atšaukt, Perkelt, Dovanų kupon"
 
-# Checked 2026-12-09: each lists the venue's upcoming events in the page itself; robots.txt allows it.
+# bilietai.lt city pages (checked 2026-12-09): every event in the city, ?page=2… for more. Only the
+# ones bilietai.lt marks "Popular" are kept: those are the ones that fill apartments.
+BILIETAI = "https://www.bilietai.lt/en/tickets/"
 DEFAULT_SOURCES = [
-    ("Žalgirio arena", "Kaunas", "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena"),
-    ("Twinsbet arena", "Vilnius", "https://www.bilietai.lt/en/venues/21-61-7295/twinsbet-arena"),
-    ("Litexpo", "Vilnius", "https://www.litexpo.lt/en/events/"),
-    ("Švyturio arena", "Klaipėda", "https://www.bilietai.lt/en/venues/21-61-4751/klaipedos-svyturio-arena"),
-    ("Palangos koncertų salė", "Palanga", "https://www.bilietai.lt/vietos/21-61-4755/palangos-koncertu-sale"),
+    ("bilietai.lt populiarūs", "Vilnius", BILIETAI + "events-in-vilnius", 1),
+    ("bilietai.lt populiarūs", "Kaunas", BILIETAI + "events-in-kaunas", 1),
+    ("bilietai.lt populiarūs", "Klaipėda", BILIETAI + "events-in-klaipeda", 1),
+    ("bilietai.lt populiarūs", "Pajūris", BILIETAI + "events-by-the-sea", 1),
+    ("Litexpo", "Vilnius", "https://www.litexpo.lt/en/events/", 0),
 ]
+# The first version read single venues; bilietai.lt's city pages cover them.
+OLD_VENUE_SOURCES = [
+    "https://zalgirioarena.lt/en/gauti-renginiu-kalendoriu",
+    "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena",
+    "https://www.bilietai.lt/en/venues/21-61-7295/twinsbet-arena",
+    "https://www.bilietai.lt/en/venues/21-61-4751/klaipedos-svyturio-arena",
+    "https://www.bilietai.lt/vietos/21-61-4755/palangos-koncertu-sale",
+]
+MAX_PAGES = 12
 
 WEEKDAYS = ["pirmadienis", "antradienis", "trečiadienis", "ketvirtadienis", "penktadienis", "šeštadienis",
             "sekmadienis"]
@@ -78,11 +89,15 @@ def setup(db: sqlite3.Connection) -> None:
             reminded TEXT NOT NULL DEFAULT ''        -- reminders sent, e.g. "30,7"
         );
         CREATE INDEX IF NOT EXISTS events_start ON events (start_date);""")
-    if fresh:
-        db.executemany("INSERT INTO event_sources (name, city, url) VALUES (?,?,?)", DEFAULT_SOURCES)
-    # The arena's own page couldn't be read on the server: its bilietai.lt venue page lists the same events.
-    db.execute("UPDATE event_sources SET url=?, last_error=NULL WHERE url=?",
-               ("https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena", "https://zalgirioarena.lt/en/gauti-renginiu-kalendoriu"))
+    if "only_popular" not in {r[1] for r in db.execute("PRAGMA table_info(event_sources)")}:
+        db.execute("ALTER TABLE event_sources ADD COLUMN only_popular INTEGER NOT NULL DEFAULT 0")
+    if fresh or db.execute(f"SELECT 1 FROM event_sources WHERE url IN ({','.join('?' * len(OLD_VENUE_SOURCES))})",
+                           OLD_VENUE_SOURCES).fetchone():
+        db.execute(f"DELETE FROM event_sources WHERE url IN ({','.join('?' * len(OLD_VENUE_SOURCES))})",
+                   OLD_VENUE_SOURCES)
+        have = {r[0] for r in db.execute("SELECT url FROM event_sources")}
+        db.executemany("INSERT INTO event_sources (name, city, url, only_popular) VALUES (?,?,?,?)",
+                       [x for x in DEFAULT_SOURCES if x[2] not in have])
     db.commit()
 
 
@@ -162,6 +177,8 @@ class Found:
     end: date
     url: str = ""
     cancelled: bool = False
+    popular: bool = False
+    venue: str = ""
 
 
 class _Node:
@@ -265,6 +282,8 @@ _TIME = re.compile(r"\b\d{1,2}:\d{2}\b(\s*[-–]\s*\d{1,2}:\d{2})?")
 _WDAY = re.compile(r"^(Mo|Tu|We|Th|Fr|Sa|Su|Pr|An|Tr|Kt|Pn|Št|Sk|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b\.?\s*", re.I)
 _TITLEISH = re.compile(r"title|name|pavad|heading|header", re.I)
 _CANCEL = re.compile(r"atšaukt|cancel", re.I)
+_POPULAR = re.compile(r"\b(popular|populiar\w*)\b", re.I)
+_BADGES = re.compile(r"\b(popular|populiar\w*|sold out|išparduota|nauja?s?|new|refund|grąžinimas|tickets?|bilietai|information|informacija|pirkti|buy)\b", re.I)
 
 
 def _clean_title(t: str) -> str:
@@ -308,6 +327,32 @@ def _title(n: _Node) -> str:
     return _clean_title(n.text())
 
 
+def _card_text(n: _Node, cand_ids: set) -> str:
+    """The card's text, with badges that sit just outside the link ("Popular" over the picture):
+    widen to the parent while the parent holds no other event."""
+    best = n.text()
+    p = n.parent
+    while p is not None and p.tag not in ("root", "html", "body", "main"):
+        if any(id(x) in cand_ids for x in p.nodes() if x is not n) or len(p.text()) > 800:
+            break
+        best = p.text()
+        p = p.parent
+    return best
+
+
+def _venue(card: str, title: str) -> str:
+    """What's left of a card after the title, date, time and badges: usually the venue."""
+    t = card.replace(title, " ")
+    d = find_dates(t)
+    while d:
+        t = t[:d[2][0]] + " " + t[d[2][1]:]
+        d = find_dates(t)
+    t = _BADGES.sub(" ", _TIME.sub(" ", t))
+    t = re.sub(r"\b(Mo|Tu|We|Th|Fr|Sa|Su|Pr|An|Tr|Kt|Pn|Št|Sk)\b\.?", " ", t)
+    t = " ".join(t.split()).strip(" •|·-–,()")
+    return t if 3 <= len(t) <= 80 else ""
+
+
 def parse(html: str, base: str = "") -> list[Found]:
     """Every event on a listing page, in page order, each once."""
     tree = _Tree()
@@ -333,10 +378,13 @@ def parse(html: str, base: str = "") -> list[Found]:
         for n in nodes:
             if id(n) in has and not any(id(x) in has for x in n.nodes()):
                 cands.append((n, has[id(n)]))
+        cand_ids = {id(n) for n, _ in cands}
         for n, (s, e, _) in cands:
             title = _title(n)
             if len(title) >= 3:
-                found.append(Found(title, s, e, _href(n, base), bool(_CANCEL.search(n.text()))))
+                card = _card_text(n, cand_ids)
+                found.append(Found(title, s, e, _href(n, base), bool(_CANCEL.search(card)),
+                                   bool(_POPULAR.search(card)), _venue(card, title)))
     out, seen = [], set()
     for f in found:
         k = (f.start, norm(f.title))
@@ -352,7 +400,7 @@ def norm(t: str) -> str:
 
 
 def uid(city: str, start: date, title: str) -> str:
-    return hashlib.sha1(f"{start.isoformat()}|{norm(city)}|{norm(title)}".encode()).hexdigest()[:20]
+    return hashlib.sha1(f"{start.isoformat()}|{norm(region(city))}|{norm(title)}".encode()).hexdigest()[:20]
 
 
 # ---- storing and telling --------------------------------------------------------------------------
@@ -371,8 +419,9 @@ def sources(db) -> list[sqlite3.Row]:
     return list(db.execute("SELECT * FROM event_sources ORDER BY city, name"))
 
 
-def add_source(db, name: str, city: str, url: str) -> None:
-    db.execute("INSERT INTO event_sources (name, city, url) VALUES (?,?,?)", (name.strip(), city.strip(), url.strip()))
+def add_source(db, name: str, city: str, url: str, only_popular: bool = False) -> None:
+    db.execute("INSERT INTO event_sources (name, city, url, only_popular) VALUES (?,?,?,?)",
+               (name.strip(), city.strip(), url.strip(), 1 if only_popular else 0))
     db.commit()
 
 
@@ -389,7 +438,7 @@ def save(db, f: Found, city: str, venue: str, source_id: int | None, now: dateti
     cur = db.execute(
         "INSERT OR IGNORE INTO events (uid, source_id, title, venue, city, start_date, end_date, url, first_seen, reminded) "
         "VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (uid(city, f.start, f.title), source_id, f.title, venue, city, f.start.isoformat(), f.end.isoformat(),
+        (uid(city, f.start, f.title), source_id, f.title, venue or f.venue, city, f.start.isoformat(), f.end.isoformat(),
          f.url, now.isoformat(timespec="seconds"), past))
     db.commit()
     return cur.lastrowid if cur.rowcount else None
@@ -463,6 +512,26 @@ def _body(store, e, today: date | None = None) -> str:
 URL = "/admin/renginiai"
 
 
+def read_source(src, get_page: Callable[[str], str], pause: float) -> list[Found]:
+    """A source's events. bilietai.lt city pages come in pages (?page=2…): read on until a page
+    brings nothing new."""
+    url = src["url"]
+    found = parse(get_page(url), url)
+    if "bilietai.lt/" not in url:
+        return found
+    seen = {(f.start, norm(f.title)) for f in found}
+    for page in range(2, MAX_PAGES + 1):
+        if pause:
+            time.sleep(pause)
+        more = [f for f in parse(get_page(f"{url}{'&' if '?' in url else '?'}page={page}"), url)
+                if (f.start, norm(f.title)) not in seen]
+        if not more:
+            break
+        seen |= {(f.start, norm(f.title)) for f in more}
+        found += more
+    return found
+
+
 def run(store, get_page: Callable[[str], str], now: datetime, *, pause: float = 2.0) -> dict:
     """Read every active source once, store new events and queue notifications for them.
     Returns a short summary (for the log and the page)."""
@@ -475,15 +544,16 @@ def run(store, get_page: Callable[[str], str], now: datetime, *, pause: float = 
         if i and pause:
             time.sleep(pause)
         try:
-            html = get_page(src["url"])
-            found = parse(html, src["url"])
+            found = read_source(src, get_page, pause)
             stamp = now.isoformat(timespec="seconds")
             if not found:
                 raise ValueError("puslapyje neradau renginių (gal pasikeitė svetainė)")
+            if src["only_popular"]:
+                found = [f for f in found if f.popular]
             fresh = []
             for f in found:
                 if keep(f, today, ignore):
-                    rid = save(db, f, src["city"], src["name"], src["id"], now)
+                    rid = save(db, f, src["city"], "" if src["only_popular"] else src["name"], src["id"], now)
                     if rid:
                         fresh.append(rid)
             db.execute("UPDATE event_sources SET last_ok=?, last_error=NULL, last_count=? WHERE id=?",
@@ -492,7 +562,7 @@ def run(store, get_page: Callable[[str], str], now: datetime, *, pause: float = 
                 # first read: everything already on sale is not "news"; one line says the watch started
                 db.execute("UPDATE event_sources SET baselined=1 WHERE id=?", (src["id"],))
                 if fresh:
-                    store.queue(None, f"Stebimi renginiai: {src['name']}",
+                    store.queue(None, f"Stebimi renginiai: {src['name']}, {src['city']}",
                                 f"Rasta {len(fresh)} būsimų renginių. Toliau pranešiu apie naujus.", URL)
             else:
                 new_rows += [get(db, r) for r in fresh]

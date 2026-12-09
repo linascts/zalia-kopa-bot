@@ -1,5 +1,5 @@
 {# Renginiai: big events in our cities, for raising prices before the dates book up. Shared by the phone and desktop pages. #}
-<p class="ev-intro">Kartą per dieną (9:00) perskaitau didžiųjų vietų renginių sąrašus. Apie naują renginį gausite pranešimą, o {{ remind_days|join(" ir ") }} d. prieš primenu dar kartą, jei tą naktį dar yra laisvų butų. Kainos automatiškai nekeičiamos.</p>
+<p class="ev-intro">Kartą per dieną (9:00) perskaitau bilietai.lt Vilniaus, Kauno, Klaipėdos ir pajūrio renginius ir paimu tuos, kurie pažymėti „Populiarus“ (ir Litexpo parodas). Apie naują renginį gausite pranešimą, o {{ remind_days|join(" ir ") }} d. prieš primenu dar kartą, jei tą naktį dar yra laisvų butų. Kainos automatiškai nekeičiamos.</p>
 {% if ok == "klaida" %}<p class="ev-msg bad">Patikrinkite laukus: reikia pavadinimo, miesto ir datos (adresas turi prasidėti https://).</p>
 {% elif ok == "yra" %}<p class="ev-msg">Toks renginys jau yra sąraše.</p>
 {% elif ok == "tikrinu" %}<p class="ev-msg">Tikrinu šaltinius. Po minutės atnaujinkite puslapį.</p>{% endif %}
@@ -61,16 +61,17 @@
 <details class="ev-fold" id="saltiniai"><summary>Šaltiniai ({{ sources|length }}){% if last %} · tikrinta {{ last }}{% endif %}</summary>
   <div class="ev-list">{% for s in sources %}
     <div class="ev-row"><div class="ev-main"><b><a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }}</a></b>
-      <small>{{ s.city }} · {% if s.last_error %}<span class="ev-err">klaida: {{ s.last_error }}</span>{% elif s.last_ok %}gerai, rasta {{ s.last_count }} ({{ s.last_ok[:16]|replace('T', ' ') }}){% else %}dar netikrinta{% endif %}</small></div>
+      <small>{{ s.city }}{% if s.only_popular %} · tik populiarūs{% endif %} · {% if s.last_error %}<span class="ev-err">klaida: {{ s.last_error }}</span>{% elif s.last_ok %}gerai, rasta {{ s.last_count }} ({{ s.last_ok[:16]|replace('T', ' ') }}){% else %}dar netikrinta{% endif %}</small></div>
       <div class="ev-acts"><form method="post" action="/admin/renginiai-saltiniai" onsubmit="return confirm('Nebeskaityti šio šaltinio?')"><input type="hidden" name="act" value="istrinti"><input type="hidden" name="id" value="{{ s.id }}"><button class="ev-btn quiet">Išimti</button></form></div></div>
   {% endfor %}</div>
   {% if can_check %}<form method="post" action="/admin/renginiai-saltiniai" class="ev-inline"><input type="hidden" name="act" value="tikrinti"><button class="ev-btn">Tikrinti dabar</button></form>{% endif %}
   <form method="post" action="/admin/renginiai-saltiniai" class="ev-form">
     <input type="hidden" name="act" value="prideti">
-    <p class="ev-hint">Naujas šaltinis: vietos renginių puslapis, kuriame matyti datos (pvz. bilietai.lt vietos puslapis).</p>
-    <label>Vieta<input name="name" required maxlength="80" placeholder="pvz. Palangos vasaros estrada"></label>
+    <p class="ev-hint">Naujas šaltinis: renginių sąrašo puslapis, kuriame matyti datos (pvz. bilietai.lt miesto ar vietos puslapis).</p>
+    <label>Vieta<input name="name" required maxlength="80" placeholder="pvz. bilietai.lt populiarūs"></label>
     <label>Miestas<input name="city" required list="ev-cities"></label>
     <label>Puslapio adresas<input type="url" name="url" required placeholder="https://"></label>
+    <label class="ev-check"><input type="checkbox" name="popular" value="1" checked> Tik pažymėti „Populiarus“</label>
     <button class="ev-btn on">Pridėti šaltinį</button>
   </form>
   <form method="post" action="/admin/renginiai-saltiniai" class="ev-form">
