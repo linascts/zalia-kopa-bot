@@ -38,7 +38,7 @@ DEFAULT_IGNORE = "Atšaukt, Perkelt, Dovanų kupon, LKL, KMT"
 
 # Checked 2026-12-09: each lists the venue's upcoming events in the page itself; robots.txt allows it.
 DEFAULT_SOURCES = [
-    ("Žalgirio arena", "Kaunas", "https://zalgirioarena.lt/en/gauti-renginiu-kalendoriu"),
+    ("Žalgirio arena", "Kaunas", "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena"),
     ("Twinsbet arena", "Vilnius", "https://www.bilietai.lt/en/venues/21-61-7295/twinsbet-arena"),
     ("Litexpo", "Vilnius", "https://www.litexpo.lt/en/events/"),
     ("Švyturio arena", "Klaipėda", "https://www.bilietai.lt/en/venues/21-61-4751/klaipedos-svyturio-arena"),
@@ -80,6 +80,9 @@ def setup(db: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS events_start ON events (start_date);""")
     if fresh:
         db.executemany("INSERT INTO event_sources (name, city, url) VALUES (?,?,?)", DEFAULT_SOURCES)
+    # The arena's own page couldn't be read on the server: its bilietai.lt venue page lists the same events.
+    db.execute("UPDATE event_sources SET url=?, last_error=NULL WHERE url=?",
+               ("https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena", "https://zalgirioarena.lt/en/gauti-renginiu-kalendoriu"))
     db.commit()
 
 
@@ -98,7 +101,7 @@ _MON = r"([^\W\d_]{3,10})\.?"
 _DAYS = r"(\d{1,2})(?:" + _DASH + r"(\d{1,2}))?"
 _PATTERNS = [
     # 2026-12-10, 2026.12.10, 2026 12 10 (optionally "– 2026-12-12")
-    ("ymd", re.compile(r"\b(20\d\d)([-./])(\d{1,2})\2(\d{1,2})(?!\d)(?:" + _DASH + r"(20\d\d)[-./](\d{1,2})[-./](\d{1,2})(?!\d))?")),
+    ("ymd", re.compile(r"\b(20\d\d)([-./])(\d{1,2})\2(\d{1,2})(?!\d)(?:" + _DASH + r"(?:[^\W\d_]{1,3}\.?\s+)?(20\d\d)[-./](\d{1,2})[-./](\d{1,2})(?!\d))?")),
     ("ymd", re.compile(r"\b(20\d\d)( )(\d\d) (\d\d)(?!\d)()()()")),
     # 10.12.2026
     ("dmy", re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(20\d\d)\b")),
