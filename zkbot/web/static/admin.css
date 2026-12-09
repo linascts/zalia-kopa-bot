@@ -201,3 +201,5 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 .ev-inline { margin: 10px 0 0; }
 .ev-err { color: var(--red); }
 .ev-page.desk { max-width: 900px; }
+.ev-form label.ev-check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.ev-form label.ev-check input { width: 20px; height: 20px; }

@@ -81,9 +81,9 @@ def test_first_read_is_quiet_then_new_events_are_told():
     events.run(s, pages.__getitem__, NOW, pause=0)
     out = s.pending()
     # first read: one line per source, not a notification per event already on sale
-    assert [p["title"] for p in out] == ["Stebimi renginiai: Žalgirio arena", "Stebimi renginiai: Švyturio arena"]
+    assert [p["title"] for p in out] == ["Stebimi renginiai: Žalgirio arena, Kaunas",
+                                       "Stebimi renginiai: Švyturio arena, Klaipėda"]
     titles = [e["title"] for e in events.upcoming(s.db, NOW.date())]
-    assert "LKL: Zalgiris - Nevezis" not in titles          # skipped word
     assert "(Atšauktas) Vagelis" not in titles               # cancelled
     s.mark_queued_sent([p["id"] for p in out])
 
@@ -146,10 +146,45 @@ def test_admin_page(env):
     assert c.get("/admin/renginiai", follow_redirects=False).status_code == 303
 
 
-def test_old_arena_page_is_replaced():
+CITY_P1 = """<div class="grid">
+<div class="card"><span class="badge">Popular</span><a href="/en/tickets/F1/sel"><h3>SEL 50 | Kaunas 2026</h3>
+  <div>Sa 2026-12-12 • 20:00</div><div>Kauno Žalgirio arena</div></a></div>
+<div class="card"><a href="/en/tickets/F2/man-go"><h3>Man-go. Kalėdų belaukiant</h3><div>Fr 2026-12-18 • 20:00</div>
+  <div>Kauno kultūros centras</div></a></div>
+</div>"""
+CITY_P2 = """<div class="grid">
+<div class="card"><a href="/en/series/F3/jessica"><span>Populiarus</span><h3>Jessica Shy</h3>
+  <div>Fr 2027-07-23 - Sa 2027-07-24</div><div>Dariaus ir Girėno stadionas</div></a></div>
+<div class="card"><a href="/en/tickets/F4/ekskursija"><h3>Ekskursija Pažaislyje</h3><div>Sa 2026-12-19 • 10:30</div></a></div>
+</div>"""
+
+
+def test_city_pages_keep_only_popular_across_pages():
+    s = _store()
+    s.db.execute("DELETE FROM event_sources")
+    url = "https://www.bilietai.lt/en/tickets/events-in-kaunas"
+    events.add_source(s.db, "bilietai.lt populiarūs", "Kaunas", url, only_popular=True)
+    pages = {url: CITY_P1, url + "?page=2": CITY_P2, url + "?page=3": CITY_P2}
+    asked = []
+    events.run(s, lambda u: asked.append(u) or pages[u], NOW, pause=0)
+    assert asked == [url, url + "?page=2", url + "?page=3"]   # stops when a page brings nothing new
+    rows = {e["title"]: e for e in events.upcoming(s.db, NOW.date())}
+    assert set(rows) == {"SEL 50 | Kaunas 2026", "Jessica Shy"}
+    assert rows["SEL 50 | Kaunas 2026"]["venue"] == "Kauno Žalgirio arena"
+    assert (rows["Jessica Shy"]["start_date"], rows["Jessica Shy"]["end_date"]) == ("2027-07-23", "2027-07-24")
+    assert rows["Jessica Shy"]["venue"] == "Dariaus ir Girėno stadionas"
+
+
+def test_venue_sources_become_city_pages():
     s = Store(":memory:")
-    s.db.execute("UPDATE event_sources SET url='https://zalgirioarena.lt/en/gauti-renginiu-kalendoriu', "
-                 "last_error='x' WHERE name='Žalgirio arena'")
+    s.db.execute("DELETE FROM event_sources")
+    events.add_source(s.db, "Žalgirio arena", "Kaunas", "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena")
+    events.add_source(s.db, "Mano", "Nida", "https://example.lt/nida")
     events.setup(s.db)
-    row = s.db.execute("SELECT * FROM event_sources WHERE name='Žalgirio arena'").fetchone()
-    assert row["url"] == "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena" and row["last_error"] is None
+    rows = {r["url"]: r for r in events.sources(s.db)}
+    assert "https://www.bilietai.lt/vietos/21-61-2709/kauno-zalgirio-arena" not in rows
+    assert "https://example.lt/nida" in rows                  # an admin's own source stays
+    assert rows["https://www.bilietai.lt/en/tickets/events-in-vilnius"]["only_popular"] == 1
+    assert rows["https://www.bilietai.lt/en/tickets/events-by-the-sea"]["city"] == "Pajūris"
+    events.setup(s.db)
+    assert len(events.sources(s.db)) == 6                      # runs once

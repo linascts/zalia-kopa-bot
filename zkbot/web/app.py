@@ -1372,7 +1372,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             name, city, url = (str(form.get(k) or "").strip() for k in ("name", "city", "url"))
             if not (name and city and url.startswith(("https://", "http://"))):
                 return RedirectResponse("/admin/renginiai?ok=klaida#saltiniai", status_code=303)
-            events.add_source(S.db, name[:80], city[:40], url[:500])
+            events.add_source(S.db, name[:80], city[:40], url[:500], bool(form.get("popular")))
         elif act == "istrinti" and str(form.get("id") or "").isdigit():
             events.delete_source(S.db, int(str(form.get("id"))))
         elif act == "zodziai":
