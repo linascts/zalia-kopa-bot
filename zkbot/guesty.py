@@ -319,7 +319,48 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
         "accommodation": _num(acc), "cleaning_fee": _num(m.get("fareCleaning")),
         "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": _num(m.get("totalTaxes")),
         "pay": payment_kind(r),
+        "details": money_details(r),
     }
+
+
+def _pay_kind(p: dict[str, Any]) -> str:
+    pm = p.get("paymentMethod") if isinstance(p.get("paymentMethod"), dict) else {}
+    raw = " ".join(str(x or "") for x in (pm.get("method"), p.get("method"), pm.get("type"), pm.get("provider"),
+                                           pm.get("paymentProviderType"))).upper()
+    if "CASH" in raw:
+        return "grynais"
+    if "BANK" in raw or "TRANSFER" in raw or "WIRE" in raw:
+        return "pavedimas"
+    if "VCC" in raw or "VIRTUAL" in raw or "CHANNEL" in raw or "PLATFORM" in raw:
+        return "platforma"
+    return "kortele" if raw.strip() else ""
+
+
+def _paid(p: dict[str, Any]) -> bool:
+    status = str(p.get("status") or "").upper()
+    return not status or status in ("SUCCEEDED", "PAID", "SUCCESS", "COMPLETED")
+
+
+def money_details(r: dict[str, Any]) -> dict[str, Any]:
+    """The invoice lines (accommodation, cleaning, late check-out, pet, taxes...) and the payments
+    (how, how much, when) of a reservation, as Guesty has them; for the owner's stay list."""
+    m = r.get("money") or {}
+    items = []
+    for it in m.get("invoiceItems") or []:
+        if not isinstance(it, dict):
+            continue
+        amount = _num(it.get("amount"))
+        if abs(amount) < 0.005:
+            continue
+        typ = str(it.get("normalType") or it.get("type") or "")
+        items.append({"title": str(it.get("title") or it.get("name") or typ or "Kita")[:60], "amount": amount,
+                      "tax": bool(it.get("isTax")) or "TAX" in typ.upper()})
+    payments = []
+    for p in m.get("payments") or []:
+        if isinstance(p, dict) and _paid(p) and abs(_num(p.get("amount"))) >= 0.005:
+            payments.append({"kind": _pay_kind(p), "amount": _num(p.get("amount")),
+                             "date": str(p.get("paidAt") or p.get("shouldBePaidAt") or "")[:10]})
+    return {"items": items, "payments": payments}
 
 
 PLATFORM_CHANNELS = ("airbnb", "booking", "expedia", "vrbo", "homeaway", "agoda", "tripadvisor")
@@ -332,25 +373,11 @@ def payment_kind(r: dict[str, Any]) -> str:
     m = r.get("money") or {}
     sums: dict[str, float] = {}
     for p in m.get("payments") or []:
-        if not isinstance(p, dict):
+        if not isinstance(p, dict) or not _paid(p):
             continue
-        status = str(p.get("status") or "").upper()
-        if status and status not in ("SUCCEEDED", "PAID", "SUCCESS", "COMPLETED"):
-            continue
-        pm = p.get("paymentMethod") if isinstance(p.get("paymentMethod"), dict) else {}
-        raw = " ".join(str(x or "") for x in (pm.get("method"), p.get("method"), pm.get("type"), pm.get("provider"),
-                                               pm.get("paymentProviderType"))).upper()
-        if "CASH" in raw:
-            kind = "grynais"
-        elif "BANK" in raw or "TRANSFER" in raw or "WIRE" in raw:
-            kind = "pavedimas"
-        elif "VCC" in raw or "VIRTUAL" in raw or "CHANNEL" in raw or "PLATFORM" in raw:
-            kind = "platforma"
-        elif raw.strip():
-            kind = "kortele"
-        else:
-            continue
-        sums[kind] = sums.get(kind, 0.0) + abs(_num(p.get("amount")))
+        kind = _pay_kind(p)
+        if kind:
+            sums[kind] = sums.get(kind, 0.0) + abs(_num(p.get("amount")))
     if sums:
         return max(sums.items(), key=lambda kv: kv[1])[0]
     channel = str(r.get("source") or (r.get("integration") or {}).get("platform") or "").lower().replace(".", "")

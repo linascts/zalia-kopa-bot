@@ -24,6 +24,7 @@ occupancy). A cleaning counts in the month of the check-out.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -102,8 +103,11 @@ def setup(db: sqlite3.Connection) -> None:
             decided_at TEXT
         );
         CREATE INDEX IF NOT EXISTS owner_bookings_l ON owner_bookings (listing_id, start);""")
-    if "pay" not in {r[1] for r in db.execute("PRAGMA table_info(owner_money)")}:   # how the guest paid
+    money_cols = {r[1] for r in db.execute("PRAGMA table_info(owner_money)")}
+    if "pay" not in money_cols:       # how the guest paid
         db.execute("ALTER TABLE owner_money ADD COLUMN pay TEXT NOT NULL DEFAULT ''")
+    if "details" not in money_cols:   # invoice lines and payments, JSON
+        db.execute("ALTER TABLE owner_money ADD COLUMN details TEXT NOT NULL DEFAULT ''")
     cols = {r[1] for r in db.execute("PRAGMA table_info(owner_bookings)")}
     for name in ("guesty_id", "guesty_error"):   # the owner reservation created in Guesty on approval
         if name not in cols:
@@ -121,16 +125,18 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
     for r in records:
         ids.add(r["id"])
         db.execute("""INSERT INTO owner_money (id, listing_id, check_in, check_out, nights, status, channel, currency,
-                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay, details)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                       ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, check_in=excluded.check_in,
                         check_out=excluded.check_out, nights=excluded.nights, status=excluded.status,
                         channel=excluded.channel, currency=excluded.currency, accommodation=excluded.accommodation,
                         cleaning_fee=excluded.cleaning_fee, payout=excluded.payout, channel_fee=excluded.channel_fee,
-                        taxes=excluded.taxes, updated_at=excluded.updated_at, pay=excluded.pay""",
+                        taxes=excluded.taxes, updated_at=excluded.updated_at, pay=excluded.pay,
+                        details=excluded.details""",
                    (r["id"], r["listing_id"], r["check_in"], r["check_out"], r["nights"], r["status"], r["channel"],
                     r["currency"], r["accommodation"], r["cleaning_fee"], r["payout"], r["channel_fee"], r["taxes"],
-                    now.isoformat(timespec="seconds"), r.get("pay") or ""))
+                    now.isoformat(timespec="seconds"), r.get("pay") or "",
+                    json.dumps(r["details"], ensure_ascii=False) if r.get("details") else ""))
     stale = [row[0] for row in db.execute("SELECT id FROM owner_money WHERE check_out >= ? AND check_out <= ?",
                                           (checkout_from.isoformat(), checkout_to.isoformat())) if row[0] not in ids]
     db.executemany("DELETE FROM owner_money WHERE id=?", [(i,) for i in stale])

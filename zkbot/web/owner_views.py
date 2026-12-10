@@ -454,17 +454,28 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         rows = []
         if canon:
             marks = ",".join("?" * len(canon))
-            for r in S.db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_out >= ?
-                                       AND check_out < ? ORDER BY check_in""",
+            for r in S.db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_in >= ?
+                                       AND check_in < ? ORDER BY check_in""",
                                   (*canon, sel.isoformat(), ow.next_month(sel).isoformat())):
                 f = ow.stay_figures(r, all_terms.get(canon[r["listing_id"]], ow.Terms()))
                 ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
                 rows.append({**f, "ci": ci, "co": co, "nights": max((co - ci).days, 1),
                              "channel": ow.channel_name(r["channel"]), "apt": h.prop_name(canon[r["listing_id"]]),
-                             "future": ci > today, "now": ci <= today < co})
+                             "future": ci > today, "now": ci <= today < co,
+                             "pay": r["pay"] if "pay" in r.keys() else "", **stay_details(r)})
         tot = {k: sum(x[k] for x in rows) for k in ("gross", "income", "cleaning", "fee", "net", "nights")}
         return page("owner_stays.html", request, p, preview, "rezervacijos", aps=aps, butas=butas, remember=remember,
-                    sel=sel, rows=rows, tot=tot, prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today)
+                    sel=sel, rows=rows, tot=tot, PAY_KINDS=ow.PAY_KINDS, prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today)
+
+    def stay_details(r) -> dict:
+        """Invoice lines and payments stored with a stay (see guesty.money_details)."""
+        try:
+            d = json.loads(r["details"]) if "details" in r.keys() and r["details"] else {}
+        except ValueError:
+            d = {}
+        items = [x for x in d.get("items", []) if isinstance(x, dict)]
+        return {"lines": [x for x in items if not x.get("tax")], "taxes": [x for x in items if x.get("tax")],
+                "payments": [x for x in d.get("payments", []) if isinstance(x, dict)]}
 
     @app.get("/savininkas/valymai")
     def owner_cleanings_moved(request: Request):
