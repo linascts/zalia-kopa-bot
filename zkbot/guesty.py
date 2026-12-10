@@ -318,7 +318,45 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
         "currency": str(m.get("currency") or "EUR"),
         "accommodation": _num(acc), "cleaning_fee": _num(m.get("fareCleaning")),
         "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": _num(m.get("totalTaxes")),
+        "pay": payment_kind(r),
     }
+
+
+PLATFORM_CHANNELS = ("airbnb", "booking", "expedia", "vrbo", "homeaway", "agoda", "tripadvisor")
+
+
+def payment_kind(r: dict[str, Any]) -> str:
+    """How the guest paid: 'platforma' (Airbnb, Booking.com... collect and pay out), 'pavedimas',
+    'grynais', 'kortele', or '' when Guesty doesn't say. Taken from the payments recorded on the
+    reservation (money.payments[].paymentMethod.method), the largest amount wins."""
+    m = r.get("money") or {}
+    sums: dict[str, float] = {}
+    for p in m.get("payments") or []:
+        if not isinstance(p, dict):
+            continue
+        status = str(p.get("status") or "").upper()
+        if status and status not in ("SUCCEEDED", "PAID", "SUCCESS", "COMPLETED"):
+            continue
+        pm = p.get("paymentMethod") if isinstance(p.get("paymentMethod"), dict) else {}
+        raw = " ".join(str(x or "") for x in (pm.get("method"), p.get("method"), pm.get("type"), pm.get("provider"),
+                                               pm.get("paymentProviderType"))).upper()
+        if "CASH" in raw:
+            kind = "grynais"
+        elif "BANK" in raw or "TRANSFER" in raw or "WIRE" in raw:
+            kind = "pavedimas"
+        elif "VCC" in raw or "VIRTUAL" in raw or "CHANNEL" in raw or "PLATFORM" in raw:
+            kind = "platforma"
+        elif raw.strip():
+            kind = "kortele"
+        else:
+            continue
+        sums[kind] = sums.get(kind, 0.0) + abs(_num(p.get("amount")))
+    if sums:
+        return max(sums.items(), key=lambda kv: kv[1])[0]
+    channel = str(r.get("source") or (r.get("integration") or {}).get("platform") or "").lower().replace(".", "")
+    if any(channel.startswith(c) for c in PLATFORM_CHANNELS):
+        return "platforma"   # the channel collected the money and pays it out
+    return ""
 
 
 def _cleaning_note(notes: Any) -> str:

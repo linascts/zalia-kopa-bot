@@ -105,6 +105,14 @@
 </section>
 {% endif %}
 
+{% if pays %}
+<h2 class="lbl">Kaip sumokėta · {{ ytd_label|lower }}</h2>
+<section class="card own-flow own-pays rise">
+  {% for c in pays %}<div class="fl in pay-{{ c.kind }}"><div class="fl-top"><span>{{ c.name }}</span><b>{{ pct(c.share) }} · {{ eur0(c.v) }}</b></div><div class="fl-bar"><i style="--w:{{ c.w }}%"></i></div></div>{% endfor %}
+  <p class="muted small" style="margin:8px 0 0">„Per platformą“: pinigus surinko Airbnb, Booking.com ar kita platforma ir pervedė mums. Pavedimai ir grynieji – kaip įrašyta Guesty prie rezervacijos mokėjimų.</p>
+</section>
+{% endif %}
+
 {% if ahead %}
 <h2 class="lbl">Jau užsakyta ateičiai</h2>
 <section class="card own-ahead rise">

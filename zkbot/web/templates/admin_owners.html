@@ -6,6 +6,7 @@
   <a class="btn primary" href="/admin/islaidos">{{ icon("wallet") }}&nbsp;Kitos išlaidos (įvesti)</a>
   <a class="btn{% if pending %} primary{% endif %}" href="/admin/savininkai/rezervacijos">{{ icon("calendar") }}&nbsp;Savininkų rezervacijos{% if pending %} <span class="badge">{{ pending }}</span>{% endif %}</a>
   <span class="note">Pinigai iš Guesty {% if synced %}atnaujinti {{ synced }}{% else %}dar negauti (atsinaujins per kelias minutes po paleidimo){% endif %}.</span>
+  {% if pay_counts %}<span class="note">Mokėjimo būdai per 12 mėn.: {% for name, n in pay_counts %}{{ name|lower }} {{ n }}{{ ", " if not loop.last }}{% endfor %}.</span>{% endif %}
 </div>
 <div class="panel scroll"><h2>{{ month_title(cur) }}</h2><table class="stack">
   <thead><tr><th>Savininkas</th><th>Butai</th><th>PIN</th><th>Užimtumas</th><th>Pajamos</th><th>Administravimas</th><th>Jam lieka</th><th></th></tr></thead>
