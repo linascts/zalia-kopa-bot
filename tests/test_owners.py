@@ -481,3 +481,25 @@ def test_owner_stays_show_payment_and_extras(env):
     page = c.get(f"/savininkas/rezervacijos?kaip={pid}&men=2026-11").text
     assert "grynaisiais" in page and "Sąskaita ir mokėjimai" in page
     assert "Late check-out" in page and "City tax" in page and "(mokestis)" in page
+
+
+def test_cancelled_cleaning_is_not_charged_to_the_owner(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    pid = int(c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20", "valymas-L1": "35"})
+    ow.save_money(store.db, [rec("X1", "L1", "2026-11-03", "2026-11-06", 300),
+                             rec("X2", "L1", "2026-11-10", "2026-11-12", 200)], date(2026, 11, 1), date(2026, 12, 31), NOW)
+    m = ow.months(store.db, {"L1": {"L1"}}, date(2026, 11, 1), 1)[0]
+    assert m.cleanings == 2 and m.cleaning == 70
+    # the guest stayed on under a new direct booking: the admin called off X1's cleaning
+    store.db.execute("""INSERT INTO jobs (reservation_id, listing_id, listing_name, city, window_start, window_end,
+                        priority, status, updated_at) VALUES ('X1','L1','D','Kaunas','2026-11-06T11:00','2026-11-06T15:00',
+                        'iprastas','atsaukta','2026-11-05')""")
+    store.db.commit()
+    m = ow.months(store.db, {"L1": {"L1"}}, date(2026, 11, 1), 1)[0]
+    assert m.cleanings == 1 and m.cleaning == 35 and m.stays == 2
+    page = c.get(f"/savininkas/rezervacijos?kaip={pid}&men=2026-11").text
+    assert page.count("(nebuvo, atšauktas)") == 1
