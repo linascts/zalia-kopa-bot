@@ -19,7 +19,8 @@ How a month is worked out (the same for every page and the export):
   Owner keeps       = Income - Cleaning - Administration - Expenses
 
 Income is spread over the nights (a stay over the month end counts in both months, like
-occupancy). A cleaning counts in the month of the check-out.
+occupancy). A cleaning counts in the month of the check-out; none is charged when the
+admin cancelled that reservation's cleaning job.
 """
 
 from __future__ import annotations
@@ -372,11 +373,28 @@ class Month:
             self.pays[k] = self.pays.get(k, 0.0) + v
 
 
-def stay_figures(r, t: "Terms") -> dict:
+def cancelled_cleanings(db: sqlite3.Connection, ids) -> set[str]:
+    """Reservations whose cleaning was called off (the admin cancelled the job, e.g. the guest
+    stayed on under a new direct booking): the owner isn't charged a cleaning for them."""
+    ids = list(ids)
+    out: set[str] = set()
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        marks = ",".join("?" * len(part))
+        for sql in (f"SELECT reservation_id FROM jobs WHERE status='atsaukta' AND reservation_id IN ({marks})",
+                    f"SELECT reservation_id FROM job_overrides WHERE kind='skip' AND reservation_id IN ({marks})"):
+            try:
+                out.update(r[0] for r in db.execute(sql, part))
+            except sqlite3.OperationalError:   # table not there (owners-only database)
+                pass
+    return out
+
+
+def stay_figures(r, t: "Terms", no_cleaning: bool = False) -> dict:
     """One reservation's money, worked out the same way as the months."""
     income = r["payout"] - r["taxes"]
     gross = income + r["channel_fee"]
-    cleaning = t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
+    cleaning = 0.0 if no_cleaning else t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
     fee = max(t.fee_pct / 100 * (gross - cleaning), 0.0)
     return {"gross": gross, "channel_fee": r["channel_fee"], "income": income, "cleaning": cleaning, "fee": fee,
             "net": income - cleaning - fee}
@@ -428,7 +446,8 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
     canon = {lid: c for c, ids in units.items() for lid in ids | {c}}
     marks = ",".join("?" * len(canon))
     rows = db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_out > ? AND check_in < ?""",
-                      (*canon, lo.isoformat(), hi.isoformat()))
+                      (*canon, lo.isoformat(), hi.isoformat())).fetchall()
+    no_cleaning = cancelled_cleanings(db, (r["id"] for r in rows))
     by_first = {m.first: m for m in out}
 
     def money(m: Month, r, t: Terms, share: float, nights: int, gross: float, income: float) -> None:
@@ -472,9 +491,10 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
             if by_check_in:
                 money(m, r, t, 1.0, nights, gross, income)
             m.stays += 1
-            m.cleanings += 1
-            m.cleaning += cleaning
-            m.admin_fee -= t.fee_pct / 100 * cleaning
+            if r["id"] not in no_cleaning:
+                m.cleanings += 1
+                m.cleaning += cleaning
+                m.admin_fee -= t.fee_pct / 100 * cleaning
     # expenses
     for r in db.execute(f"""SELECT listing_id, day, amount FROM owner_expenses WHERE listing_id IN ({marks})
                             AND day >= ? AND day < ?""", (*canon, lo.isoformat(), hi.isoformat())):

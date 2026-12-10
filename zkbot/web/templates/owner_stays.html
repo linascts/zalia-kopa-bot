@@ -11,7 +11,7 @@
   <div class="os-grid">
     <span>Svečias sumokėjo</span><b>{{ eur(r.gross) }}</b>
     <span>Po kanalo komisinių</span><b>{{ eur(r.income) }}</b>
-    <span>Valymas</span><b>{{ eur(-r.cleaning) }}</b>
+    <span>Valymas{% if r.no_cleaning %} <span class="muted">(nebuvo, atšauktas)</span>{% endif %}</span><b>{{ eur(-r.cleaning) }}</b>
     <span>Administravimas</span><b>{{ eur(-r.fee) }}</b>
     <span class="os-net">Jums</span><b class="os-net">{{ eur(r.net) }}</b>
   </div>
