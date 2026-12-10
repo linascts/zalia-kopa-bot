@@ -3,10 +3,10 @@
 {% block heading %}Rezervacijos{% endblock %}
 {% block main %}
 {% include "_own_month.html" %}
-<p class="muted small own-note">Rezervacijos, kurių išvykimas šį mėnesį. Svečių duomenys nerodomi.</p>
+<p class="muted small own-note">Rezervacijos, kurių atvykimas šį mėnesį. Svečių duomenys nerodomi.</p>
 {% for r in rows %}
 <section class="card own-stay rise" style="--d:{{ [loop.index0, 6]|min }}">
-  <div class="os-top"><b>{{ r.ci.strftime("%m-%d") }} – {{ r.co.strftime("%m-%d") }}</b><span>{{ r.nights }} nakv. · {{ r.channel }}</span>{% if r.now %}<i class="pill p-vyksta">Gyvena dabar</i>{% elif r.future %}<i class="pill p-plan">Būsima</i>{% endif %}</div>
+  <div class="os-top"><b>{{ r.ci.strftime("%m-%d") }} – {{ r.co.strftime("%m-%d") }}</b><span>{{ r.nights }} nakv. · {{ r.channel }}{% if r.pay %} · {{ PAY_KINDS[r.pay]|lower }}{% endif %}</span>{% if r.now %}<i class="pill p-vyksta">Gyvena dabar</i>{% elif r.future %}<i class="pill p-plan">Būsima</i>{% endif %}</div>
   {% if aps|length > 1 %}<div class="muted small">{{ r.apt|short }}</div>{% endif %}
   <div class="os-grid">
     <span>Svečias sumokėjo</span><b>{{ eur(r.gross) }}</b>
@@ -15,9 +15,21 @@
     <span>Administravimas</span><b>{{ eur(-r.fee) }}</b>
     <span class="os-net">Jums</span><b class="os-net">{{ eur(r.net) }}</b>
   </div>
+  {% if r.lines or r.payments or r.taxes %}
+  <details class="os-more">
+    <summary>Sąskaita ir mokėjimai</summary>
+    {% if r.lines %}<div class="os-sub">Sąskaita</div>
+    <div class="os-grid">{% for x in r.lines %}<span>{{ x.title }}</span><b>{{ eur(x.amount) }}</b>{% endfor %}
+      {% for x in r.taxes %}<span class="muted">{{ x.title }} (mokestis)</span><b class="muted">{{ eur(x.amount) }}</b>{% endfor %}</div>{% endif %}
+    <div class="os-sub">Mokėjimai</div>
+    {% if r.payments %}<div class="os-grid">{% for x in r.payments %}<span>{{ PAY_KINDS.get(x.kind, "Kita") }}{% if x.date %} · {{ x.date[5:].replace('-', '.') }}{% endif %}</span><b>{{ eur(x.amount) }}</b>{% endfor %}</div>
+    {% elif r.pay == "platforma" %}<p class="muted small" style="margin:4px 0">Sumokėta per {{ r.channel }}: pinigus surinko platforma ir pervedė mums.</p>
+    {% else %}<p class="muted small" style="margin:4px 0">Guesty mokėjimas dar neįrašytas.</p>{% endif %}
+  </details>
+  {% elif r.pay == "platforma" %}<p class="muted small" style="margin:8px 0 0">Sumokėta per {{ r.channel }}.</p>{% endif %}
 </section>
 {% else %}
-<section class="card own-empty">{{ icon("calendar") }}<p>Šį mėnesį išvykstančių svečių nėra.</p></section>
+<section class="card own-empty">{{ icon("calendar") }}<p>Šį mėnesį atvykstančių svečių nėra.</p></section>
 {% endfor %}
 {% if rows %}
 <section class="card">

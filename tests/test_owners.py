@@ -135,8 +135,9 @@ def test_owner_sees_only_own_apartment_and_admin_can_preview(env):
     assert c.get("/savininkas?kaip=1", follow_redirects=False).status_code == 200  # own session wins, own data
     assert c.get("/admin/savininkai", follow_redirects=False).status_code in (303, 401, 404)
     assert c.get("/admin/islaidos", follow_redirects=False).status_code in (303, 401, 404)
-    stays = c.get("/savininkas/rezervacijos?men=2026-12").text
+    stays = c.get("/savininkas/rezervacijos?men=2026-11").text   # listed by check-in month
     assert "11-28 – 12-03" in stays and "Booking.com" in stays
+    assert "11-28 – 12-03" not in c.get("/savininkas/rezervacijos?men=2026-12").text
     cal = c.get("/savininkas/kalendorius").text
     assert 'id="owncal"' in cal and "Gruodis 2026" in cal and "r-guest" in cal and "Krokuvos" not in cal
     assert c.get("/darbas/A").status_code == 404     # not a cleaner
@@ -446,3 +447,37 @@ def test_owner_sees_how_guests_paid(env):
     assert "Kaip sumokėta" in home and "Per platformą" in home and "Grynaisiais" in home and "Nenurodyta" in home
     assert "60 %" in home.split("Kaip sumokėta")[1]           # 300 of 500
     assert "Mokėjimo būdai per 12 mėn." in c.get("/admin/savininkai").text
+
+
+def test_stay_invoice_lines_and_payments():
+    from zkbot.guesty import money_details
+    r = {"money": {"invoiceItems": [{"title": "Accommodation fare", "amount": 300, "type": "ACCOMMODATION_FARE"},
+                                    {"title": "Late check-out", "amount": 20, "type": "ADDITIONAL"},
+                                    {"title": "Pet fee", "amount": 15},
+                                    {"title": "City tax", "amount": 6, "isTax": True}],
+                   "payments": [{"status": "SUCCEEDED", "amount": 321, "paidAt": "2026-11-02T10:00:00Z",
+                                 "paymentMethod": {"method": "BANK_TRANSFER"}},
+                                {"status": "FAILED", "amount": 5, "paymentMethod": {"method": "CASH"}}]}}
+    d = money_details(r)
+    assert [i["title"] for i in d["items"]] == ["Accommodation fare", "Late check-out", "Pet fee", "City tax"]
+    assert d["items"][3]["tax"] and not d["items"][1]["tax"]
+    assert d["payments"] == [{"kind": "pavedimas", "amount": 321.0, "date": "2026-11-02"}]
+
+
+def test_owner_stays_show_payment_and_extras(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    pid = int(c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"]})
+    details = {"items": [{"title": "Accommodation fare", "amount": 300, "tax": False},
+                         {"title": "Late check-out", "amount": 20, "tax": False},
+                         {"title": "City tax", "amount": 6, "tax": True}],
+               "payments": [{"kind": "grynais", "amount": 326, "date": "2026-11-10"}]}
+    ow.save_money(store.db, [dict(rec("B", "L1", "2026-11-10", "2026-11-12", 320, channel="manual"),
+                                  pay="grynais", details=details)],
+                  date(2026, 11, 1), date(2026, 12, 31), NOW)
+    page = c.get(f"/savininkas/rezervacijos?kaip={pid}&men=2026-11").text
+    assert "grynaisiais" in page and "Sąskaita ir mokėjimai" in page
+    assert "Late check-out" in page and "City tax" in page and "(mokestis)" in page

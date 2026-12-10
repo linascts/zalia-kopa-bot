@@ -265,3 +265,11 @@
 .op-city { margin: 12px 4px 2px; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
 .own-pick .op-city:first-child { margin-top: 2px; }
 .own-pays .pay-nezinoma .fl-bar i { background: var(--line); }
+/* stay: invoice lines and payments */
+.os-more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.os-more summary { cursor: pointer; font-weight: 700; font-size: 14.5px; color: var(--green2); list-style: none; padding: 4px 0; }
+.os-more summary::-webkit-details-marker { display: none; }
+.os-more summary::after { content: "›"; display: inline-block; margin-left: 6px; transition: transform .2s; }
+.os-more[open] summary::after { transform: rotate(90deg); }
+.os-sub { margin: 8px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--soft); }
+.os-more .os-grid { margin-top: 2px; }
