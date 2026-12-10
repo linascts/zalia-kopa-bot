@@ -415,3 +415,34 @@ def test_owner_with_apartments_in_two_cities_picks_a_city_and_compares_them(env)
     # the calendar opens the city's first apartment
     cal = c.get(f"/savininkas/kalendorius?kaip={pid}&butas=m:Vilnius").text
     assert 'name="butas" value="L2"' in cal
+
+
+def test_how_the_guest_paid():
+    from zkbot.guesty import payment_kind
+    pay = lambda method, amount=100, status="SUCCEEDED": {"status": status, "amount": amount,
+                                                          "paymentMethod": {"method": method}}
+    assert payment_kind({"source": "manual", "money": {"payments": [pay("CASH")]}}) == "grynais"
+    assert payment_kind({"source": "manual", "money": {"payments": [pay("BANK_TRANSFER", 300), pay("CASH", 50)]}}) == "pavedimas"
+    assert payment_kind({"source": "manual", "money": {"payments": [pay("CASH", 500, "FAILED")]}}) == ""
+    assert payment_kind({"source": "website", "money": {"payments": [pay("STRIPE")]}}) == "kortele"
+    assert payment_kind({"source": "airbnb2", "money": {}}) == "platforma"
+    assert payment_kind({"source": "Booking.com", "money": {"payments": []}}) == "platforma"
+    assert payment_kind({"source": "Booking.com", "money": {"payments": [pay("CASH")]}}) == "grynais"   # paid at the door
+    assert payment_kind({"source": "manual", "money": {}}) == ""
+
+
+def test_owner_sees_how_guests_paid(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas")])
+    pid = int(c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+              .headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"]})
+    ow.save_money(store.db, [dict(rec("A", "L1", "2026-11-01", "2026-11-04", 300), pay="platforma"),
+                             dict(rec("B", "L1", "2026-11-10", "2026-11-12", 100, channel="manual"), pay="grynais"),
+                             rec("C", "L1", "2026-11-20", "2026-11-21", 100, channel="manual")],
+                  date(2026, 11, 1), date(2026, 12, 31), NOW)
+    home = c.get(f"/savininkas?kaip={pid}&men=2026-11").text
+    assert "Kaip sumokėta" in home and "Per platformą" in home and "Grynaisiais" in home and "Nenurodyta" in home
+    assert "60 %" in home.split("Kaip sumokėta")[1]           # 300 of 500
+    assert "Mokėjimo būdai per 12 mėn." in c.get("/admin/savininkai").text

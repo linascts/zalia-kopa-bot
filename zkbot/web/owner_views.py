@@ -304,6 +304,10 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         ch_total = sum(ytd.channels.values()) or 1.0
         channels = [{"name": k, "v": v, "share": v / ch_total, "w": round(v / ch_total * 100, 1)}
                     for k, v in sorted(ytd.channels.items(), key=lambda kv: -kv[1]) if v > 0.5]
+        pay_total = sum(ytd.pays.values()) or 1.0
+        pays = [{"name": ow.PAY_KINDS.get(k, k), "kind": k or "nezinoma", "v": v, "share": v / pay_total,
+                 "w": round(v / pay_total * 100, 1)}
+                for k, v in sorted(ytd.pays.items(), key=lambda kv: (kv[0] == "", -kv[1])) if v > 0.5]
         month_rows = [x for x in statement if x.first <= cur or x.has_data]
         month_rows_n = [x for x in year if x.first <= cur or x.has_data]
         best = max((x.net for x in month_rows), default=0) or 1.0
@@ -312,7 +316,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                     d_occ=(e.occupancy - e_ly.occupancy) if cmp_m else None, split=abs(e.net - m.net) >= 1,
                     year=year, last_year=last_year, ytd=ytd, ytd_ly=ytd_ly, booked=booked,
                     d_ytd=ow.change(ytd.net, ytd_ly.net) if cmp_y else None, cmp_y=cmp_y, flow=flow_rows,
-                    net_chart=net_chart, occ_chart=occ_chart, ly_ok=ly_ok, channels=channels, ahead=ahead,
+                    net_chart=net_chart, occ_chart=occ_chart, ly_ok=ly_ok, channels=channels, pays=pays, ahead=ahead,
                     fee_text=fee_text, years=years, per_year=per_year, by_city=by_city, month_rows=month_rows, month_rows_n=month_rows_n, best=best,
                     expenses=ow.expenses(S.db, set(units), sel, ow.next_month(sel)), CATEGORIES=ow.CATEGORIES,
                     prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today, cur=cur,
@@ -584,7 +588,10 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         return render("admin_owners.html", page="owners", rows=rows, free=free, today=today, cur=cur, saved=issaugota,
                       pending=pending,
                       eur=ow.eur, eur0=ow.eur0, pct=ow.pct, month_title=month_title,
-                      synced=S.meta("owner_money_sync"), sync_error=S.meta("owner_money_error"))
+                      synced=S.meta("owner_money_sync"), sync_error=S.meta("owner_money_error"),
+                      pay_counts=[(ow.PAY_KINDS.get(k, k), n) for k, n in S.db.execute(
+                          "SELECT pay, COUNT(*) FROM owner_money WHERE check_in >= ? GROUP BY pay ORDER BY COUNT(*) DESC",
+                          ((today - timedelta(days=365)).isoformat(),))])
 
     @app.post("/admin/savininkai")
     def admin_owner_add(request: Request, name: str = Form(...)):

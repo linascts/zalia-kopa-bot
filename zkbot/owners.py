@@ -42,6 +42,9 @@ CHANNELS = {"airbnb": "Airbnb", "airbnb2": "Airbnb", "bookingcom": "Booking.com"
             "booking": "Booking.com", "manual": "Tiesioginė", "direct": "Tiesioginė", "website": "Svetainė",
             "bookingengine": "Svetainė", "vrbo": "Vrbo", "homeaway": "Vrbo", "expedia": "Expedia"}
 
+PAY_KINDS = {"platforma": "Per platformą", "pavedimas": "Bankiniu pavedimu", "grynais": "Grynaisiais",
+             "kortele": "Kortele", "": "Nenurodyta"}
+
 MONTHS_SHORT = ["Sau", "Vas", "Kov", "Bal", "Geg", "Bir", "Lie", "Rgp", "Rgs", "Spa", "Lap", "Gru"]
 
 
@@ -99,6 +102,8 @@ def setup(db: sqlite3.Connection) -> None:
             decided_at TEXT
         );
         CREATE INDEX IF NOT EXISTS owner_bookings_l ON owner_bookings (listing_id, start);""")
+    if "pay" not in {r[1] for r in db.execute("PRAGMA table_info(owner_money)")}:   # how the guest paid
+        db.execute("ALTER TABLE owner_money ADD COLUMN pay TEXT NOT NULL DEFAULT ''")
     cols = {r[1] for r in db.execute("PRAGMA table_info(owner_bookings)")}
     for name in ("guesty_id", "guesty_error"):   # the owner reservation created in Guesty on approval
         if name not in cols:
@@ -116,16 +121,16 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
     for r in records:
         ids.add(r["id"])
         db.execute("""INSERT INTO owner_money (id, listing_id, check_in, check_out, nights, status, channel, currency,
-                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                       ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, check_in=excluded.check_in,
                         check_out=excluded.check_out, nights=excluded.nights, status=excluded.status,
                         channel=excluded.channel, currency=excluded.currency, accommodation=excluded.accommodation,
                         cleaning_fee=excluded.cleaning_fee, payout=excluded.payout, channel_fee=excluded.channel_fee,
-                        taxes=excluded.taxes, updated_at=excluded.updated_at""",
+                        taxes=excluded.taxes, updated_at=excluded.updated_at, pay=excluded.pay""",
                    (r["id"], r["listing_id"], r["check_in"], r["check_out"], r["nights"], r["status"], r["channel"],
                     r["currency"], r["accommodation"], r["cleaning_fee"], r["payout"], r["channel_fee"], r["taxes"],
-                    now.isoformat(timespec="seconds")))
+                    now.isoformat(timespec="seconds"), r.get("pay") or ""))
     stale = [row[0] for row in db.execute("SELECT id FROM owner_money WHERE check_out >= ? AND check_out <= ?",
                                           (checkout_from.isoformat(), checkout_to.isoformat())) if row[0] not in ids]
     db.executemany("DELETE FROM owner_money WHERE id=?", [(i,) for i in stale])
@@ -296,6 +301,7 @@ class Month:
     admin_fee: float = 0.0
     expenses: float = 0.0
     channels: dict[str, float] = field(default_factory=dict)
+    pays: dict[str, float] = field(default_factory=dict)      # income by how the guest paid
 
     @property
     def nxt(self) -> date:
@@ -356,6 +362,8 @@ class Month:
             setattr(self, k, getattr(self, k) + getattr(o, k))
         for ch, v in o.channels.items():
             self.channels[ch] = self.channels.get(ch, 0.0) + v
+        for k, v in o.pays.items():
+            self.pays[k] = self.pays.get(k, 0.0) + v
 
 
 def stay_figures(r, t: "Terms") -> dict:
@@ -425,6 +433,8 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
         m.accommodation += r["accommodation"] * share
         ch = channel_name(r["channel"])
         m.channels[ch] = m.channels.get(ch, 0.0) + income * share
+        pk = (r["pay"] if "pay" in r.keys() else "") or ""
+        m.pays[pk] = m.pays.get(pk, 0.0) + income * share
         # the administration fee is taken before the channel's commission
         m.admin_fee += t.fee_pct / 100 * gross * share
 
