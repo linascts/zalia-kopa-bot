@@ -545,3 +545,18 @@ details.more .tfield { margin-top: 4px; }
 .ev-form label.ev-check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .ev-form label.ev-check input { width: 20px; height: 20px; }
 .ev-form textarea { font: inherit; font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+
+/* a password login confirms who it is with the person's own PIN */
+.whoami { padding: 14px 16px; margin-bottom: 14px; box-shadow: inset 0 0 0 2px var(--orange); }
+.whoami > b { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+.whoami > b .ic { width: 20px; height: 20px; color: var(--orange); }
+.whoami p { margin: 6px 0 10px; font-size: 15px; color: var(--soft); line-height: 1.35; }
+.whoami .whoami-err { color: var(--red, #b3261e); font-weight: 700; margin: 0 0 8px; }
+.whoami-row { display: flex; gap: 8px; }
+.whoami-row input { flex: 1; min-width: 0; font: inherit; font-size: 20px; letter-spacing: 4px; padding: 10px 14px; border-radius: 14px;
+  border: 2px solid var(--line); background: var(--bg); color: var(--ink); }
+.whoami-row .big { width: auto; margin: 0; padding: 0 18px; min-height: 52px; }
+.whoami-wrap { padding: 10px 12px 0; } .whoami-wrap:empty { display: none; }
+.chatpage .whoami-wrap .whoami { margin-bottom: 0; }
+.whoami-ok { display: flex; align-items: center; gap: 6px; margin: 0 4px 12px; color: var(--soft); font-size: 15px; }
+.whoami-ok .ic { width: 18px; height: 18px; }

@@ -10,6 +10,7 @@
   <a class="ct-main" href="{{ m.open }}"><b>{{ m.title }}</b><small>{{ m.who }} · {{ m.place }}</small></a>
   <a class="ct-open" href="{{ m.open }}">{{ m.open_label }} ›</a>
 </header>
+<div class="whoami-wrap">{% include "_whoami.html" %}</div>
 {% set chat_url = m.url %}{% set me_admin = True %}{% set chat_cls = "full" %}
 {% include "_chat.html" %}
 {% endblock %}

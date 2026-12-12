@@ -10,6 +10,7 @@
 {%- if d == 0 %}{{ at.strftime('%H:%M') }}{% elif d == 1 %}Vakar{% elif d < 7 %}{{ ["Pr","An","Tr","Kt","Pn","Št","Sk"][at.weekday()] }}{% else %}{{ at.strftime('%m-%d') }}{% endif -%}
 {%- endmacro %}
 <header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Pokalbiai</h1>{% include "_bell.html" %}</div></header>
+<div class="whoami-wrap">{% include "_whoami.html" %}</div>
 <nav class="regbar inbox-f" aria-label="Rodyti">
   {% for k, l in [("visi", "Visi"), ("neskaityti", "Neskaityti"), ("valymai", "Valymai"), ("uzduotys", "Užduotys")] %}
   <a href="/admin/pokalbiai?rodyti={{ k }}" class="{% if rodyti == k %}on{% endif %}">{{ l }}{% if counts[k] and k == 'neskaityti' %} <i class="mbadge sm">{{ counts[k] }}</i>{% endif %}</a>

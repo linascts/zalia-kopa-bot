@@ -22,6 +22,13 @@ def setup(db: sqlite3.Connection) -> None:
     if "admin_id" not in {r[1] for r in db.execute("PRAGMA table_info(messages)")}:
         db.execute("ALTER TABLE messages ADD COLUMN admin_id INTEGER")   # which administrator wrote it
         db.commit()
+    # The first version guessed the password login's person and could sign a message with a colleague's
+    # name: forget those guesses once (they show as "Administratorius").
+    db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+    if not db.execute("SELECT 1 FROM meta WHERE key='chat_admin_v2'").fetchone():
+        db.execute("UPDATE messages SET admin_id=NULL WHERE admin_id IS NOT NULL")
+        db.execute("INSERT INTO meta VALUES ('chat_admin_v2', '1')")
+        db.commit()
 
 
 def add(db: sqlite3.Connection, rid: str, cleaner_id: int | None, text: str, photo: str | None, now: datetime,

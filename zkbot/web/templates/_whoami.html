@@ -1,0 +1,13 @@
+{# A password login with several administrators: say who you are with your own PIN. #}
+{% if need_id %}
+<form class="card whoami" method="post" action="/admin/as-pin">
+  <input type="hidden" name="back" value="{{ id_back }}">
+  <b>{{ icon("user") }} Kas jūs?</b>
+  <p>Prisijungėte bendru slaptažodžiu, todėl programa nežino, kuris administratorius esate. Įveskite savo PIN kodą: tada kiti matys jūsų vardą prie žinučių, o „Tik mano“ rodys jūsų butus.</p>
+  {% if id_err %}<p class="whoami-err" role="alert">Neteisingas PIN kodas.</p>{% endif %}
+  <div class="whoami-row">
+    <input type="password" name="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Jūsų PIN" aria-label="Jūsų PIN kodas" required>
+    <button class="big">Patvirtinti</button>
+  </div>
+</form>
+{% endif %}

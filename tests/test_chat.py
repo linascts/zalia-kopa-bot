@@ -47,10 +47,25 @@ def test_admins_see_which_admin_wrote(env):
     from zkbot import chat
     c, store, pushes = env
     guesty(store)
-    linas = store.add_cleaner("Linas", "x", "Vilnius")
-    aiste = store.add_cleaner("Aistė", "x2", "Kaunas")
+    from tests.test_admin_phone import pin_of
+    linas = store.add_cleaner("Linas", pin_of("5555"), "Vilnius")
+    aiste = store.add_cleaner("Aistė", pin_of("6666"), "Kaunas")
     store.db.execute("UPDATE cleaners SET roles='admin' WHERE id IN (?,?)", (linas, aiste)); store.db.commit()
-    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})       # Linas
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    # the shared password can't tell Linas from Aistė: nothing is signed with a guessed name
+    c.post("/admin/darbas/A/pokalbis", data={"text": "Kas aš?"}, headers={"x-fetch": "1"})
+    assert c.get("/admin/darbas/A/pokalbis").json()["messages"][-1]["who"] == "Administratorius"
+    more = c.get("/admin/daugiau", headers=IPHONE).text
+    assert "Kas jūs?" in more and "Prisijungęs:" not in more
+    r = c.post("/admin/as-pin", data={"pin": "0000", "back": "/admin/daugiau"}, follow_redirects=False)
+    assert r.headers["location"] == "/admin/daugiau?pinklaida=1"
+    assert "Neteisingas PIN" in c.get(r.headers["location"], headers=IPHONE).text
+    assert c.post("/admin/as-pin", data={"pin": "4821", "back": "/admin/daugiau"},   # a cleaner's PIN: no
+                  follow_redirects=False).headers["location"].endswith("pinklaida=1")
+    c.post("/admin/as-pin", data={"pin": "5555", "back": "/admin/daugiau"})       # Linas's own PIN
+    more = c.get("/admin/daugiau", headers=IPHONE).text
+    assert "Kas jūs?" not in more and "Prisijungęs: <b>Linas</b>" in more
+    store.db.execute("DELETE FROM messages")
     c.post("/admin/darbas/A/pokalbis", data={"text": "Raktai pas kaimyną"}, headers={"x-fetch": "1"})
     chat.add(store.db, "A", None, "Aš paskambinsiu", None, NOW, admin_id=aiste)  # Aistė, from her phone
     feed = c.get("/admin/darbas/A/pokalbis").json()["messages"]

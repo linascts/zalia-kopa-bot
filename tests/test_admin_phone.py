@@ -2,6 +2,11 @@
 from tests.test_overrides import admin, guesty
 from tests.test_web import NOW, env  # noqa: F401
 
+def pin_of(pin):
+    import hashlib, hmac
+    return hmac.new(b"k" * 32, pin.encode(), hashlib.sha256).hexdigest()   # the test Ctx secret
+
+
 IPHONE = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1"}
 
 
@@ -264,10 +269,11 @@ def test_admins_switch_between_my_apartments_and_all(env):
     from zkbot import chat, tasks as tk
     c, store, _ = env
     guesty(store)
-    linas = store.add_cleaner("Linas", "x", "Vilnius")
-    aiste = store.add_cleaner("Aistė", "x2", "Kaunas")
+    linas = store.add_cleaner("Linas", pin_of("5555"), "Vilnius")
+    aiste = store.add_cleaner("Aistė", pin_of("6666"), "Kaunas")
     store.db.execute("UPDATE cleaners SET roles='admin' WHERE id IN (?,?)", (linas, aiste)); store.db.commit()
-    admin(c)   # the password login: the first administrator, Linas
+    admin(c)
+    c.post("/admin/as-pin", data={"pin": "5555", "back": "/admin"})   # the shared password, then Linas's own PIN
     # each apartment gets the administrator who looks after it
     assert c.post("/admin/objektai/L2/admin", data={"admin_id": str(linas)}, follow_redirects=False).status_code == 303
     c.post("/admin/objektai/L1/admin", data={"admin_id": str(aiste)})
@@ -327,10 +333,11 @@ def test_office_todos_are_shared_by_all_admins_in_tik_mano(env):
     from zkbot import tasks as tk
     c, store, _ = env
     guesty(store)
-    linas = store.add_cleaner("Linas", "x", "Vilnius")
-    aiste = store.add_cleaner("Aistė", "x2", "Kaunas")
+    linas = store.add_cleaner("Linas", pin_of("5555"), "Vilnius")
+    aiste = store.add_cleaner("Aistė", pin_of("6666"), "Kaunas")
     store.db.execute("UPDATE cleaners SET roles='admin' WHERE id IN (?,?)", (linas, aiste)); store.db.commit()
     admin(c)
+    c.post("/admin/as-pin", data={"pin": "5555", "back": "/admin"})   # the shared password: say who you are
     c.post("/admin/objektai/L1/admin", data={"admin_id": str(aiste)})
     tk.create(store.db, "", "Užsakyti popierių", "", "kita", False, aiste, "x", NOW)
     tk.create(store.db, "L1", "Aistės bute", "", "kita", False, aiste, "x", NOW)

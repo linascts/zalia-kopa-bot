@@ -519,6 +519,10 @@ class Store:
     def session(self, token: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM sessions WHERE token=?", (token,)).fetchone()
 
+    def set_session_person(self, token: str | None, person_id: int) -> None:
+        self.db.execute("UPDATE sessions SET person_id=? WHERE token=? AND cleaner_id IS NULL", (person_id, token))
+        self.db.commit()
+
     def delete_session(self, token: str) -> None:
         self.db.execute("DELETE FROM sessions WHERE token=?", (token,))
         self.db.commit()

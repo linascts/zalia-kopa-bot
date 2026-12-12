@@ -213,6 +213,10 @@ def create_app(ctx: Ctx) -> FastAPI:
             # an administrator who owns apartments too: one tap to their own owner's pages
             kw.setdefault("my_owner", bool(me) and owner_views.is_owner(S.cleaner(me)))
             kw.setdefault("admin_me", me)   # chats: my messages on the right, other administrators' with their name
+            kw.setdefault("me_name", (S.cleaner(me) or {"name": ""})["name"] if me else "")
+            kw.setdefault("need_id", me is None and len(id_candidates()) > 1)
+            kw.setdefault("id_back", (req.url.path + ("?" + req.url.query if req.url.query else "")) if req is not None else "/admin")
+            kw.setdefault("id_err", req is not None and req.query_params.get("pinklaida") == "1")
             kw.setdefault("scope", {"on": mine is not None, "can": bool(me) and len(admin_people()) > 1,
                                     "back": (req.url.path + ("?" + req.url.query if req.url.query else "")) if req is not None else "/admin"})
             if "chat_unread" not in kw:
@@ -262,13 +266,15 @@ def create_app(ctx: Ctx) -> FastAPI:
                 return s["person_id"]
         except (IndexError, KeyError):
             pass
-        # a PIN login knows its person; the password login is the owner: the first administrator added who
-        # isn't also a handyman (or simply the only administrator); a cleaner with admin rights is never the owner.
-        # Other administrators log in with their own PIN.
-        admins = sorted((x for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)),
-                        key=lambda x: x["id"])
-        owners = [x["id"] for x in admins if "meistras" not in tk.roles_of(x)]
-        return owners[0] if owners else admins[0]["id"] if len(admins) == 1 else None
+        # A PIN login knows its person. The shared password can't tell who typed it: it stands for the only
+        # administrator if there is just one; with several it is nobody until they confirm their own PIN
+        # (/admin/as-pin), so a message is never signed with a colleague's name.
+        admins = id_candidates()
+        return admins[0]["id"] if len(admins) == 1 else None
+
+    def id_candidates():
+        """Administrators a password login could be (a cleaner with admin rights uses her PIN)."""
+        return [x for x in S.cleaners() if "admin" in tk.roles_of(x) and "valytoja" not in tk.roles_of(x)]
 
     def admin_people():
         return [x for x in S.cleaners() if "admin" in tk.roles_of(x)]
@@ -1259,6 +1265,21 @@ def create_app(ctx: Ctx) -> FastAPI:
             fail(request)
             return RedirectResponse("/admin/prisijungti?klaida=2", status_code=303)
         return login_response(None, "/admin")
+
+    @app.post("/admin/as-pin")
+    def admin_identify(request: Request, pin: str = Form(""), back: str = Form("/admin/daugiau")):
+        """A password login says who it is by typing that person's own PIN (no picking from a list)."""
+        admin_guard(request)
+        back = back if back.startswith("/admin") else "/admin/daugiau"
+        back = back.replace("?pinklaida=1", "").replace("&pinklaida=1", "")
+        row = None if throttled(request) else S.db.execute(
+            "SELECT * FROM cleaners WHERE pin_hash=? AND active=1", (ctx.pin_hash(pin.strip()),)).fetchone()
+        if not row or "admin" not in tk.roles_of(row):
+            fail(request)
+            return RedirectResponse(back + ("&" if "?" in back else "?") + "pinklaida=1", status_code=303)
+        S.set_session_person(request.cookies.get(COOKIE), row["id"])
+        S.log(None, row["id"], "patvirtino tapatybę PIN kodu")
+        return RedirectResponse(back, status_code=303)
 
     def admin_guard(request: Request):
         if not is_admin(request):
