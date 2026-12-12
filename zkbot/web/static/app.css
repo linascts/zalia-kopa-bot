@@ -533,14 +533,11 @@ a.big.inv-link { display: flex; justify-content: space-between; gap: 10px; text-
 .msg.me { align-self: flex-end; background: var(--green2); color: #fff; border-bottom-right-radius: 6px; }
 .msg.them { align-self: flex-start; background: var(--bg); border-bottom-left-radius: 6px; }
 .msg-who { display: block; font-size: 13px; color: var(--soft); }
+.msg.them.staff { background: var(--green-soft); }   /* another administrator */
+.msg.staff .msg-who { color: var(--green2); font-weight: 700; }
 .msg-text { white-space: pre-line; overflow-wrap: anywhere; }
 .msg img { display: block; max-width: 100%; border-radius: 12px; margin: 4px 0; }
 .msg small { display: block; text-align: right; font-size: 12px; opacity: .7; margin-top: 2px; }
-.chat-quick { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: none; }
-.chat-quick::-webkit-scrollbar { display: none; }
-.chat-quick button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 99px; border: 2px solid var(--line); background: var(--paper);
-  color: var(--ink); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
-.chat-quick button:active { transform: scale(.95); background: var(--brand); }
 .chat-form { display: flex; gap: 8px; align-items: flex-end; }
 .chat-form textarea { flex: 1; resize: none; font: inherit; font-size: 18px; min-height: 52px; max-height: 140px; padding: 12px 14px;
   border-radius: 26px; border: 2px solid var(--line); background: var(--paper); color: var(--ink); }

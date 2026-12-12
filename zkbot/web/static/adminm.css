@@ -249,13 +249,12 @@ body.chatpage { height: 100dvh; min-height: 0; overflow: hidden; }
 .chat.full { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0; border-radius: 0; box-shadow: none; background: var(--bg);
   padding: 0; max-width: 720px; width: 100%; align-self: center; }
 .chat.full .chat-log { flex: 1; max-height: none; padding: 12px 12px 6px; gap: 3px; }
-.chat.full .chat-quick { padding: 6px 12px; background: var(--bg); }
-.chat.full .chat-quick button { min-height: 38px; font-size: 15px; }
 .chat.full .chat-form { padding: 8px 10px calc(8px + var(--safe-b)); background: var(--paper); border-top: 1px solid var(--line); }
 .chat.full .chat-form textarea { min-height: 46px; padding: 10px 14px; font-size: 17px; }
 .chat.full .chat-photo, .chat.full .chat-send { width: 46px; height: 46px; }
 .chat .msg { margin-top: 6px; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
 .chat .msg.them { background: var(--paper); }
+.chat .msg.them.staff { background: var(--green-soft); }
 .chat .msg.cont { margin-top: 0; }
 .chat .msg.me.cont { border-top-right-radius: 6px; } .chat .msg.them.cont { border-top-left-radius: 6px; }
 .msg small { display: inline-block; float: right; margin: 6px 0 0 10px; }

@@ -47,7 +47,7 @@
   {% endif %}
   {% if photos %}<div class="thumbs">{% for p in photos %}<img src="/nuotrauka/{{ p.id }}" alt="Nuotrauka" loading="lazy">{% endfor %}</div>{% endif %}
 
-  {% set chat_url = "/darbas/" ~ job.reservation_id ~ "/pokalbis" %}{% set me_admin = False %}{% set quick = QUICK %}
+  {% set chat_url = "/darbas/" ~ job.reservation_id ~ "/pokalbis" %}{% set me_admin = False %}
   {% include "_chat.html" %}
 
   {% if job.note %}<div class="card" style="margin-top:14px"><b>Pastaba:</b> {{ job.note }}</div>{% endif %}

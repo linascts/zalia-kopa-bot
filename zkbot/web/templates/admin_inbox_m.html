@@ -31,7 +31,7 @@
     <span class="conv-main">
       <span class="conv-top"><b>{{ i.title }}</b><time>{{ when(i.at) }}</time></span>
       <span class="conv-sub">{{ i.who }} · {{ i.place }}</span>
-      <span class="conv-last">{% if i.mine %}<span class="you">Jūs:</span> {% endif %}{% if i.photo and not i.text %}{{ icon("camera") }} Nuotrauka{% else %}{{ i.text }}{% endif %}
+      <span class="conv-last">{% if i.mine %}<span class="you">Jūs:</span> {% elif i.by %}<span class="you">{{ i.by }}:</span> {% endif %}{% if i.photo and not i.text %}{{ icon("camera") }} Nuotrauka{% else %}{{ i.text }}{% endif %}
         {% if i.unread %}<i class="conv-n" aria-label="{{ i.unread }} neskaityt.">{{ i.unread }}</i>{% endif %}</span>
     </span>
   </a>

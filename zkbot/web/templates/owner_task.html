@@ -24,5 +24,5 @@
   {% if x.done_note %}<section class="card"><div class="guide-text">{{ x.done_note }}</div></section>{% endif %}
 {% endif %}
 {% if not preview %}{% set chat_url = "/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = False %}{% set chat_title = "Pokalbis su administracija" %}
-{% set quick = ["Gerai, padarysiu", "Atlikta", "Paskambinkite man"] %}{% include "_chat.html" %}{% endif %}
+{% include "_chat.html" %}{% endif %}
 {% endblock %}

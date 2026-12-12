@@ -134,15 +134,17 @@
       msgs.forEach(m => {
         if (m.id <= last) return;
         last = m.id;
-        const mine = meAdmin ? m.admin : (!m.admin && String(m.cid) === chatEl.dataset.me);
+        // administrators see each other like in a group chat: mine on the right, a colleague's with their name
+        const meA = chatEl.dataset.meAdmin || '';
+        const mine = meAdmin ? (m.admin && (!m.aid || !meA || String(m.aid) === meA)) : (!m.admin && String(m.cid) === chatEl.dataset.me);
         if (m.day !== lastDay) {
           const sep = document.createElement('div');
           sep.className = 'day-sep'; sep.innerHTML = '<span>' + dayName(m.day) + '</span>';
           log.appendChild(sep); lastDay = m.day; lastWho = null;
         }
-        const who = (m.admin ? 'a' : 'c' + m.cid);
+        const who = (m.admin ? 'a' + (m.aid || '') : 'c' + m.cid);
         const d = document.createElement('div');
-        d.className = 'msg ' + (mine ? 'me' : 'them') + (who === lastWho ? ' cont' : '');
+        d.className = 'msg ' + (mine ? 'me' : 'them') + (!mine && m.admin ? ' staff' : '') + (who === lastWho ? ' cont' : '');
         d.dataset.id = m.id;
         d.innerHTML = (mine || who === lastWho ? '' : '<b class="msg-who">' + esc(m.who) + '</b>') +
           (m.photo ? '<a href="' + m.photo + '" target="_blank"><img src="' + m.photo + '" alt="Nuotrauka" loading="lazy"></a>' : '') +
@@ -176,7 +178,6 @@
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && meAdmin) { e.preventDefault(); send(); } });
     ta.addEventListener('input', () => { ta.style.height = ''; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
     file.addEventListener('change', () => chatEl.classList.toggle('has-photo', file.files.length > 0));
-    chatEl.querySelectorAll('.chat-quick button').forEach(b => b.addEventListener('click', () => send(b.dataset.q)));
   }
 
   // Inventory: each change saves itself (slider on release, counts after a short pause).

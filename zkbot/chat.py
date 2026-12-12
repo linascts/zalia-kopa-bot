@@ -5,7 +5,6 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime
 
-QUICK = ["Vėluoju 15 min", "Raktų nėra", "Butas dar užimtas", "Baigiau anksčiau", "Trūksta priemonių"]
 
 
 def setup(db: sqlite3.Connection) -> None:
@@ -20,11 +19,17 @@ def setup(db: sqlite3.Connection) -> None:
             read_at TEXT                     -- when the other side saw it
         );
         CREATE INDEX IF NOT EXISTS messages_job ON messages (reservation_id, id);""")
+    if "admin_id" not in {r[1] for r in db.execute("PRAGMA table_info(messages)")}:
+        db.execute("ALTER TABLE messages ADD COLUMN admin_id INTEGER")   # which administrator wrote it
+        db.commit()
 
 
-def add(db: sqlite3.Connection, rid: str, cleaner_id: int | None, text: str, photo: str | None, now: datetime) -> int:
-    cur = db.execute("INSERT INTO messages (reservation_id, cleaner_id, text, photo, created_at) VALUES (?,?,?,?,?)",
-                     (rid, cleaner_id, text.strip()[:2000], photo, now.isoformat(timespec="seconds")))
+def add(db: sqlite3.Connection, rid: str, cleaner_id: int | None, text: str, photo: str | None, now: datetime,
+        admin_id: int | None = None) -> int:
+    """cleaner_id = the worker who wrote it; None = an administrator (admin_id says which one, if known)."""
+    cur = db.execute("INSERT INTO messages (reservation_id, cleaner_id, text, photo, created_at, admin_id) "
+                     "VALUES (?,?,?,?,?,?)", (rid, cleaner_id, text.strip()[:2000], photo,
+                                              now.isoformat(timespec="seconds"), admin_id if cleaner_id is None else None))
     db.commit()
     return cur.lastrowid
 
@@ -62,6 +67,7 @@ def inbox(db: sqlite3.Connection, limit: int = 100) -> list[sqlite3.Row]:
     return list(db.execute("""
         SELECT m.reservation_id, j.listing_name, j.listing_id, j.window_start, j.cleaner_id, c.name AS cleaner,
                last.text AS last_text, last.photo AS last_photo, last.cleaner_id AS last_from, last.created_at AS last_at,
+               last.admin_id AS last_admin,
                SUM(CASE WHEN m.cleaner_id IS NOT NULL AND m.read_at IS NULL THEN 1 ELSE 0 END) AS unread
         FROM messages m
         JOIN messages last ON last.id = (SELECT MAX(id) FROM messages WHERE reservation_id = m.reservation_id)
@@ -71,7 +77,9 @@ def inbox(db: sqlite3.Connection, limit: int = 100) -> list[sqlite3.Row]:
 
 
 def as_json(r: sqlite3.Row, names: dict[int, str]) -> dict:
-    return {"id": r["id"], "admin": r["cleaner_id"] is None, "cid": r["cleaner_id"], "who": "Linas" if r["cleaner_id"] is None else names.get(r["cleaner_id"], "?"),
+    aid = r["admin_id"] if r["cleaner_id"] is None and "admin_id" in r.keys() else None
+    who = (names.get(aid) or "Administratorius") if r["cleaner_id"] is None else names.get(r["cleaner_id"], "?")
+    return {"id": r["id"], "admin": r["cleaner_id"] is None, "cid": r["cleaner_id"], "aid": aid, "who": who,
             "text": r["text"], "photo": f"/zinute/{r['id']}/foto" if r["photo"] else None,
             "at": r["created_at"][11:16], "day": r["created_at"][:10], "read": bool(r["read_at"])}
 

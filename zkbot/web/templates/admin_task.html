@@ -35,6 +35,6 @@
   {% if photos %}<h2 style="margin-top:14px">Nuotraukos</h2><div class="thumbs">{% for p in photos %}<a href="/nuotrauka/{{ p.id }}" target="_blank"><img src="/nuotrauka/{{ p.id }}" alt=""></a>{% endfor %}</div>{% endif %}
 </div>
 </div>
-<div class="panel">{% set chat_url = "/admin/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = True %}{% set quick = ["Gerai, ačiū!", "Skambinsiu", "Kada galėsi?"] %}{% set chat_title = "Pokalbis su meistru ir valytoja" %}
+<div class="panel">{% set chat_url = "/admin/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = True %}{% set chat_title = "Pokalbis su meistru ir valytoja" %}
 {% include "_chat.html" %}</div>
 {% endblock %}

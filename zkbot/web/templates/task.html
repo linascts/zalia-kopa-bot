@@ -63,8 +63,8 @@
   {% endif %}
 
   {% if can_chat %}{% set chat_url = "/uzduotys/" ~ x.id ~ "/pokalbis" %}{% set me_admin = False %}
-  {% if is_cleaner_view %}{% set quick = ["Jau baigiau, galite ateiti", "Būsiu iki 13:00", "Raktus palikau dėžutėje"] %}{% set chat_title = "Pokalbis su meistru" %}
-  {% else %}{% set quick = ["Butas užimtas", "Atvyksiu po 15 min", "Reikia detalės", "Atlikta"] %}{% set chat_title = "Pokalbis (Linas ir valytoja)" %}{% endif %}
+  {% if is_cleaner_view %}{% set chat_title = "Pokalbis su meistru" %}
+  {% else %}{% set chat_title = "Pokalbis (administracija ir valytoja)" %}{% endif %}
   {% include "_chat.html" %}{% endif %}
 </main>
 {% endblock %}

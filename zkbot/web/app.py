@@ -212,6 +212,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             mine = my_listings(req) if req is not None else None
             # an administrator who owns apartments too: one tap to their own owner's pages
             kw.setdefault("my_owner", bool(me) and owner_views.is_owner(S.cleaner(me)))
+            kw.setdefault("admin_me", me)   # chats: my messages on the right, other administrators' with their name
             kw.setdefault("scope", {"on": mine is not None, "can": bool(me) and len(admin_people()) > 1,
                                     "back": (req.url.path + ("?" + req.url.query if req.url.query else "")) if req is not None else "/admin"})
             if "chat_unread" not in kw:
@@ -875,7 +876,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         prop = S.property(job.listing_id)
         lid = S.canonical(job.listing_id)
         return render("job.html", c=c, job=job, inv_lid=lid,
-                      visits=[(x, tk.plan_text(x)) for x in tasks_for_job(job)], QUICK=chat.QUICK,
+                      visits=[(x, tk.plan_text(x)) for x in tasks_for_job(job)],
                       inv_short=sum(1 for i in inv.items(S.db, lid) if i.needs), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
                       taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
@@ -1066,7 +1067,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         photo = await save_chat_photo(rid, form.get("photo"))
         if not text and not photo:
             raise HTTPException(400)
-        chat.add(S.db, rid, None, text, photo, ctx.now())
+        chat.add(S.db, rid, None, text, photo, ctx.now(), admin_id=admin_person(request))
         if job.cleaner_id:
             notify_now(job.cleaner_id, f"Žinutė · {_short(job.listing_name)}", text or "Nuotrauka",
                        f"/darbas/{rid}#pokalbis", f"chat-{rid}")
@@ -1101,8 +1102,7 @@ def create_app(ctx: Ctx) -> FastAPI:
             return {"rid": rid, "kind": "task", "title": x.title, "lid": x.listing_id,
                     "place": _short(prop_name(x.listing_id)) if x.listing_id else "Administravimas",
                     "who": x.who or "nepriskirta", "open": f"/admin/uzduotys/{x.id}", "open_label": "Užduotis",
-                    "url": f"/admin/uzduotys/{x.id}/pokalbis", "when": x.plan_from, "done": not x.open,
-                    "quick": ["Gerai, ačiū!", "Kada galėsi?", "Skambinsiu", "Atsiųsk nuotrauką"]}
+                    "url": f"/admin/uzduotys/{x.id}/pokalbis", "when": x.plan_from, "done": not x.open}
         job = S.get(rid)
         if not job:
             return None
@@ -1110,8 +1110,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                 "place": lt_date(job.window_start.date()) + job.window_start.strftime(", %H:%M"),
                 "who": cleaner_names().get(job.cleaner_id, "nepriskirta") if job.cleaner_id else "nepriskirta",
                 "open": f"/admin/darbas/{rid}", "open_label": "Valymas", "url": f"/admin/darbas/{rid}/pokalbis",
-                "when": job.window_start, "done": job.status == "baigta",
-                "quick": ["Gerai, ačiū!", "Skambinsiu", "Raktai pas kaimyną", "Atvešiu iki vakaro", "Atsiųsk nuotrauką"]}
+                "when": job.window_start, "done": job.status == "baigta"}
 
     @app.get("/admin/pokalbiai")
     def admin_inbox(request: Request, rodyti: str = "visi"):
@@ -1120,11 +1119,16 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not phone(request):
             return render("admin_inbox.html", page="chat", rows=rows, short=_short)
         items = []
+        me_ = admin_person(request)
+        names = cleaner_names()
         for r in rows:
             meta = chat_meta(r["reservation_id"])
             if not meta:
                 continue
-            items.append({**meta, "unread": r["unread"], "mine": r["last_from"] is None,
+            by_admin = r["last_from"] is None
+            other = by_admin and r["last_admin"] and r["last_admin"] != me_
+            items.append({**meta, "unread": r["unread"], "mine": by_admin and not other,
+                          "by": names.get(r["last_admin"], "") if other else "",
                           "text": r["last_text"] or ("Nuotrauka" if r["last_photo"] else ""), "photo": bool(r["last_photo"]),
                           "at": datetime.fromisoformat(r["last_at"])})
         mine = my_listings(request)
@@ -2350,7 +2354,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         photo = await save_chat_photo(f"task-{tid}", form.get("photo"))
         if not text and not photo:
             raise HTTPException(400)
-        chat.add(S.db, f"task-{tid}", None, text, photo, ctx.now())
+        chat.add(S.db, f"task-{tid}", None, text, photo, ctx.now(), admin_id=admin_person(request))
         for other in {*x.ids, *task_cleaners(x)} - {None}:
             notify_now(other, f"Žinutė · {x.title}", text or "Nuotrauka", f"/uzduotys/{tid}#pokalbis", f"chat-task-{tid}")
         return chat_feed(f"task-{tid}", int(form.get("after") or 0), by_admin=True)
