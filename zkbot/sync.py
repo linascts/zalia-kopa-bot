@@ -86,8 +86,24 @@ def sync(store: Store, turnovers: Iterable[Turnover], *, start: datetime, end: d
             store.log(rid, None, f"pakeistas ({kind or 'svečiai'})")
             res.changed.append(job)
 
+    def moved_from_before(rid: str) -> bool:
+        # A cleaning the admin moved here from a day before this sync's window: Guesty's own
+        # check-out is no longer fetched, so its absence says nothing about a cancellation.
+        ov = changes.get(rid)
+        return bool(ov and ov.kind == "move" and ov.orig_start < start)
+
+    # Repair: such cleanings that an earlier sync cancelled by mistake come back (she is told again).
+    for old in store.jobs_between(start, end, include_cancelled=True):
+        if (old.status == "atsaukta" and old.reservation_id not in fresh and moved_from_before(old.reservation_id)
+                and old.change_kind == "atsauktas"):
+            old.status, old.change_kind = "naujas", "naujas"
+            old.acked_at, old.notify_count, old.last_notified_at, old.admin_alerted = None, 0, None, False
+            store.upsert(old)
+            store.log(old.reservation_id, None, "grąžintas (perkeltas valymas)")
+            res.new.append(old)
+
     for old in store.jobs_between(start, end):
-        if old.reservation_id not in fresh and old.status != "baigta":
+        if old.reservation_id not in fresh and old.status != "baigta" and not moved_from_before(old.reservation_id):
             res.cancelled.append(old)
             store.set_status(old.reservation_id, "atsaukta")
             job = store.get(old.reservation_id)

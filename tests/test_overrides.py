@@ -88,3 +88,31 @@ def test_admin_logs_in_with_pin(env):
     r = c.post("/prisijungti", data={"pin": "1937", "admin": "1"}, follow_redirects=False)
     assert r.headers["location"] == "/admin/prisijungti?klaida=1"
     assert "Administravimas" in c.get("/admin/prisijungti").text
+
+
+def test_moved_to_next_day_is_not_cancelled_when_guesty_day_has_passed(env):
+    """Moved from 12-01 to 12-02. On 12-02 the sync only fetches check-outs from 12-02 on, so the
+    reservation is missing from Guesty's answer: that is not a cancellation."""
+    c, store, _ = env
+    guesty(store)
+    admin(c)
+    c.post("/admin/darbas/A/perkelti", data={"diena": "2026-12-02", "nuo": "11:00", "iki": ""})
+    d2 = NOW.replace(day=2, hour=0)
+    only_b = [Turnover("B", "L2", "Krokuvos 60", "Vilnius", d2.replace(hour=11), d2.replace(hour=15), "N", 2, "iprastas")]
+    res = sync(store, only_b, start=d2, end=d2 + timedelta(days=14), now=NOW + timedelta(days=1))
+    j = store.get("A")
+    assert j.status != "atsaukta" and j.cleaner_id and not res.cancelled
+
+
+def test_wrongly_cancelled_moved_cleaning_comes_back(env):
+    c, store, _ = env
+    guesty(store)
+    admin(c)
+    c.post("/admin/darbas/A/perkelti", data={"diena": "2026-12-02", "nuo": "11:00", "iki": ""})
+    store.set_status("A", "atsaukta")   # what the old sync did
+    j = store.get("A"); j.change_kind = "atsauktas"; store.upsert(j)
+    d2 = NOW.replace(day=2, hour=0)
+    res = sync(store, [], start=d2, end=d2 + timedelta(days=14), now=NOW + timedelta(days=1))
+    j = store.get("A")
+    assert j.status == "naujas" and j.change_kind == "naujas" and j.acked_at is None
+    assert any(x.reservation_id == "A" for x in res.new)

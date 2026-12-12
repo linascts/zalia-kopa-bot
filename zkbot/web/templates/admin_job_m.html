@@ -21,7 +21,7 @@
   {% if done %}<div class="banner ok" role="status">{{ {'perkelta': 'Valymas perkeltas. Valytoja gaus pranešimą.', 'nereikia': 'Pažymėta: valymo nereikia. Valytoja gaus pranešimą.', 'grazinta': 'Grąžinta kaip Guesty.'}.get(done, 'Išsaugota.') }}</div>{% endif %}
   {% if bad_move %}<div class="err" style="margin:0 0 14px">Patikrinkite datą ir laiką.</div>{% endif %}
 
-  {% if job.status == 'atsaukta' and not ov %}
+  {% if job.status == 'atsaukta' and (not ov or ov.kind == 'move') %}
   <div class="banner">Rezervacija atšaukta Guesty – valymo nebus.</div>
   {% else %}
   <ol class="stepper big-stepper" aria-label="Eiga">
