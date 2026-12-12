@@ -345,6 +345,10 @@ body.chatpage { height: 100dvh; min-height: 0; overflow: hidden; }
 .tk3-who .av { width: 26px; height: 26px; font-size: 13px; background: var(--soft); }
 .tk3-who .av.me { background: var(--green2); } .tk3-who .av.free { background: var(--orange); font-size: 17px; }
 .tk3-who.static { cursor: default; }
+.tk3-who .avs, .who-card .avs { display: inline-flex; }
+.tk3-who .avs .av + .av { margin-left: -8px; box-shadow: 0 0 0 2px var(--paper); }
+.who-card .avs .av + .av { margin-left: -14px; box-shadow: 0 0 0 3px var(--paper); }
+.hint.tight { font-size: 14px; margin: 6px 4px 0; }
 .pill.p-off { background: var(--bg); color: var(--soft); }
 .pl b { display: grid; line-height: 1.2; }
 .pl-sub { font-size: 14px; font-weight: 400; color: var(--soft); }

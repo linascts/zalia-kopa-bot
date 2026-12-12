@@ -136,3 +136,61 @@ def test_day_marks_for_visit_picker():
     assert m["2026-12-04"] == {"k": "turn", "t": "11:00–15:00"}
     assert m["2026-12-06"] == {"k": "turn", "t": "nuo 11:00"}
     assert "2026-12-07" not in m  # free
+
+
+IPHONE = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148 Safari/604.1"}
+
+
+def test_several_handymen_on_one_task(env):
+    c, store, pushes = env
+    jurga, asta = store.get("B").cleaner_id, store.get("A").cleaner_id
+    make_handyman(c, store, jurga)
+    c.post(f"/admin/valytojos/{asta}", data={"name": "Asta", "region": "Kaunas", "roles": ["valytoja", "meistras"]})
+    # created for two people at once: both get a push, both are on it
+    r = c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Surinkti spintą", "assignee": [str(jurga), str(asta)]},
+               follow_redirects=False)
+    tid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    x = tk.get(store.db, tid)
+    assert x.ids == [jurga, asta] and x.assignee_id == jurga and x.who == "Jurga, Asta" and x.who_short == "Jurga +1"
+    told = {cid for cid, m in pushes if m["title"] == "Nauja užduotis"}
+    assert {jurga, asta} <= told
+    assert tk.open_count(store.db, asta) == 1 and [t.id for t in tk.listing(store.db, assignee_id=asta)] == [tid]
+    page = c.get("/admin/uzduotys", headers=IPHONE).text
+    assert "Jurga +1" in page and f'data-who="{jurga},{asta}"' in page and 'type="checkbox" name="assignee"' in page
+    assert "Atlieka kartu" in c.get(f"/admin/uzduotys/{tid}", headers=IPHONE).text
+    c.get("/atsijungti")
+
+    login(c, "4821")                                   # Asta: both see it as theirs, with the door code
+    tp = c.get(f"/uzduotys/{tid}").text
+    assert "Kodas 4821#" in tp and "Atliekate kartu su" in tp and "Jurga" in tp
+    assert "Surinkti spintą" in c.get("/uzduotys").text
+    pushes.clear()
+    c.post(f"/uzduotys/{tid}/atlikta", data={"note": "Surinkta"})
+    assert tk.get(store.db, tid).status == "atlikta"
+    assert any(cid == jurga and m["title"].startswith("Užduotis atlikta") for cid, m in pushes)  # the other one knows
+    c.get("/atsijungti")
+
+    # the admin changes the group: only the newcomer is told, the one taken off loses access
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    c.post(f"/admin/uzduotys/{tid}/busena", data={"status": "nauja"})
+    pushes.clear()
+    c.post(f"/admin/uzduotys/{tid}/priskirti", data={"assignee": [str(asta)]})
+    assert tk.get(store.db, tid).ids == [asta] and not pushes
+    c.post(f"/admin/uzduotys/{tid}/priskirti", data={"assignee": [str(asta), str(jurga)]})
+    assert tk.get(store.db, tid).ids == [asta, jurga]
+    assert [cid for cid, m in pushes if m["title"].startswith("Jums užduotis")] == [jurga]
+    c.post(f"/admin/uzduotys/{tid}/priskirti", data={"assignee": [str(asta)]})
+    c.get("/atsijungti")
+    login(c, "1937")
+    assert c.get(f"/uzduotys/{tid}").status_code == 404
+
+
+def test_old_single_assignee_tasks_are_migrated(env):
+    c, store, pushes = env
+    jurga = store.get("B").cleaner_id
+    store.db.execute("INSERT INTO tasks (listing_id, title, assignee_id, created_at) VALUES ('L1', 'Sena', ?, ?)",
+                     (jurga, NOW.isoformat()))
+    store.db.execute("DELETE FROM task_people")
+    tk.setup(store.db)
+    x = tk.listing(store.db, assignee_id=jurga)[0]
+    assert x.title == "Sena" and x.ids == [jurga] and x.assignee == "Jurga"

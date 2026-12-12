@@ -496,7 +496,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
     def owner_task(request: Request, tid: int, kaip: int | None = None):
         p, preview = guard(request, kaip)
         x = tk.get(S.db, tid)
-        if not x or x.assignee_id != p["id"]:
+        if not x or not x.has(p["id"]):
             raise HTTPException(404)
         if not preview:
             h.notifs.mark_read(S.db, p["id"], ctx.now(), url_prefix=f"/savininkas/uzduotys/{tid}")
@@ -507,7 +507,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
     async def owner_task_done(request: Request, tid: int):
         c = me(request)
         x = tk.get(S.db, tid)
-        if not is_owner(c) or not x or x.assignee_id != c["id"] or not x.open:
+        if not is_owner(c) or not x or not x.has(c["id"]) or not x.open:
             raise HTTPException(404)
         form = await request.form()
         now = ctx.now().isoformat(timespec="seconds")

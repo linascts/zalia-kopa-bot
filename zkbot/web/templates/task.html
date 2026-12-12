@@ -8,6 +8,7 @@
   {% if mine and address %}<a class="top-addr" href="https://maps.google.com/?q={{ address|urlencode }}" target="_blank" rel="noopener">{{ icon("pin") }} {{ address }} <span class="maplink">· Žemėlapis ↗</span></a>{% endif %}
 </div>
 <main>
+  {% if mine and x.ids|length > 1 %}<div class="plan-box">{{ icon("user") }} <span>Atliekate kartu su: <b>{% for pid, nm in x.people if pid != c.id %}{{ nm }}{{ ', ' if not loop.last }}{% endfor %}</b></span></div>{% endif %}
   {% if plan %}<div class="plan-box">{{ icon("check") }} <span>Meistras planuoja atvykti: <b>{{ plan }}</b>{% if x.assignee and is_cleaner_view %} ({{ x.assignee }}){% endif %}</span></div>{% endif %}
   {% if mine and x.open %}
   <h2 class="lbl" id="planas">{% if plan %}Pakeisti, kada atvyksite{% else %}Kada atvyksite?{% endif %}</h2>

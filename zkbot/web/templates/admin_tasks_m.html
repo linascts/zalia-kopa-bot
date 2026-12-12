@@ -24,13 +24,14 @@
   </a>
   {% if x.open %}
   <button type="button" class="tk3-who" data-msheet="sh-assign" data-assign="/admin/uzduotys/{{ x.id }}/priskirti"
-          data-cur="{{ x.assignee_id or ('ext' if x.ext_name else '') }}" data-title="{{ x.title }}"
+          data-cur="{{ x.ids|join(',') if x.ids else ('ext' if x.ext_name else '') }}" data-title="{{ x.title }}"
           aria-label="{% if x.who %}{{ x.who }}, perduoti kitam{% else %}Nepriskirta, priskirti{% endif %}">
-    {% if x.assignee_id %}<span class="av{% if d.mine %} me{% endif %}">{{ x.assignee[:1] }}</span><small>{{ x.assignee.split(' ')[0] }}</small>
+    {% if x.ids|length > 1 %}<span class="avs">{% for pid, nm in x.people[:2] %}<span class="av{% if pid == me %} me{% endif %}">{{ nm[:1] }}</span>{% endfor %}</span><small>{{ x.who_short }}</small>
+    {% elif x.assignee_id %}<span class="av{% if d.mine %} me{% endif %}">{{ x.assignee[:1] }}</span><small>{{ x.assignee.split(' ')[0] }}</small>
     {% elif x.ext_name %}<span class="av ext">{{ icon("user") }}</span><small>{{ x.ext_name.split(' ')[0] }}</small>
     {% else %}<span class="av free">+</span><small>Priskirti</small>{% endif %}
   </button>
-  {% elif x.who %}<span class="tk3-who static"><span class="av">{{ x.who[:1] }}</span><small>{{ x.who.split(' ')[0] }}</small></span>{% endif %}
+  {% elif x.who %}<span class="tk3-who static"><span class="av">{{ x.who[:1] }}</span><small>{{ x.who_short }}</small></span>{% endif %}
 </div>
 {% endmacro %}
 
@@ -70,16 +71,18 @@
 <div class="sheet" id="sh-assign" role="dialog" aria-label="Kas atliks"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
   <h3>Kas atliks?<span class="sheet-sub" data-assign-title></span></h3>
-  <form method="post" action="" class="pick-list" data-autosubmit-radio>
+  <form method="post" action="" class="mform" data-assign-form>
     <input type="hidden" name="back" value="{{ back_here }}" data-back-here>
+    <div class="pick-list">
     {% for p in people %}
-    <label class="pl"><input type="radio" name="assignee" value="{{ p.id }}">
-      <span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}
-        <small class="pl-sub">{{ counts.get(p.id|string, 0) }} atvir.{% if 'admin' in (p.roles or '') and 'meistras' not in (p.roles or '') %} · administratorius{% endif %}</small></b>{{ icon("check", "tick") }}</label>
+    <label class="pl"><input type="checkbox" name="assignee" value="{{ p.id }}" data-multi>
+      <span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}
+        <small class="pl-sub">{% if p.id == me %}jūs · {% endif %}{{ counts.get(p.id|string, 0) }} atvir.{% if 'admin' in (p.roles or '') and 'meistras' not in (p.roles or '') %} · administratorius{% endif %}</small></b>{{ icon("check", "tick") }}</label>
     {% endfor %}
-    <label class="pl"><input type="radio" name="assignee" value=""><span class="av free">?</span><b>Laisva<small class="pl-sub">niekam nepriskirta</small></b>{{ icon("check", "tick") }}</label>
+    </div>
+    <button class="big">{{ icon("check") }} Išsaugoti</button>
   </form>
-  <p class="hint">Žmogus iškart gaus pranešimą telefone.</p>
+  <p class="hint">Galite pažymėti kelis – užduotį jie atliks kartu. Naujai pažymėti iškart gaus pranešimą. Nepažymėjus nė vieno, užduotis liks laisva.</p>
 </div></div>
 
 {# ---- new task ---- #}
@@ -102,9 +105,9 @@
     </div>
     <span class="flabel">Kas atliks</span>
     <div class="who-chips">
-      {% for p in people %}<label class="wch"><input type="radio" name="assignee" value="{{ p.id }}"><span class="av">{{ p.name[:1] }}</span>{{ p.name }}{% if p.id == me %} (aš){% endif %}</label>{% endfor %}
-      <label class="wch"><input type="radio" name="assignee" value="" checked><span class="av free">?</span>Laisva</label>
+      {% for p in people %}<label class="wch"><input type="checkbox" name="assignee" value="{{ p.id }}"><span class="av">{{ p.name[:1] }}</span>{{ p.name }}{% if p.id == me %} (aš){% endif %}</label>{% endfor %}
     </div>
+    <p class="hint tight">Galite pažymėti kelis. Nepažymėjus – laisva, kas pirmas paims.</p>
     <span class="flabel">Kada <small>(nebūtina)</small></span>
     <div class="daychips five">
       <button type="button" class="dch" data-set-date=""><small>&nbsp;</small><b>Be datos</b><i>&nbsp;</i></button>

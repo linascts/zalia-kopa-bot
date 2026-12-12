@@ -490,7 +490,8 @@
       if (f === 'naujos') return el.hasAttribute('data-new');
       if (f === 'laisvos') return el.dataset.who === '';
       if (f === 'visos' || f === '' || chips.some(c => c.dataset.f === f)) return true;
-      return el.dataset.who === f;
+      const w = el.dataset.who || '';
+      return w === f || w.split(',').includes(f);   // a task may have several people
     };
     const apply = () => {
       const words = fold(q.value.trim()).split(/\s+/).filter(Boolean);
