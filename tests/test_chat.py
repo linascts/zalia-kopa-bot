@@ -72,6 +72,9 @@ def test_admins_see_which_admin_wrote(env):
     assert [(m["who"], m["aid"]) for m in feed] == [("Linas", linas), ("Aistė", aiste)]
     assert f'data-me-admin="{linas}"' in c.get("/admin/pokalbiai/A", headers=IPHONE).text
     assert "Aistė:</span>" in c.get("/admin/pokalbiai", headers=IPHONE).text   # not "Jūs:" for a colleague's message
+    chat.add(store.db, "B", None, "Sena žinutė", None, NOW)   # written before names were saved: nobody's own
+    inbox = c.get("/admin/pokalbiai", headers=IPHONE).text
+    assert "Administratorius:</span> Sena žinutė" in inbox and "Jūs:</span> Sena" not in inbox
     c.get("/atsijungti")
     login(c, "4821")                                                          # the cleaner sees the names too
     feed = c.get("/darbas/A/pokalbis").json()["messages"]

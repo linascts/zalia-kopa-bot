@@ -1132,9 +1132,9 @@ def create_app(ctx: Ctx) -> FastAPI:
             if not meta:
                 continue
             by_admin = r["last_from"] is None
-            other = by_admin and r["last_admin"] and r["last_admin"] != me_
-            items.append({**meta, "unread": r["unread"], "mine": by_admin and not other,
-                          "by": names.get(r["last_admin"], "") if other else "",
+            own = by_admin and (r["last_admin"] == me_ if me_ else not r["last_admin"])
+            items.append({**meta, "unread": r["unread"], "mine": own,
+                          "by": (names.get(r["last_admin"]) or "Administratorius") if by_admin and not own else "",
                           "text": r["last_text"] or ("Nuotrauka" if r["last_photo"] else ""), "photo": bool(r["last_photo"]),
                           "at": datetime.fromisoformat(r["last_at"])})
         mine = my_listings(request)

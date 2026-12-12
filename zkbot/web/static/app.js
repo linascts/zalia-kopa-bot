@@ -136,7 +136,9 @@
         last = m.id;
         // administrators see each other like in a group chat: mine on the right, a colleague's with their name
         const meA = chatEl.dataset.meAdmin || '';
-        const mine = meAdmin ? (m.admin && (!m.aid || !meA || String(m.aid) === meA)) : (!m.admin && String(m.cid) === chatEl.dataset.me);
+        // a message without a known author (written before names were saved) is nobody's own: it shows on the
+        // left as "Administratorius", so no administrator sees a colleague's message as if they wrote it
+        const mine = meAdmin ? (m.admin && (meA ? String(m.aid || '') === meA : !m.aid)) : (!m.admin && String(m.cid) === chatEl.dataset.me);
         if (m.day !== lastDay) {
           const sep = document.createElement('div');
           sep.className = 'day-sep'; sep.innerHTML = '<span>' + dayName(m.day) + '</span>';
