@@ -13,7 +13,7 @@
   {% if deleted %}<div class="banner ok" role="status"><b>{{ deleted }}</b> ištrinta(s) iš komandos. Jo / jos butai, valymai ir užduotys liko nepriskirti.</div>{% endif %}
   {% for r in rows %}{% set c = r.c %}
   <a class="card person{% if not c.active %} off{% endif %}" href="/admin/valytojos/{{ c.id }}">
-    <span class="av lg">{{ c.name[:1] }}</span>
+    {{ avh(c.id, c.name, "lg") }}
     <span class="person-main">
       <b>{{ c.name }}{% if not c.active %} <small>(išjungta)</small>{% endif %}</b>
       <span class="person-roles">{% for l in r.roles %}<i>{{ l }}</i>{% endfor %}<span>{{ c.region }}</span></span>

@@ -26,9 +26,9 @@
   {% endif %}
 
   <button type="button" class="who-card" data-msheet="sh-who">
-    {% if x.ids|length > 1 %}<span class="avs">{% for pid, nm in x.people[:3] %}<span class="av lg">{{ nm[:1] }}</span>{% endfor %}</span>
+    {% if x.ids|length > 1 %}<span class="avs">{% for pid, nm in x.people[:3] %}{{ avh(pid, nm, 'lg') }}{% endfor %}</span>
       <span class="who-t"><small>Atlieka kartu</small><b>{% for pid, nm in x.people %}{{ nm }}{% if pid == me %} (jūs){% endif %}{{ ', ' if not loop.last }}{% endfor %}</b></span>
-    {% elif x.assignee_id %}<span class="av lg">{{ x.assignee[:1] }}</span>
+    {% elif x.assignee_id %}{{ avh(x.assignee_id, x.assignee, 'lg') }}
       <span class="who-t"><small>Atlieka</small><b>{{ x.assignee }}{% if x.assignee_id == me %} (jūs){% endif %}</b></span>
     {% elif x.ext_name %}<span class="av lg ext">{{ icon("user") }}</span>
       <span class="who-t"><small>Išorinis specialistas</small><b>{{ x.ext_name }}</b>{% if x.ext_phone %}<span class="seen">{{ x.ext_phone }}</span>{% endif %}</span>
@@ -81,7 +81,7 @@
     <div class="pick-list">
     {% for p in people %}
     <label class="pl"><input type="checkbox" name="assignee" value="{{ p.id }}" data-multi {% if x.has(p.id) %}checked{% endif %}>
-      <span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}</b>{{ icon("check", "tick") }}</label>
+      {{ avh(p.id, p.name) }}<b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}</b>{{ icon("check", "tick") }}</label>
     {% endfor %}
     </div>
     <button class="big">{{ icon("check") }} Išsaugoti</button>

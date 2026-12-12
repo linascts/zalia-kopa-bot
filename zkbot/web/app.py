@@ -26,6 +26,7 @@ from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 from ..format_lt import WEEKDAYS
 from .. import inventory as inv
@@ -205,7 +206,28 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     env.globals.update(cover=cover, initials=initials, CAT_ICONS=inv.CATEGORY_ICONS, icon=icons.svg)
 
+    # ---- profile photos ----
+    _av: dict = {}
+
+    def avatar_url(pid) -> str | None:
+        """The person's profile photo, or None (then their initial is shown)."""
+        if "m" not in _av:
+            _av["m"] = S.avatars()
+        f = _av["m"].get(pid) if pid else None
+        return f"/zmogus/{pid}/nuotrauka?v={f.split('-')[-1].split('.')[0]}" if f else None
+
+    def avh(pid, name, cls: str = "") -> Markup:
+        """A round person badge: photo if they added one, else the first letter."""
+        url = avatar_url(pid)
+        if url:
+            return Markup('<span class="av ph {}"><img src="{}" alt="" loading="lazy"></span>').format(cls, url)
+        return Markup('<span class="av {}">{}</span>').format(cls, (name or "?")[:1])
+
+    env.globals.update(avh=avh, avatar_url=avatar_url)
+
     def render(name: str, **kw) -> HTMLResponse:
+        _r = _req.get()
+        kw.setdefault("photo_res", _r.query_params.get("nuotrauka", "") if _r is not None else "")
         if (name.startswith("admin_") and name != "admin_login.html") or kw.get("admin") is True:  # badges in the menu
             req = _req.get()
             me = admin_person(req) if req is not None else None
@@ -1022,12 +1044,88 @@ def create_app(ctx: Ctx) -> FastAPI:
         (ctx.photo_dir / name).write_bytes(data)
         return name
 
+    # ---- profile photos -------------------------------------------------------------------
+    async def save_avatar(pid: int, f) -> bool:
+        """A square, small JPEG from whatever the phone sent (turned upright, centre cut)."""
+        from io import BytesIO
+        from PIL import Image, ImageOps
+        if not f or not getattr(f, "filename", None):
+            return False
+        data = await f.read()
+        if not data or len(data) > MAX_PHOTO_BYTES:
+            return False
+        try:
+            im = ImageOps.exif_transpose(Image.open(BytesIO(data))).convert("RGB")
+        except Exception:
+            return False
+        im = ImageOps.fit(im, (320, 320), Image.LANCZOS)
+        name = f"avatar-{pid}-{secrets.token_hex(6)}.jpg"
+        im.save(ctx.photo_dir / name, "JPEG", quality=85)
+        old = S.set_avatar(pid, name)
+        _av.clear()
+        if old and old.startswith("avatar-"):
+            (ctx.photo_dir / old).unlink(missing_ok=True)
+        return True
+
+    def drop_avatar(pid: int) -> None:
+        old = S.set_avatar(pid, None)
+        _av.clear()
+        if old and old.startswith("avatar-"):
+            (ctx.photo_dir / old).unlink(missing_ok=True)
+
+    async def avatar_form(pid: int, request: Request) -> str:
+        form = await request.form()
+        if form.get("istrinti"):
+            drop_avatar(pid)
+            return "istrinta"
+        return "ok" if await save_avatar(pid, form.get("photo")) else "klaida"
+
+    @app.get("/zmogus/{pid}/nuotrauka")
+    def avatar_file(request: Request, pid: int):
+        if not (is_admin(request) or cleaner_or_redirect(request)):
+            raise HTTPException(404)
+        p = S.cleaner(pid)
+        if not p or not p["avatar"]:
+            raise HTTPException(404)
+        return FileResponse(ctx.photo_dir / p["avatar"], headers={"Cache-Control": "private, max-age=31536000"})
+
+    @app.post("/profilis/nuotrauka")
+    async def my_avatar(request: Request):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        res = await avatar_form(c["id"], request)
+        return RedirectResponse(f"/profilis?nuotrauka={res}", status_code=303)
+
+    @app.post("/admin/nuotrauka")
+    async def admin_my_avatar(request: Request):
+        admin_guard(request)
+        me = admin_person(request)
+        if not me:
+            return RedirectResponse("/admin/daugiau", status_code=303)
+        res = await avatar_form(me, request)
+        return RedirectResponse(f"/admin/daugiau?nuotrauka={res}", status_code=303)
+
+    @app.post("/admin/valytojos/{cid}/nuotrauka")
+    async def admin_person_avatar(request: Request, cid: int):
+        """The administrator adds a photo for someone who can't do it themselves."""
+        admin_guard(request)
+        if not S.cleaner(cid):
+            raise HTTPException(404)
+        res = await avatar_form(cid, request)
+        return RedirectResponse(f"/admin/valytojos/{cid}?nuotrauka={res}", status_code=303)
+
     def chat_feed(rid: str, after: int, by_admin: bool) -> JSONResponse:
         msgs = chat.thread(S.db, rid, after)
         if msgs:
             chat.mark_read(S.db, rid, by_admin, ctx.now())
         names = cleaner_names()
-        return JSONResponse({"messages": [chat.as_json(m, names) for m in msgs],
+        out = []
+        for m in msgs:
+            d = chat.as_json(m, names)
+            d["av"] = avatar_url(d["aid"] if d["admin"] else d["cid"])
+            out.append(d)
+        return JSONResponse({"messages": out,
                              "seen": chat.seen_upto(S.db, rid, by_admin)},
                             headers={"Cache-Control": "no-store"})
 

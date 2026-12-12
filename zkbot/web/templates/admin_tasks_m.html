@@ -26,8 +26,8 @@
   <button type="button" class="tk3-who" data-msheet="sh-assign" data-assign="/admin/uzduotys/{{ x.id }}/priskirti"
           data-cur="{{ x.ids|join(',') if x.ids else ('ext' if x.ext_name else '') }}" data-title="{{ x.title }}"
           aria-label="{% if x.who %}{{ x.who }}, perduoti kitam{% else %}Nepriskirta, priskirti{% endif %}">
-    {% if x.ids|length > 1 %}<span class="avs">{% for pid, nm in x.people[:2] %}<span class="av{% if pid == me %} me{% endif %}">{{ nm[:1] }}</span>{% endfor %}</span><small>{{ x.who_short }}</small>
-    {% elif x.assignee_id %}<span class="av{% if d.mine %} me{% endif %}">{{ x.assignee[:1] }}</span><small>{{ x.assignee.split(' ')[0] }}</small>
+    {% if x.ids|length > 1 %}<span class="avs">{% for pid, nm in x.people[:2] %}{{ avh(pid, nm, 'me' if pid == me else '') }}{% endfor %}</span><small>{{ x.who_short }}</small>
+    {% elif x.assignee_id %}{{ avh(x.assignee_id, x.assignee, 'me' if d.mine else '') }}<small>{{ x.assignee.split(' ')[0] }}</small>
     {% elif x.ext_name %}<span class="av ext">{{ icon("user") }}</span><small>{{ x.ext_name.split(' ')[0] }}</small>
     {% else %}<span class="av free">+</span><small>Priskirti</small>{% endif %}
   </button>
@@ -76,7 +76,7 @@
     <div class="pick-list">
     {% for p in people %}
     <label class="pl"><input type="checkbox" name="assignee" value="{{ p.id }}" data-multi>
-      <span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}
+      {{ avh(p.id, p.name) }}<b>{{ p.name }}
         <small class="pl-sub">{% if p.id == me %}jūs · {% endif %}{{ counts.get(p.id|string, 0) }} atvir.{% if 'admin' in (p.roles or '') and 'meistras' not in (p.roles or '') %} · administratorius{% endif %}</small></b>{{ icon("check", "tick") }}</label>
     {% endfor %}
     </div>
@@ -105,7 +105,7 @@
     </div>
     <span class="flabel">Kas atliks</span>
     <div class="who-chips">
-      {% for p in people %}<label class="wch"><input type="checkbox" name="assignee" value="{{ p.id }}"><span class="av">{{ p.name[:1] }}</span>{{ p.name }}{% if p.id == me %} (aš){% endif %}</label>{% endfor %}
+      {% for p in people %}<label class="wch"><input type="checkbox" name="assignee" value="{{ p.id }}">{{ avh(p.id, p.name) }}{{ p.name }}{% if p.id == me %} (aš){% endif %}</label>{% endfor %}
     </div>
     <p class="hint tight">Galite pažymėti kelis. Nepažymėjus – laisva, kas pirmas paims.</p>
     <span class="flabel">Kada <small>(nebūtina)</small></span>

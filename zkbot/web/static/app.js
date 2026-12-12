@@ -148,7 +148,9 @@
         const d = document.createElement('div');
         d.className = 'msg ' + (mine ? 'me' : 'them') + (!mine && m.admin ? ' staff' : '') + (who === lastWho ? ' cont' : '');
         d.dataset.id = m.id;
-        d.innerHTML = (mine || who === lastWho ? '' : '<b class="msg-who">' + esc(m.who) + '</b>') +
+        const head = !mine && who !== lastWho;   // first of a run: the person's photo (or initial) and name
+        d.innerHTML = (head ? '<span class="msg-av" aria-hidden="true">' + (m.av ? '<img src="' + esc(m.av) + '" alt="">' : esc((m.who || '?').charAt(0))) + '</span>' : '') +
+          (head ? '<b class="msg-who">' + esc(m.who) + '</b>' : '') +
           (m.photo ? '<a href="' + m.photo + '" target="_blank"><img src="' + m.photo + '" alt="Nuotrauka" loading="lazy"></a>' : '') +
           (m.text ? '<span class="msg-text">' + esc(m.text) + '</span>' : '') +
           '<small>' + m.at + '</small>';

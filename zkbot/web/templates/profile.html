@@ -5,8 +5,7 @@
 <header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Profilis</h1>{% include "_bell.html" %}</div></header>
 <main class="daypane">
   <section class="card profile-card">
-    <div class="avatar" aria-hidden="true">{{ c.name[:1] }}</div>
-    <div><div class="pname">{{ c.name }}</div><div class="muted">{{ c.region or "Regionas nenurodytas" }}</div></div>
+    {% with av_pid=c.id, av_name=c.name, av_sub=c.region or "Regionas nenurodytas", av_action="/profilis/nuotrauka" %}{% include "_avatar_edit.html" %}{% endwith %}
   </section>
 
   <h2 class="lbl" id="menuo">Mano mėnuo</h2>

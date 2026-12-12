@@ -58,7 +58,7 @@
     <input type="hidden" name="access_info" data-fill="access">
     <div class="pick-list">
     {% for c in cleaners %}
-    <label class="pl"><input type="checkbox" name="cleaner_id" value="{{ c.id }}" data-multi><span class="av">{{ c.name[:1] }}</span><b>{{ c.name }}<small class="pl-sub">{{ c.region }}</small></b>{{ icon("check", "tick") }}</label>
+    <label class="pl"><input type="checkbox" name="cleaner_id" value="{{ c.id }}" data-multi>{{ avh(c.id, c.name) }}<b>{{ c.name }}<small class="pl-sub">{{ c.region }}</small></b>{{ icon("check", "tick") }}</label>
     {% endfor %}
     </div>
     <p class="hint"><b>Viena valytoja</b> – visi buto valymai jos. <b>Kelios</b> – jos pasidalina pačios: naujas valymas laisvas, visos gauna pranešimą, kuri pirma paspaudžia „Imu“, tos ir valymas. Jei niekas nepaims iki išvakarių, gausite pranešimą.</p>
@@ -72,7 +72,7 @@
   <form method="post" action="" class="mform" data-assign-form>
     <div class="pick-list">
     {% for p in admins %}
-    <label class="pl"><input type="checkbox" name="admin_id" value="{{ p.id }}" data-multi><span class="av">{{ p.name[:1] }}</span><b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}</b>{{ icon("check", "tick") }}</label>
+    <label class="pl"><input type="checkbox" name="admin_id" value="{{ p.id }}" data-multi>{{ avh(p.id, p.name) }}<b>{{ p.name }}{% if p.id == me %} <small class="muted">(jūs)</small>{% endif %}</b>{{ icon("check", "tick") }}</label>
     {% endfor %}
     </div>
     <button class="big">{{ icon("check") }} Išsaugoti</button>

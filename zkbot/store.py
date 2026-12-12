@@ -169,6 +169,8 @@ class Store:
         if "admin_id" not in {r[1] for r in self.db.execute("PRAGMA table_info(properties)")}:
             # the administrator who mainly looks after this apartment ("Mano butai")
             self.db.execute("ALTER TABLE properties ADD COLUMN admin_id INTEGER")
+        if "avatar" not in {r[1] for r in self.db.execute("PRAGMA table_info(cleaners)")}:
+            self.db.execute("ALTER TABLE cleaners ADD COLUMN avatar TEXT")   # profile photo file (photo folder)
         if "person_id" not in {r[1] for r in self.db.execute("PRAGMA table_info(sessions)")}:
             # an admin session opened with a person's PIN remembers who it is (for "Mano" tasks)
             self.db.execute("ALTER TABLE sessions ADD COLUMN person_id INTEGER")
@@ -371,6 +373,16 @@ class Store:
 
     def cleaner(self, cid: int) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM cleaners WHERE id=?", (cid,)).fetchone()
+
+    def set_avatar(self, cid: int, filename: str | None) -> str | None:
+        """Set (or clear) a person's profile photo; returns the old file name."""
+        r = self.db.execute("SELECT avatar FROM cleaners WHERE id=?", (cid,)).fetchone()
+        self.db.execute("UPDATE cleaners SET avatar=? WHERE id=?", (filename, cid))
+        self.db.commit()
+        return r["avatar"] if r else None
+
+    def avatars(self) -> dict[int, str]:
+        return {r[0]: r[1] for r in self.db.execute("SELECT id, avatar FROM cleaners WHERE avatar IS NOT NULL")}
 
     def touch_cleaner(self, cid: int) -> None:
         self.db.execute("UPDATE cleaners SET last_seen=? WHERE id=?", (self._now(), cid))

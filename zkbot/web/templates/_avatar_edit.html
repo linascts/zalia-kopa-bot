@@ -1,0 +1,18 @@
+{# Profile photo: tap to add or change it. Needs av_pid, av_name, av_action. #}
+<div class="avedit">
+  <form method="post" action="{{ av_action }}" enctype="multipart/form-data" class="avedit-form">
+    <label class="avedit-pic" aria-label="{{ 'Pakeisti nuotrauką' if avatar_url(av_pid) else 'Pridėti nuotrauką' }}">
+      {{ avh(av_pid, av_name, "xl") }}<span class="avedit-cam">{{ icon("camera") }}</span>
+      <input type="file" name="photo" accept="image/*" onchange="this.form.classList.add('busy'); this.form.submit()">
+    </label>
+  </form>
+  <div class="avedit-txt">
+    <div class="pname">{{ av_name }}</div>
+    {% if av_sub %}<div class="muted">{{ av_sub }}</div>{% endif %}
+    <div class="avedit-acts">
+      <span class="avedit-hint">{% if avatar_url(av_pid) %}Paspauskite nuotrauką, kad pakeistumėte{% else %}Paspauskite ratą ir pridėkite savo nuotrauką{% endif %}</span>
+      {% if avatar_url(av_pid) %}<form method="post" action="{{ av_action }}"><input type="hidden" name="istrinti" value="1"><button class="linkbtn">Ištrinti nuotrauką</button></form>{% endif %}
+    </div>
+    {% if photo_res == 'ok' %}<div class="avedit-ok" role="status">Nuotrauka išsaugota</div>{% elif photo_res == 'klaida' %}<div class="avedit-err" role="alert">Nepavyko. Pasirinkite kitą nuotrauką.</div>{% endif %}
+  </div>
+</div>

@@ -204,3 +204,7 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 .ev-form label.ev-check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .ev-form label.ev-check input { width: 20px; height: 20px; }
 .ev-form textarea { font: inherit; font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+.av{width:32px;height:32px;border-radius:50%;display:inline-grid;place-items:center;background:var(--green2,#5b6139);color:#fff;font-weight:700;overflow:hidden;flex:none}
+.av.xl{width:84px;height:84px;font-size:34px}.av.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.msg-av{position:absolute;left:-40px;top:0;width:32px;height:32px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--green2,#5b6139);color:#fff;font-weight:700;font-size:14px}
+.msg-av img{width:100%;height:100%;object-fit:cover}.chat .msg.them{position:relative;margin-left:40px}

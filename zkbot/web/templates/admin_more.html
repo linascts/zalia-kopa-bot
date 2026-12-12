@@ -7,7 +7,9 @@
 <header class="appbar simple"><div class="appbar-row"><h1 class="page-title">Valdymas</h1>{% include "_bell.html" %}</div></header>
 <main>
   {% include "_whoami.html" %}
-  {% if me_name %}<p class="whoami-ok">{{ icon("user") }} Prisijungęs: <b>{{ me_name }}</b></p>{% endif %}
+  {% if me_name %}<section class="card profile-card me-card">
+    {% with av_pid=admin_me, av_name=me_name, av_sub="Prisijungęs kaip administratorius", av_action="/admin/nuotrauka" %}{% include "_avatar_edit.html" %}{% endwith %}
+  </section>{% endif %}
   {% if my_owner %}
   <a class="card side-card" href="/perjungti/savininkas">{{ icon("chart") }}<span><b>Savininkas</b><small>Jūsų butų pajamos, kalendorius ir užduotys</small></span>{{ icon("chev", "chev") }}</a>
   {% endif %}

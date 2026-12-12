@@ -64,7 +64,7 @@ def test_admins_see_which_admin_wrote(env):
                   follow_redirects=False).headers["location"].endswith("pinklaida=1")
     c.post("/admin/as-pin", data={"pin": "5555", "back": "/admin/daugiau"})       # Linas's own PIN
     more = c.get("/admin/daugiau", headers=IPHONE).text
-    assert "Kas jūs?" not in more and "Prisijungęs: <b>Linas</b>" in more
+    assert "Kas jūs?" not in more and "Prisijungęs kaip administratorius" in more and ">Linas<" in more and "/admin/nuotrauka" in more
     store.db.execute("DELETE FROM messages")
     c.post("/admin/darbas/A/pokalbis", data={"text": "Raktai pas kaimyną"}, headers={"x-fetch": "1"})
     chat.add(store.db, "A", None, "Aš paskambinsiu", None, NOW, admin_id=aiste)  # Aistė, from her phone
@@ -79,3 +79,42 @@ def test_admins_see_which_admin_wrote(env):
     login(c, "4821")                                                          # the cleaner sees the names too
     feed = c.get("/darbas/A/pokalbis").json()["messages"]
     assert [m["who"] for m in feed] == ["Linas", "Aistė"]
+
+
+def _jpeg(w=600, h=400):
+    from io import BytesIO
+    from PIL import Image
+    b = BytesIO()
+    Image.new("RGB", (w, h), (90, 120, 60)).save(b, "JPEG")
+    return b.getvalue()
+
+
+def test_profile_photo_shows_in_chat(env):
+    from io import BytesIO
+    from PIL import Image
+    c, store, pushes = env
+    asta = store.get("A").cleaner_id
+    login(c, "4821")
+    assert "Pridėti nuotrauką" in c.get("/profilis").text or "pridėkite savo nuotrauką" in c.get("/profilis").text
+    r = c.post("/profilis/nuotrauka", files={"photo": ("me.jpg", _jpeg(), "image/jpeg")}, follow_redirects=False)
+    assert r.headers["location"] == "/profilis?nuotrauka=ok"
+    url = c.get("/profilis").text.split('<img src="')[1].split('"')[0]
+    assert url.startswith(f"/zmogus/{asta}/nuotrauka?v=")
+    im = Image.open(BytesIO(c.get(url).content))
+    assert im.size == (320, 320)                                  # small and square
+    assert c.post("/profilis/nuotrauka", files={"photo": ("x.jpg", b"not an image", "image/jpeg")},
+                  follow_redirects=False).headers["location"].endswith("nuotrauka=klaida")
+    c.post("/darbas/A/pokalbis", data={"text": "Labas"}, headers={"x-fetch": "1"})
+    c.get("/atsijungti")
+    assert c.get(url).status_code == 404                         # not for strangers
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    feed = c.get("/admin/darbas/A/pokalbis").json()["messages"]
+    assert feed[-1]["av"] == url
+    # the administrator can add (and remove) one for someone else
+    jurga = store.get("B").cleaner_id
+    c.post(f"/admin/valytojos/{jurga}/nuotrauka", files={"photo": ("j.jpg", _jpeg(300, 500), "image/jpeg")})
+    assert store.cleaner(jurga)["avatar"]
+    assert f"/zmogus/{jurga}/nuotrauka" in c.get("/admin/valytojos", headers={"user-agent": "iPhone"}).text
+    old = store.cleaner(jurga)["avatar"]
+    c.post(f"/admin/valytojos/{jurga}/nuotrauka", data={"istrinti": "1"})
+    assert store.cleaner(jurga)["avatar"] is None
