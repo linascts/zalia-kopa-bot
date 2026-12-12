@@ -194,3 +194,23 @@ def test_old_single_assignee_tasks_are_migrated(env):
     tk.setup(store.db)
     x = tk.listing(store.db, assignee_id=jurga)[0]
     assert x.title == "Sena" and x.ids == [jurga] and x.assignee == "Jurga"
+
+
+def test_task_chat_names_every_writer(env):
+    c, store, pushes = env
+    jurga, asta = store.get("B").cleaner_id, store.get("A").cleaner_id
+    make_handyman(c, store, jurga)
+    c.post(f"/admin/valytojos/{asta}", data={"name": "Asta", "region": "Kaunas", "roles": ["valytoja", "meistras"]})
+    r = c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Surinkti spintą", "assignee": [str(jurga), str(asta)]},
+               follow_redirects=False)
+    tid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/uzduotys/{tid}/pokalbis", data={"text": "Detalės sandėlyje"})
+    c.get("/atsijungti")
+    login(c, "1937")
+    pushes.clear()
+    c.post(f"/uzduotys/{tid}/pokalbis", data={"text": "Būsiu 14 val."})
+    assert any(cid == asta for cid, m in pushes)               # the other handyman hears it
+    c.get("/atsijungti")
+    login(c, "4821")
+    feed = c.get(f"/uzduotys/{tid}/pokalbis").json()["messages"]
+    assert [(m["who"], m["cid"]) for m in feed] == [("Administratorius", None), ("Jurga", jurga)]
