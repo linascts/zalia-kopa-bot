@@ -208,3 +208,6 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 .av.xl{width:84px;height:84px;font-size:34px}.av.ph img{width:100%;height:100%;object-fit:cover;display:block}
 .msg-av{position:absolute;left:-40px;top:0;width:32px;height:32px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--green2,#5b6139);color:#fff;font-weight:700;font-size:14px}
 .msg-av img{width:100%;height:100%;object-fit:cover}.chat .msg.them{position:relative;margin-left:40px}
+.hm-city{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:6px 12px 10px}.hm-city legend{font-weight:700;padding:0 6px}
+.hm-city legend .linkbtn{font-weight:400;font-size:13px;margin-left:8px}
+.hm-l{display:inline-flex;align-items:center;gap:8px;font-weight:400;min-width:200px;margin:4px 14px 4px 0;min-height:32px}.hm-l input{width:20px;height:20px}

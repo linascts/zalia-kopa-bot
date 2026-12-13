@@ -214,3 +214,45 @@ def test_task_chat_names_every_writer(env):
     login(c, "4821")
     feed = c.get(f"/uzduotys/{tid}/pokalbis").json()["messages"]
     assert [(m["who"], m["cid"]) for m in feed] == [("Administratorius", None), ("Jurga", jurga)]
+
+
+def test_handyman_apartments_limit_what_he_sees(env):
+    c, store, pushes = env
+    jurga = store.get("B").cleaner_id
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius")])
+    make_handyman(c, store, jurga)
+    page = c.get(f"/admin/valytojos/{jurga}").text
+    assert 'id="meistro-butai"' in page and 'id="ikainiai"' not in page     # no cleaning pay for a handyman
+    c.post(f"/admin/valytojos/{jurga}/meistro-butai", data={"listing": ["L2"]})
+    assert store.handyman_listings(jurga) == {"L2"}
+    pushes.clear()
+    r1 = c.post("/admin/uzduotys", data={"objektas": "L1", "title": "Kaune"}, follow_redirects=False)
+    t1 = int(r1.headers["location"].split("/")[-1].split("?")[0])
+    c.post("/admin/uzduotys", data={"objektas": "L2", "title": "Vilniuje"})
+    told = [m["body"] for cid, m in pushes if cid == jurga]
+    assert any("Vilniuje" in b for b in told) and not any("Kaune" in b for b in told)
+    c.get("/atsijungti")
+    login(c, "1937")
+    lst = c.get("/uzduotys").text
+    assert "Vilniuje" in lst and "Kaune" not in lst
+    assert c.get(f"/uzduotys/{t1}").status_code == 404
+    cal = c.get("/kalendorius").text
+    assert "Krokuvos" in cal and "Dovydaitis" not in cal
+
+
+def test_owner_can_be_a_handyman_too(env):
+    c, store, pushes = env
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius")])
+    r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+    pid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    pin = c.get(f"/admin/savininkai/{pid}?issaugota=naujas").text.split('class="pin">')[1].split("<")[0]
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1"], "fee-L1": "20", "valymas-L1": ""})
+    c.post(f"/admin/valytojos/{pid}", data={"name": "Petras", "region": "Kaunas", "roles": ["savininkas", "meistras"]})
+    assert tk.roles_of(store.cleaner(pid)) == {"savininkas", "meistras"}
+    c.get("/atsijungti")
+    login(c, pin)
+    assert c.get("/", follow_redirects=False).headers["location"] == "/uzduotys"   # works as a handyman
+    assert 'href="/savininkas"' in c.get("/profilis").text                      # one tap to his apartments
+    own = c.get("/savininkas")
+    assert own.status_code == 200 and "Mano darbai" in own.text

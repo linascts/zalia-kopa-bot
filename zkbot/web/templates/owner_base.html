@@ -9,6 +9,7 @@
     <img class="own-logo" src="/static/logo-cream.png" alt="Žalia Kopa">
     <div class="own-top-r">
       {% if can_admin %}<a class="side-pill" href="/perjungti/valdymas">{{ icon("menu") }}<span>Valdymas</span></a>{% endif %}
+      {% if can_work %}<a class="side-pill" href="/">{{ icon("wrench") }}<span>Darbai</span></a>{% endif %}
       <button type="button" class="own-me" data-msheet="sh-me" aria-label="Paskyra: {{ owner.name }}">{{ initials(owner.name) }}</button>
     </div>
   </div>
@@ -67,6 +68,7 @@
     <div class="own-profile"><span class="own-me big">{{ initials(owner.name) }}</span><div><b>{{ owner.name }}</b><small>{{ "Savininkas ir administratorius" if can_admin else "Savininkas" }} · {{ aps|length }} {{ "butas" if aps|length == 1 else "butai" if aps|length < 10 else "butų" }}</small></div></div>
     <p class="muted small">Klausimų dėl butų, sąskaitų ar rezervacijų? Parašykite administracijai per užduotis arba skambinkite.</p>
     {% if can_admin %}<a class="big" href="/perjungti/valdymas">{{ icon("menu") }} Atidaryti valdymą</a>{% endif %}
+    {% if can_work %}<a class="big" href="/">{{ icon("wrench") }} Mano darbai</a>{% endif %}
     {% if not preview %}<a class="big light" href="/atsijungti" data-logout>{{ icon("logout") }} Atsijungti</a>{% endif %}
   </div>
 </div>

@@ -4,7 +4,8 @@
 {% if saved == 'naujas' %}<div class="panel ok">Žmogus pridėtas. PIN kodas žemiau: perduokite jį. Pažymėkite vaidmenis: valytoja, meistras ar administratorius.</div>
 {% elif saved == 'pin' %}<div class="panel ok">PIN pakeistas. Senas PIN nebeveikia; reikės prisijungti su nauju.</div>
 {% elif saved == 'duomenys' %}<div class="panel ok">Išsaugota.</div>
-{% elif saved == 'ikainiai' %}<div class="panel ok">Įkainiai išsaugoti.</div>{% endif %}
+{% elif saved == 'ikainiai' %}<div class="panel ok">Įkainiai išsaugoti.</div>
+{% elif saved == 'butai' %}<div class="panel ok">Meistro butai išsaugoti.</div>{% endif %}
 {% if error %}<div class="panel err-box" role="alert">{{ error }}</div>{% endif %}
 
 <div class="grid2">
@@ -34,12 +35,25 @@
   <p><label style="font-weight:400;display:flex;gap:10px;align-items:flex-start"><input type="checkbox" name="see_team" value="1" {% if c.see_team %}checked{% endif %} style="width:22px;height:22px;margin-top:2px">
     <span><b>Gali matyti kitus miesto objektus</b><br><span class="note">Kalendoriuje gali įsijungti „Visi“, mato kitų valytojų valymus ir gali juos perimti. Išjungus – mato tik savo.</span></span></label></p>
   <p><b>Vaidmenys</b><br>{% for k, l in ROLES.items() %}<label style="font-weight:400;margin-right:14px"><input type="checkbox" name="roles" value="{{ k }}" {% if k in c_roles %}checked{% endif %}> {{ l }}</label>{% endfor %}
-    <br><span class="note">Meistras mato užduočių sąrašą (remontas, lemputės ir pan.). Tas pats žmogus gali turėti abu vaidmenis.</span></p>
+    <br><span class="note">Meistras mato užduočių sąrašą (remontas, lemputės ir pan.). Tas pats žmogus gali turėti kelis vaidmenis, pvz. savininkas ir meistras. Valymų įkainiai rodomi tik valytojoms.</span></p>
   <button class="btn primary">Išsaugoti</button>
 </form>
 </div>
 
-<div class="panel"><h2>Priskirti objektai ({{ props|length }})</h2>
+{% if 'meistras' in c_roles %}
+<form class="panel hm-panel" id="meistro-butai" method="post" action="/admin/valytojos/{{ c.id }}/meistro-butai"><h2>Meistro butai ({{ hm|length }})</h2>
+  <p class="note">Pažymėkite butus, kuriuose dirba šis meistras: tik juos jis matys kalendoriuje ir tik apie jų laisvas užduotis gaus pranešimus. Nepažymėjus nė vieno – kalendoriuje matys savo regiono ({{ c.region or "nenurodytas" }}) butus, o laisvas užduotis – visur.</p>
+  {% for city, ls in hm_cities.items() %}
+  <fieldset class="hm-city"><legend>{{ city }} <button type="button" class="linkbtn" onclick="this.closest('fieldset').querySelectorAll('input').forEach(i => i.checked = true)">pažymėti visus</button></legend>
+    {% for l in ls %}<label class="hm-l"><input type="checkbox" name="listing" value="{{ l.listing_id }}" {% if l.listing_id in hm %}checked{% endif %}> {{ short(l.listing_name) }}</label>{% endfor %}
+  </fieldset>
+  {% endfor %}
+  <button class="btn primary">Išsaugoti meistro butus</button>
+</form>
+{% endif %}
+
+{% if 'valytoja' in c_roles %}
+<div class="panel"><h2>Valomi objektai ({{ props|length }})</h2>
   {% if props %}<ul>{% for p in props %}<li>{{ p.name or "?" }} <span class="note">{{ p.city or "" }}</span></li>{% endfor %}</ul>
   {% else %}<p class="note">Nėra. Priskirkite skiltyje „Objektai“.</p>{% endif %}</div>
 
@@ -55,6 +69,7 @@
   <div class="bar" style="margin-top:10px"><button class="btn primary">Išsaugoti įkainius</button>
     <a class="btn" href="/admin/ataskaitos">Ataskaitos →</a></div>
 </form>
+{% endif %}
 
 <div class="panel"><h2>Kiti veiksmai</h2><div class="bar">
   <form method="post" action="/admin/valytojos/{{ c.id }}/aktyvi"><button class="btn">{{ 'Laikinai išjungti' if c.active else 'Vėl įjungti' }}</button></form>

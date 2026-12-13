@@ -795,11 +795,13 @@ def create_app(ctx: Ctx) -> FastAPI:
         regions = cleaner_regions(c)
         others = set()
         if "valytoja" not in tk.roles_of(c):
-            # A handyman: apartments with his (or free) tasks first, then the rest of his region(s)
+            # A handyman: apartments with his (or free) tasks first, then the apartments he works in
+            # (set by the administrator), or the rest of his region(s) if none are set
+            area = handyman_area(c)
             mine = {x.listing_id for x in tk.listing(S.db, open_only=True)
-                    if x.assignee_id is None or x.has(c["id"])}
+                    if x.has(c["id"]) or (x.assignee_id is None and x.listing_id and works_at(c, x.listing_id))}
             others = {l["listing_id"] for l in S.listings()
-                      if not regions or region_of(l["city"]) in regions} - mine
+                      if (l["listing_id"] in area if area is not None else (not regions or region_of(l["city"]) in regions))} - mine
             return mine, others, regions
         if all_ and c["see_team"]:
             others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
@@ -826,7 +828,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         stays = unit_stays(S.stays_overlapping(lo, hi, listing_ids=S.expand(ids)))
         jobs = S.jobs_between(lo, hi)
         handyman = "valytoja" not in tk.roles_of(c)
-        marks = task_marks(lambda x: x.assignee_id is None or x.has(c["id"]),
+        marks = task_marks(lambda x: x.has(c["id"]) or (x.assignee_id is None and bool(x.listing_id) and works_at(c, x.listing_id)),
                            lambda x: f"/uzduotys/{x.id}") if handyman else []
         return cal.build(listings, stays, [] if handyman else jobs, start, today=today, region_of=region_of, job_url=job_url,
                          tasks=marks, occupancy_only=handyman,
@@ -1897,8 +1899,13 @@ def create_app(ctx: Ctx) -> FastAPI:
         rates = report.rates(S.db, c["id"])
         own = S.listing_ids_for_cleaner(c["id"])
         mine = [l for l in S.listings() if l["listing_id"] in own or l["listing_id"] in rates]
+        hm = S.handyman_listings(c["id"])
+        by_city: dict[str, list] = {}
+        for l in sorted(S.listings(), key=lambda l: (l["city"] or "", _short(l["listing_name"]))):
+            if S.canonical(l["listing_id"]) == l["listing_id"]:   # one row per physical apartment
+                by_city.setdefault(l["city"] or "Kita", []).append(l)
         return render("admin_cleaner.html", c=c, pin=ctx.decrypt_pin(c["pin_enc"]), error=error, saved=saved,
-                      ROLES=tk.ROLES, c_roles=tk.roles_of(c),
+                      ROLES=tk.ROLES, c_roles=tk.roles_of(c), hm=hm, hm_cities=by_city, short=_short,
                       rates=rates, rate_props=mine,
                       props=list(S.db.execute(
                           "SELECT l.name, l.city FROM property_cleaners p LEFT JOIN listings l ON l.listing_id=p.listing_id "
@@ -1936,6 +1943,16 @@ def create_app(ctx: Ctx) -> FastAPI:
         S.db.execute("UPDATE cleaners SET roles=? WHERE id=?", (",".join(roles), cid))
         S.db.commit()
         return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=duomenys", status_code=303)
+
+    @app.post("/admin/valytojos/{cid}/meistro-butai")
+    async def admin_handyman_listings(request: Request, cid: int):
+        """The apartments this handyman works in: he sees them and their free tasks (none = his region)."""
+        admin_guard(request)
+        live_cleaner(cid)
+        form = await request.form()
+        known = {l["listing_id"] for l in S.listings()}
+        S.set_handyman_listings(cid, [S.canonical(str(v)) for v in form.getlist("listing") if str(v) in known])
+        return RedirectResponse(f"/admin/valytojos/{cid}?issaugota=butai#meistro-butai", status_code=303)
 
     @app.post("/admin/valytojos/{cid}/pin")
     def admin_new_pin(request: Request, cid: int, pin: str = Form("")):
@@ -2256,8 +2273,19 @@ def create_app(ctx: Ctx) -> FastAPI:
         """People who can be given a cleaning (not repair-only or admin-only people)."""
         return [x for x in S.cleaners() if "valytoja" in tk.roles_of(x)]
 
-    def handymen():
-        return [x for x in S.cleaners() if "meistras" in tk.roles_of(x)]
+    def handyman_area(c) -> set[str] | None:
+        """The apartments (every listing ID) a handyman works in; None = not set (free tasks anywhere,
+        his region(s) in the calendar)."""
+        own = S.handyman_listings(c["id"])
+        return S.expand(own) if own else None
+
+    def works_at(c, lid: str) -> bool:
+        """Does this handyman see free tasks (and get their pushes) in this apartment?"""
+        area = handyman_area(c)
+        return area is None or lid in area or S.canonical(lid) in area   # not set: every apartment, as before
+
+    def handymen(lid: str | None = None):
+        return [x for x in S.cleaners() if "meistras" in tk.roles_of(x) and (lid is None or works_at(x, lid))]
 
     def task_people():
         """Who a task can be given to: handymen, administrators and apartment owners."""
@@ -2327,7 +2355,8 @@ def create_app(ctx: Ctx) -> FastAPI:
                 if x.plan_from and x.plan_from.date() == job.window_start.date()]
 
     def can_see_task(c, x) -> bool:
-        return (x.has(c["id"]) or (x.assignee_id is None and x.open and x.listing_id and "meistras" in tk.roles_of(c))
+        return (x.has(c["id"]) or (x.assignee_id is None and x.open and x.listing_id and "meistras" in tk.roles_of(c)
+                                   and works_at(c, x.listing_id))
                 or c["id"] in task_cleaners(x))
 
     def can_chat_task(c, x) -> bool:
@@ -2350,7 +2379,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         if owner_views.owner_only(c):
             return RedirectResponse("/savininkas/uzduotys", status_code=303)
         mine = [task_card(x) for x in tk.listing(S.db, assignee_id=c["id"], open_only=True)]
-        free = [task_card(x) for x in tk.listing(S.db, open_only=True) if x.assignee_id is None and x.listing_id] \
+        free = [task_card(x) for x in tk.listing(S.db, open_only=True)
+                if x.assignee_id is None and x.listing_id and works_at(c, x.listing_id)] \
             if "meistras" in tk.roles_of(c) else []
         for group in (mine, free):
             group.sort(key=lambda d: (not d["t"].urgent, not d["free_now"], d["t"].created_at))
@@ -2601,7 +2631,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                 S.add_photo(f"task-{tid}", m["photo"], "task")
         x = tk.get(S.db, tid)
         me = admin_person(request)
-        to = [i for i in ids if i != me] if ids else ([] if office else [m_["id"] for m_ in handymen()])
+        to = [i for i in ids if i != me] if ids else ([] if office else [m_["id"] for m_ in handymen(lid)])
         if not ext and to:  # an outside specialist isn't in the app: nobody to push
             notify_task(x, "Nauja užduotis" + (" (skubu)" if x.urgent else ""), to)
         if form.get("back") == "list":
@@ -2646,7 +2676,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         if added and x.open:
             notify_task(tk.get(S.db, tid), "Jums užduotis" + (" (skubu)" if x.urgent else ""), added)
         elif not ids and not ext and x.assignee_id and x.listing_id and x.open:
-            notify_task(tk.get(S.db, tid), "Laisva užduotis", [m_["id"] for m_ in handymen()])
+            notify_task(tk.get(S.db, tid), "Laisva užduotis", [m_["id"] for m_ in handymen(x.listing_id)])
         return RedirectResponse(task_back(form, tid), status_code=303)
 
     @app.post("/admin/uzduotys/{tid}/busena")

@@ -195,6 +195,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
              remember: bool = False, **kw):
         resp = render(name, c=p, owner=p, preview=preview, otab=tab,
                       can_admin=not preview and h.is_admin(request), aps=aps, butas=butas,
+                      can_work=not preview and not h.is_admin(request) and bool(tk.roles_of(p) & {"meistras", "valytoja"}),
                       apt=next((a for a in aps if a["id"] == butas), None), u=url_maker(preview, p["id"]),
                       cities=cities(aps), city=butas[2:] if butas.startswith("m:") else "",
                       n_sel=len(chosen(aps, butas)),
