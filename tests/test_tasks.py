@@ -236,8 +236,11 @@ def test_handyman_apartments_limit_what_he_sees(env):
     lst = c.get("/uzduotys").text
     assert "Vilniuje" in lst and "Kaune" not in lst
     assert c.get(f"/uzduotys/{t1}").status_code == 404
-    cal = c.get("/kalendorius").text
-    assert "Krokuvos" in cal and "Dovydaitis" not in cal
+    cal = c.get("/kalendorius", cookies={"zk_cal": "visi"}).text
+    assert "Krokuvos" in cal and "Dovydaitis" not in cal and "Kiti objektai" not in cal
+    assert "who-filter" not in cal                                         # "Visi" is not for handymen
+    prof = c.get("/profilis").text
+    assert "Mano mėnuo" not in prof                                       # no cleaning pay for a handyman
 
 
 def test_owner_can_be_a_handyman_too(env):

@@ -8,6 +8,7 @@
     {% with av_pid=c.id, av_name=c.name, av_sub=c.region or "Regionas nenurodytas", av_action="/profilis/nuotrauka" %}{% include "_avatar_edit.html" %}{% endwith %}
   </section>
 
+  {% if "valytoja" in roles %}
   <h2 class="lbl" id="menuo">Mano mėnuo</h2>
   <section class="card month-card">
     <div class="mhead">
@@ -26,6 +27,7 @@
     </details>{% else %}<p class="muted">Šį mėnesį baigtų valymų dar nėra.</p>{% endif %}
   </section>
 
+  {% endif %}
   <h2 class="lbl" id="nedirbsiu">Nedirbsiu</h2>
   <section class="card off-card">
     {% if off_saved == 'ok' %}<div class="banner ok" role="status">✓ Pažymėta. Linas gavo pranešimą, o jūsų valymus tomis dienomis galės perimti kitos.</div>{% endif %}

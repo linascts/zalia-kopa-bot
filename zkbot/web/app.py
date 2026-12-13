@@ -782,7 +782,7 @@ def create_app(ctx: Ctx) -> FastAPI:
 
     def show_all(request: Request, c) -> bool:
         """"Visi" on this device (cookie), and only if the admin lets her see the team."""
-        return bool(c["see_team"]) and request.cookies.get(CAL_COOKIE) == "visi"
+        return bool(c["see_team"]) and "valytoja" in tk.roles_of(c) and request.cookies.get(CAL_COOKIE) == "visi"
 
     def cleaner_cal_scope(c, all_: bool = False):
         """Which properties her calendar shows: her assigned ones plus any where she has a
@@ -795,14 +795,16 @@ def create_app(ctx: Ctx) -> FastAPI:
         regions = cleaner_regions(c)
         others = set()
         if "valytoja" not in tk.roles_of(c):
-            # A handyman: apartments with his (or free) tasks first, then the apartments he works in
-            # (set by the administrator), or the rest of his region(s) if none are set
-            area = handyman_area(c)
-            mine = {x.listing_id for x in tk.listing(S.db, open_only=True)
-                    if x.has(c["id"]) or (x.assignee_id is None and x.listing_id and works_at(c, x.listing_id))}
-            others = {l["listing_id"] for l in S.listings()
-                      if (l["listing_id"] in area if area is not None else (not regions or region_of(l["city"]) in regions))} - mine
-            return mine, others, regions
+            # A handyman sees only his apartments (ticked by the administrator) and those of his own tasks;
+            # nothing else, no "other objects". None ticked yet: his tasks and the free ones in his region.
+            area = S.handyman_listings(c["id"])
+            tasks_ = tk.listing(S.db, open_only=True)
+            mine = {S.canonical(l) for l in area} | {x.listing_id for x in tasks_ if x.listing_id and x.has(c["id"])}
+            if not area:
+                city = {l["listing_id"]: l["city"] for l in S.listings()}
+                mine |= {x.listing_id for x in tasks_ if x.listing_id and x.assignee_id is None
+                         and (not regions or region_of(city.get(x.listing_id, "")) in regions)}
+            return mine, set(), regions
         if all_ and c["see_team"]:
             others = {l["listing_id"] for l in S.listings() if region_of(l["city"]) in regions} - mine
         return mine, others, regions
@@ -864,7 +866,7 @@ def create_app(ctx: Ctx) -> FastAPI:
         lo, hi = chunk_bounds(today)
         return render("calendar.html", c=c, chunks=chunks, rows=chunks[0]["rows"], today=today, tab="kalendorius",
                       chunk_days=CHUNK, min_start=lo, max_start=hi, other_regions=", ".join(sorted(scope[2])),
-                      show_all=all_, can_see_team=bool(c["see_team"]), occ="valytoja" not in tk.roles_of(c))
+                      show_all=all_, can_see_team=bool(c["see_team"]) and "valytoja" in tk.roles_of(c), occ="valytoja" not in tk.roles_of(c))
 
     @app.get("/kalendorius/rodyti")
     def calendar_filter(request: Request, v: str = "mano"):
