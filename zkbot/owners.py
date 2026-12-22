@@ -42,7 +42,7 @@ CATEGORIES = {
 
 CHANNELS = {"airbnb": "Airbnb", "airbnb2": "Airbnb", "bookingcom": "Booking.com", "booking.com": "Booking.com",
             "booking": "Booking.com", "manual": "Tiesioginė", "direct": "Tiesioginė", "website": "Svetainė",
-            "bookingengine": "Svetainė", "be-api": "Svetainė", "vrbo": "Vrbo", "homeaway": "Vrbo", "expedia": "Expedia"}
+            "bookingengine": "Svetainė", "vrbo": "Vrbo", "homeaway": "Vrbo", "expedia": "Expedia"}
 
 PAY_KINDS = {"platforma": "Per platformą", "pavedimas": "Bankiniu pavedimu", "grynais": "Grynaisiais",
              "kortele": "Kortele", "": "Nenurodyta"}
@@ -152,11 +152,9 @@ MONEY_PAST_DAYS = 70        # regular refresh: changes after check-out (refunds,
 MONEY_FUTURE_DAYS = 400     # and everything already booked
 MONEY_BACKFILL_DAYS = 760   # the first time: two years back, for last-year comparisons
 
-BACKFILL = "2"              # raise it when more is stored per stay, to read the old stays again
-
 
 def money_window(store, today: date) -> tuple[date, date]:
-    first = store.meta("owner_money_backfill") != BACKFILL
+    first = store.meta("owner_money_backfill") != "1"
     return today - timedelta(days=MONEY_BACKFILL_DAYS if first else MONEY_PAST_DAYS), today + timedelta(days=MONEY_FUTURE_DAYS)
 
 
@@ -168,7 +166,7 @@ def sync_money(store, fetch_money, today: date, now: datetime) -> int:
         b = min(hi, a + timedelta(days=120))
         n += save_money(store.db, fetch_money(a.isoformat(), b.isoformat()), a, b, now)
         a = b + timedelta(days=1)
-    store.set_meta("owner_money_backfill", BACKFILL)
+    store.set_meta("owner_money_backfill", "1")
     store.set_meta("owner_money_sync", now.strftime("%Y-%m-%d %H:%M"))
     return n
 
