@@ -61,15 +61,15 @@ def test_month_math_spreads_income_over_nights_and_takes_fee():
     assert nov.nights == 2 and round(nov.income, 2) == 220 and nov.cleanings == 0
     assert dec.nights == 3 and round(dec.income, 2) == 310 and dec.cleanings == 2 and dec.cleaning == 70
     assert round(dec.gross, 2) == 330          # 110 + 200 + a third of the channel fee (20)
-    # fee: 20 % of what guests paid (before the channel's commission), minus 20 % of the cleaning
-    assert round(nov.admin_fee, 2) == 52 and round(dec.admin_fee, 2) == round(0.2 * 330 - 0.2 * 70, 2)
+    # fee: 20 % of everything guests paid (before the channel's commission)
+    assert round(nov.admin_fee, 2) == 52 and round(dec.admin_fee, 2) == 66
     assert dec.expenses == 12.5
-    assert round(dec.net, 2) == round(310 - 70 - 52 - 12.5, 2)
+    assert round(dec.net, 2) == round(310 - 70 - 66 - 12.5, 2)
     assert round(dec.occupancy, 3) == round(3 / 31, 3)
     # per stay, the same rule
     r = dict(S.db.execute("SELECT * FROM owner_money WHERE id='R1'").fetchone())
     f = ow.stay_figures(r, ow.Terms(20, None))
-    assert round(f["fee"], 2) == round(0.2 * (390 - 30), 2) and round(f["gross"], 2) == 390
+    assert round(f["fee"], 2) == round(0.2 * 390, 2) and round(f["gross"], 2) == 390
     # a fixed cleaning price replaces the guest's cleaning fee
     ow.set_terms(S.db, "L1", 15, 25)
     dec = ow.months(S.db, {"L1": {"L1"}}, date(2026, 12, 1), 1, by_check_in=False)[0]
@@ -88,7 +88,7 @@ def test_money_goes_to_the_check_in_month_and_later_months_say_so():
     ow.set_terms(S.db, "L1", 20, None)
     nov, dec, jan = ow.months(S.db, {"L1": {"L1"}}, date(2026, 11, 1), 3)
     assert nov.income == 2440 and nov.stays == 1 and nov.cleaning == 40
-    assert round(nov.admin_fee, 2) == round(0.2 * (2440 - 40), 2)
+    assert round(nov.admin_fee, 2) == 488
     assert nov.nights == 11 and nov.forward_nights == 50 and round(nov.adr, 2) == round(2400 / 61, 2)
     assert dec.income == 0 and dec.admin_fee == 0 and dec.nights == 31 and dec.occupancy == 1
     assert dec.prior_nights == 31 and round(dec.prior_income) == round(2440 * 31 / 61)

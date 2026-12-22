@@ -195,7 +195,7 @@ class Store:
                 self.db.execute(f"ALTER TABLE jobs ADD COLUMN {name} {decl}")
                 if name == "finished_at":
                     self._backfill_times()
-        from . import chat, events, guide, inventory, notifs, overrides, owners, report, tasks, timeoff
+        from . import chat, events, guide, inventory, notifs, overrides, owners, report, sheets, tasks, timeoff
         overrides.setup(self.db)
         events.setup(self.db)
         tasks.setup(self.db)
@@ -204,6 +204,7 @@ class Store:
         guide.setup(self.db)
         inventory.setup(self.db)
         owners.setup(self.db)
+        sheets.setup(self.db)
         report.setup(self.db)
         timeoff.setup(self.db)
         # Every page query is bounded to a date window; these keep them fast as data grows.

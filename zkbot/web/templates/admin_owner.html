@@ -9,7 +9,7 @@
   {% if pin and saved != 'naujas' %}<span class="note">PIN: <code class="pin-sm">{{ pin }}</code></span>{% endif %}
 </div>
 <form method="post" class="panel scroll"><h2>Butai ir sąlygos</h2>
-  <p class="note">Administravimo mokestis skaičiuojamas nuo pajamų po kanalų komisinių ir valymo. Valymo kaina: jei tuščia, imamas svečio sumokėtas valymo mokestis iš Guesty.</p>
+  <p class="note">Administravimo mokestis skaičiuojamas nuo visos svečių sumokėtos sumos (prieš kanalų komisinius). Valymo kaina: jei tuščia, imamas svečio sumokėtas valymo mokestis iš Guesty.</p>
   <table><thead><tr><th></th><th>Butas</th><th>Administravimas, %</th><th>Valymo kaina, €</th><th></th></tr></thead>
   <tbody>{% for p in props %}<tr>
     <td><input type="checkbox" name="butai" value="{{ p.id }}" id="b-{{ loop.index }}" {% if p.on %}checked{% endif %}></td>

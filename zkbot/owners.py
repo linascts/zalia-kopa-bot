@@ -14,7 +14,7 @@ How a month is worked out (the same for every page and the export):
   Channel fees      = Airbnb / Booking.com commission (Guesty's host service fee)
   Income            = payout from the channel, taxes excluded            (= Gross - Channel fees)
   Cleaning          = fixed price per cleaning if set, else the guest's cleaning fee
-  Administration    = fee % of (Gross - Cleaning): before the channels take their commission
+  Administration    = fee % of Gross: before the channels take their commission
   Expenses          = entered by the team for that month
   Owner keeps       = Income - Cleaning - Administration - Expenses
 
@@ -30,7 +30,7 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-DEFAULT_FEE_PCT = 20.0
+DEFAULT_FEE_PCT = 15.0
 
 CATEGORIES = {
     "priemones": "Priemonės ir inventorius",
@@ -76,7 +76,7 @@ def setup(db: sqlite3.Connection) -> None:
         );
         CREATE TABLE IF NOT EXISTS owner_terms (
             listing_id TEXT PRIMARY KEY,
-            fee_pct REAL NOT NULL DEFAULT 20,
+            fee_pct REAL NOT NULL DEFAULT 15,
             cleaning_price REAL                        -- NULL: the guest's cleaning fee
         );
         CREATE TABLE IF NOT EXISTS owner_expenses (
@@ -109,6 +109,8 @@ def setup(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE owner_money ADD COLUMN pay TEXT NOT NULL DEFAULT ''")
     if "details" not in money_cols:   # invoice lines and payments, JSON
         db.execute("ALTER TABLE owner_money ADD COLUMN details TEXT NOT NULL DEFAULT ''")
+    if "guests" not in money_cols:    # how many people stay (0: Guesty didn't say)
+        db.execute("ALTER TABLE owner_money ADD COLUMN guests INTEGER NOT NULL DEFAULT 0")
     cols = {r[1] for r in db.execute("PRAGMA table_info(owner_bookings)")}
     for name in ("guesty_id", "guesty_error"):   # the owner reservation created in Guesty on approval
         if name not in cols:
@@ -126,18 +128,19 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
     for r in records:
         ids.add(r["id"])
         db.execute("""INSERT INTO owner_money (id, listing_id, check_in, check_out, nights, status, channel, currency,
-                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay, details)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay, details, guests)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                       ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, check_in=excluded.check_in,
                         check_out=excluded.check_out, nights=excluded.nights, status=excluded.status,
                         channel=excluded.channel, currency=excluded.currency, accommodation=excluded.accommodation,
                         cleaning_fee=excluded.cleaning_fee, payout=excluded.payout, channel_fee=excluded.channel_fee,
                         taxes=excluded.taxes, updated_at=excluded.updated_at, pay=excluded.pay,
-                        details=excluded.details""",
+                        details=excluded.details, guests=excluded.guests""",
                    (r["id"], r["listing_id"], r["check_in"], r["check_out"], r["nights"], r["status"], r["channel"],
                     r["currency"], r["accommodation"], r["cleaning_fee"], r["payout"], r["channel_fee"], r["taxes"],
                     now.isoformat(timespec="seconds"), r.get("pay") or "",
-                    json.dumps(r["details"], ensure_ascii=False) if r.get("details") else ""))
+                    json.dumps(r["details"], ensure_ascii=False) if r.get("details") else "",
+                    r.get("guests") or 0))
     stale = [row[0] for row in db.execute("SELECT id FROM owner_money WHERE check_out >= ? AND check_out <= ?",
                                           (checkout_from.isoformat(), checkout_to.isoformat())) if row[0] not in ids]
     db.executemany("DELETE FROM owner_money WHERE id=?", [(i,) for i in stale])
@@ -395,7 +398,7 @@ def stay_figures(r, t: "Terms", no_cleaning: bool = False) -> dict:
     income = r["payout"] - r["taxes"]
     gross = income + r["channel_fee"]
     cleaning = 0.0 if no_cleaning else t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
-    fee = max(t.fee_pct / 100 * (gross - cleaning), 0.0)
+    fee = max(t.fee_pct / 100 * gross, 0.0)
     return {"gross": gross, "channel_fee": r["channel_fee"], "income": income, "cleaning": cleaning, "fee": fee,
             "net": income - cleaning - fee}
 
@@ -494,7 +497,6 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
             if r["id"] not in no_cleaning:
                 m.cleanings += 1
                 m.cleaning += cleaning
-                m.admin_fee -= t.fee_pct / 100 * cleaning
     # expenses
     for r in db.execute(f"""SELECT listing_id, day, amount FROM owner_expenses WHERE listing_id IN ({marks})
                             AND day >= ? AND day < ?""", (*canon, lo.isoformat(), hi.isoformat())):

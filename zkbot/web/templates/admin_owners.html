@@ -5,6 +5,7 @@
 <div class="bar">
   <a class="btn primary" href="/admin/islaidos">{{ icon("wallet") }}&nbsp;Kitos išlaidos (įvesti)</a>
   <a class="btn{% if pending %} primary{% endif %}" href="/admin/savininkai/rezervacijos">{{ icon("calendar") }}&nbsp;Savininkų rezervacijos{% if pending %} <span class="badge">{{ pending }}</span>{% endif %}</a>
+  <a class="btn" href="/admin/savininkai/lenteles">{{ icon("note") }}&nbsp;Google lentelės</a>
   <span class="note">Pinigai iš Guesty {% if synced %}atnaujinti {{ synced }}{% else %}dar negauti (atsinaujins per kelias minutes po paleidimo){% endif %}.</span>
   {% if pay_counts %}<span class="note">Mokėjimo būdai per 12 mėn.: {% for name, n in pay_counts %}{{ name|lower }} {{ n }}{{ ", " if not loop.last }}{% endfor %}.</span>{% endif %}
 </div>

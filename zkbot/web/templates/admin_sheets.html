@@ -1,0 +1,55 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a href="/admin/savininkai">‹ Savininkai</a></p>
+<h1>Google lentelės savininkams</h1>
+<p class="note" style="margin-top:-8px">Kiekvienam savininkui jūsų Google Drive sukuriamas aplankas, jame po lentelę kiekvieniems metams, o lentelėje po skirtuką kiekvienam butui. Programėlė jas pildo pati.</p>
+{% if klaida %}<div class="panel" style="border:2px solid var(--red)"><b>Neprijungta.</b>
+  {% if klaida == 'adresas' %}Adresas turi prasidėti „https://script.google.com/macros/s/“ ir baigtis „/exec“.
+  {% elif klaida == 'versija' %}Įklijuotas senas scenarijus. Nukopijuokite jį iš naujo, tada „Deploy → Manage deployments → Edit → New version“.
+  {% else %}{{ klaida }}{% endif %}</div>{% endif %}
+{% if ok %}<div class="panel" style="border:2px solid var(--green)"><b>{{ {"prijungta": "Prijungta.", "pildoma": "Pradėta pildyti.", "prieiga": "Prieiga išsaugota."}.get(ok, "Išsaugota.") }}</b> <span class="note">Lentelės atsinaujins per kelias minutes, tada perkraukite šį puslapį.</span></div>{% endif %}
+{% if error and url %}<div class="panel" style="border:2px solid var(--red)"><b>Ne viskas užpildyta.</b> <span class="note">{{ error }}</span></div>{% endif %}
+
+{% if url %}
+<div class="bar">
+  <form method="post" action="/admin/savininkai/lenteles/atnaujinti"><button class="btn primary">{{ icon("refresh") }}&nbsp;Atnaujinti dabar</button></form>
+  {% if root %}<a class="btn" href="{{ root }}" target="_blank" rel="noopener">Atidaryti aplanką Google Drive</a>{% endif %}
+  <span class="note">{% if synced %}Tikrinta {{ synced }}.{% endif %} Nauji Guesty duomenys ateina kas 4 valandas.</span>
+</div>
+<div class="panel scroll"><h2>Savininkai</h2><table class="stack">
+  <thead><tr><th>Savininkas</th><th>Lentelės</th><th>Ar savininkas mato nuorodas</th></tr></thead>
+  <tbody>{% for r in people %}<tr>
+    <td><a href="/admin/savininkai/{{ r.o.id }}"><b>{{ r.o.name }}</b></a></td>
+    <td>{% if r.links %}{% for y, href in r.links.files %}<a href="{{ href }}" target="_blank" rel="noopener">{{ y }}</a>{{ " · " if not loop.last }}{% endfor %}{% elif not r.n %}<span class="note">butai nepriskirti</span>{% else %}<span class="note">dar nėra</span>{% endif %}</td>
+    <td><form method="post" action="/admin/savininkai/lenteles/prieiga/{{ r.o.id }}" class="bar" style="margin:0">
+      <select name="access" aria-label="Prieiga: {{ r.o.name }}">{% for k, label in ACCESS.items() %}<option value="{{ k }}" {% if k == r.access %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <button class="btn">Išsaugoti</button></form></td>
+  </tr>{% else %}<tr><td colspan="3">Savininkų dar nėra.</td></tr>{% endfor %}</tbody></table></div>
+<div class="panel"><h2>Kaip pildoma</h2>
+  <p>Stulpelis <b>Komentarai</b> yra jūsų: ką ten parašysite (ir prie mėnesio sumos, pvz., „Atsiskaityta“), programėlė paliks. Paliks ir ranka pridėtas eilutes. Kitus stulpelius ji perrašo.</p>
+  <p><b>Išlaidos</b>: prie užsakymo tai platformos komisinis (Booking, Airbnb), o atskiros eilutės ateina iš <a href="/admin/islaidos">Kitų išlaidų</a>. Atšauktas užsakymas iš lentelės dingsta.</p>
+  <p class="note">Jei butą iš savininko atimate, jo skirtukas lieka toks, koks buvo. Ištrinkite jį lentelėje, jei savininkas jo matyti nebeturi.</p></div>
+{% endif %}
+
+<details class="panel" {% if not url %}open{% endif %}><summary><b>{{ "Prijungti iš naujo arba atjungti" if url else "Prijungti Google (vieną kartą, kompiuteryje)" }}</b></summary>
+  <ol>
+    <li>Prisijunkite prie tos Google paskyros, kurioje turi būti lentelės, ir atidarykite <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">naują Apps Script projektą</a>.</li>
+    <li>Ištrinkite, kas ten parašyta, įklijuokite šį scenarijų ir išsaugokite (Ctrl+S arba ⌘S).<br>
+      <button type="button" class="btn primary" id="copy-gs">Kopijuoti scenarijų</button>
+      <textarea id="gs" readonly rows="6" style="width:100%;margin-top:8px;font:13px/1.4 monospace" aria-label="Scenarijus">{{ script }}</textarea></li>
+    <li>Spauskite <b>Deploy → New deployment</b>, prie „Select type“ pasirinkite <b>Web app</b>. „Execute as“: <b>Me</b>, „Who has access“: <b>Anyone</b>. Spauskite <b>Deploy</b>.</li>
+    <li>Google paprašys leidimų: <b>Authorize access</b>, pasirinkite paskyrą. Pamatysite įspėjimą „Google hasn’t verified this app“, nes scenarijus yra jūsų pačių: <b>Advanced → Go to … (unsafe) → Allow</b>.</li>
+    <li>Nukopijuokite <b>Web app URL</b> ir įklijuokite čia:
+      <form method="post" action="/admin/savininkai/lenteles" class="bar"><input type="url" name="url" value="{{ url }}" placeholder="https://script.google.com/macros/s/…/exec" required style="flex:1;min-width:240px">
+      <button class="btn primary">Prijungti</button></form></li>
+  </ol>
+  <p class="note">Scenarijuje yra slaptas raktas, todėl niekam jo nesiųskite. „Anyone“ reiškia, kad programėlė gali jį pasiekti. Be rakto jis nieko nedaro.</p>
+  {% if url %}<form method="post" action="/admin/savininkai/lenteles/atjungti"><button class="btn">Atjungti (lentelės lieka Drive)</button></form>{% endif %}
+</details>
+<script>
+document.getElementById("copy-gs").addEventListener("click", async (e) => {
+  const t = document.getElementById("gs");
+  try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand("copy"); }
+  e.target.textContent = "Nukopijuota";
+});
+</script>
+{% endblock %}

@@ -273,3 +273,12 @@
 .os-more[open] summary::after { transform: rotate(90deg); }
 .os-sub { margin: 8px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--soft); }
 .os-more .os-grid { margin-top: 2px; }
+
+/* links to the owner's Google Sheets */
+.own-sheets h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 19px; }
+.own-sheets h3 svg { width: 22px; height: 22px; color: var(--green2); }
+.own-sheets-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-sheets-row a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border-radius: 99px;
+  background: var(--green); color: #fff; font-weight: 700; text-decoration: none; }
+.own-sheets-row a.alt { background: var(--green-soft); color: var(--ink); }
+.own-sheets p { margin: 10px 0 0; }

@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi.responses import RedirectResponse
 
-from .. import events, notifs, webpush
+from .. import events, notifs, sheets, webpush
 from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
@@ -132,6 +132,23 @@ class Scheduler(threading.Thread):
             log.exception("Owner money sync failed")
             store.set_meta("owner_money_error", str(e)[:200])
 
+    def fill_sheets(self, force: bool = False) -> threading.Thread | None:
+        """The owners' Google Sheets, in the background (Google is slow). Files with nothing new are skipped."""
+        def work():
+            store = Store(self.store_path)
+            url = sheets.script_url(store)
+            if not url:
+                return
+            try:
+                n = sheets.sync(store, sheets.Script(url, sheets.secret(store)), datetime.now(TZ), force)
+                log.info("Sheets: %d files written", n)
+            except Exception as e:
+                log.exception("Sheets sync failed")
+                store.set_meta("sheets_error", str(e)[:300])
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        return t
+
     def do_sync(self, store: Store, now: datetime) -> None:
         today = now.date()
         start = datetime.combine(today, dtime(0), tzinfo=TZ)
@@ -164,6 +181,7 @@ class Scheduler(threading.Thread):
             if wide:
                 self.next_wide = time.monotonic() + WIDE_SYNC_EVERY
             self.sync_owner_money(store, now)
+            self.fill_sheets()
             store.set_meta("last_sync", now.strftime("%Y-%m-%d %H:%M"))
             store.set_meta("last_sync_error", "")
             log.info("Sync: %d new, %d changed, %d cancelled", len(r.new), len(r.changed), len(r.cancelled))
@@ -189,6 +207,7 @@ def build(settings: Settings, fetch, *, admin_password: str, vapid_subject: str,
               vapid.public_key_b64, pusher, scheduler.request_sync, secure_cookies=secure_cookies)
     ctx.guesty_writer = getattr(fetch, "owner_stays", None)
     ctx.check_events = scheduler.check_events
+    ctx.sheets_now = lambda: scheduler.fill_sheets(force=True)
     app = create_app(ctx)
 
     # One address for everyone: push subscriptions and the home-screen app belong to a
