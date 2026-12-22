@@ -12,7 +12,7 @@ dev = ["pytest>=8"]
 include = ["zkbot*"]
 
 [tool.setuptools.package-data]
-"zkbot.web" = ["templates/*.html", "static/*"]
+"zkbot.web" = ["templates/*.html", "static/*", "apps_script.gs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

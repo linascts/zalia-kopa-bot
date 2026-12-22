@@ -1,0 +1,172 @@
+"""Owners' Google Sheets: what is written, what people wrote is kept, and the pages around it."""
+from datetime import date
+
+import httpx
+import pytest
+
+from tests.test_owners import rec
+from tests.test_web import NOW, env, login  # noqa: F401
+
+from zkbot import owners as ow
+from zkbot import sheets as sh
+from zkbot.guesty import money_record
+
+
+class FakeGoogle:
+    """Plays the Apps Script: files are {id: {tab key: rows}}."""
+
+    def __init__(self):
+        self.files, self.calls, self.typing, self.kinds = {}, [], 0, {}
+
+    def __call__(self, op, **q):
+        self.calls.append((op, q))
+        if op == "ping":
+            return {"version": sh.SCRIPT_VERSION}
+        if op == "share":
+            return {"ok": True}
+        if op == "open":
+            fid = q["file"] or f"F{q['owner']}-{q['year']}"
+            f = self.files.setdefault(fid, {})
+            for t in q["tabs"]:
+                f.setdefault(t["key"], [])
+            return {"root": "ROOT", "folder": f"D{q['owner']}", "file": fid,
+                    "tabs": {t["key"]: {"rows": [list(r) for r in f[t["key"]]], "digest": str(f[t["key"]])} for t in q["tabs"]}}
+        if self.typing:
+            self.typing -= 1
+            return {"changed": True}
+        for t in q["tabs"]:
+            assert t["digest"] == str(self.files[q["file"]][t["key"]])
+            assert len(t["values"]) == len(t["kinds"]) and all(len(r) == sh.COLS for r in t["values"])
+            self.files[q["file"]][t["key"]] = [list(r) for r in t["values"]]
+            self.kinds[t["key"]] = t["kinds"]
+        return {"ok": True}
+
+    def names(self):
+        return [c[0] for c in self.calls]
+
+
+@pytest.fixture
+def filled(env):
+    c, store, _ = env
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius")])
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
+    pid = int(r.headers["location"].split("/")[-1].split("?")[0])
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1", "L2"], "fee-L1": "15", "valymas-L1": "50", "fee-L2": "15"})
+    stay = dict(rec("R1", "L1", "2027-01-14", "2027-01-16", 186, channel_fee=23, channel="Booking.com"), guests=6, pay="platforma")
+    late = rec("R2", "L1", "2027-01-30", "2027-02-02", 300, channel="manual")
+    late["details"] = {"payments": [{"kind": "pavedimas", "amount": 300, "date": "2026-12-20"}]}
+    ow.save_money(store.db, [stay, late, rec("R3", "L1", "2026-12-28", "2027-01-02", 400), rec("R4", "L1", "2027-03-05", "2027-03-06", 100)],
+                  date(2026, 1, 1), date(2027, 12, 31), NOW)
+    ow.add_expense(store.db, "L1", date(2027, 1, 20), "priemones", "=kempinėlės", 3, None, NOW)
+    return c, store, pid, FakeGoogle()
+
+
+def test_a_file_per_year_and_a_tab_per_apartment(filled):
+    c, store, pid, g = filled
+    assert sh.sync(store, g, NOW) == 2
+    assert set(g.files) == {f"F{pid}-2026", f"F{pid}-2027"}
+    assert set(g.files[f"F{pid}-2027"]) == {"L1", "L2"}
+    rows = g.files[f"F{pid}-2027"]["L1"]
+    assert g.kinds["L1"] == ["h", "r", "x", "r", "t", "", "r", "t"]
+    assert rows[0][3:8] == ["Pajamos (prieš OTA)", "Administravimas (15 %)", "Valymo kaina", "Išlaidos", "Liko"]
+    # 186 paid out + 23 commission: 15 % of 209, the fixed cleaning, the commission as an expense
+    assert rows[1][:8] == [sh.serial(date(2027, 1, 14)), sh.serial(date(2027, 1, 16)), 6, 209, 31.35, 50, 23, "=D2-E2-F2-G2"]
+    assert rows[1][8:10] == ["Per platformą", "Booking.com"] and rows[1][12] == "g:R1"
+    assert rows[2][6] == 3 and rows[2][10] == " =kempinėlės"          # never a formula
+    assert rows[3][8].startswith("Bankiniu pavedimu 12-20: 300")       # January's, though it ends in February
+    assert rows[4][0] == "Sausis iš viso" and rows[4][3:8] == [f"=SUM({x}2:{x}4)" for x in "DEFGH"]
+    assert rows[7][3] == "=SUM(D7:D7)"
+    # the same total as the owner's statement in the app
+    m = ow.months(store.db, {"L1": {"L1"}}, date(2027, 1, 1), 1)[0]
+    d, e, f, x = (sum(r[i] for r in rows[1:4] if r[i] != "") for i in range(3, 7))
+    assert round(d - e - f - x, 2) == round(m.net, 2)
+
+
+def test_only_changes_are_written_and_what_people_wrote_stays(filled):
+    c, store, pid, g = filled
+    sh.sync(store, g, NOW)
+    n = len(g.calls)
+    assert sh.sync(store, g, NOW) == 0 and len(g.calls) == n
+    rows = g.files[f"F{pid}-2027"]["L1"]
+    rows[1][10], rows[4][10] = "atsivežė šunį", "Atsiskaityta 02-03"
+    rows.insert(2, ["2027-01-18", "2027-01-19", 2, 80, 12, 50, "", 18, "grynais", "", "pažįstami", "", ""])
+    ow.save_money(store.db, [dict(rec("R1", "L1", "2027-01-14", "2027-01-17", 280, channel="Booking.com"))],
+                  date(2027, 1, 1), date(2027, 1, 31), NOW)
+    assert sh.sync(store, g, NOW) == 1                     # only 2027 changed
+    rows = g.files[f"F{pid}-2027"]["L1"]
+    assert rows[1][3] == 280 and rows[1][10] == "atsivežė šunį"
+    assert g.kinds["L1"][:5] == ["h", "r", "m", "x", "r"]   # the row typed by hand, in its place
+    assert rows[2][:5] == [sh.serial(date(2027, 1, 18)), sh.serial(date(2027, 1, 19)), 2, 80, 12] and rows[2][10] == "pažįstami"
+    assert rows[2][7] == "=D3-E3-F3-G3"
+    total = next(r for r in rows if r[12] == "t:1")
+    assert total[10] == "Atsiskaityta 02-03" and total[3] == "=SUM(D2:D5)"
+    # a cancelled booking disappears
+    ow.save_money(store.db, [], date(2027, 1, 1), date(2027, 1, 31), NOW)
+    sh.sync(store, g, NOW)
+    assert not any(r[12] == "g:R1" for r in g.files[f"F{pid}-2027"]["L1"])
+
+
+def test_a_file_being_typed_in_is_read_again_and_one_failure_does_not_stop_the_rest(filled):
+    c, store, pid, g = filled
+    g.typing = 1
+    assert sh.sync(store, g, NOW) == 2 and g.names().count("open") == 3
+    assert not store.meta("sheets_error")
+    g.typing = 3   # the first file stays busy all three times; the second is still written
+    assert sh.sync(store, g, NOW, force=True) == 1
+    assert "2026" in store.meta("sheets_error")
+
+
+def test_owner_sees_links_only_when_allowed(filled):
+    c, store, pid, g = filled
+    sh.sync(store, g, NOW)
+    page = c.get(f"/admin/savininkai/{pid}").text
+    pin = page.split('class="pin-sm">')[1].split("<")[0]
+    assert "docs.google.com" in c.get(f"/savininkas/rezervacijos?kaip={pid}").text      # an administrator previews
+    c.get("/atsijungti")
+    login(c, pin)
+    assert "docs.google.com" not in c.get("/savininkas/rezervacijos").text
+    assert c.get("/admin/savininkai/lenteles", follow_redirects=False).status_code in (303, 401, 404)
+    sh.set_access(store.db, pid, "link")
+    sh.sync(store, g, NOW)
+    assert g.calls[-1] == ("share", {"folder": f"D{pid}", "link": True})
+    page = c.get("/savininkas/rezervacijos").text
+    assert f"spreadsheets/d/F{pid}-2027/edit" in page and "2027 m." in page and "Visos lentelės" in page
+    sh.set_access(store.db, pid, "")
+    sh.sync(store, g, NOW)
+    assert g.calls[-1] == ("share", {"folder": f"D{pid}", "link": False})
+    n = len(g.calls)
+    sh.sync(store, g, NOW)
+    assert len(g.calls) == n
+
+
+def test_connecting(env):
+    c, store, _ = env
+    assert "lenteles" not in c.get("/admin/savininkai/lenteles", follow_redirects=False).text
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    page = c.get("/admin/savininkai/lenteles").text
+    key = store.meta("sheets_secret")
+    assert len(key) > 30 and f"const KEY = &#39;{key}&#39;" in page and "__KEY__" not in page
+    for bad in ("http://localhost/exec", "https://script.google.com.evil.lt/macros/s/A/exec",
+                "https://script.google.com/macros/s/A/dev"):
+        r = c.post("/admin/savininkai/lenteles", data={"url": bad}, follow_redirects=False)
+        assert r.headers["location"].endswith("klaida=adresas")
+    assert not store.meta("sheets_url")
+
+
+def test_script_errors_are_explained():
+    def client(resp):
+        return httpx.Client(transport=httpx.MockTransport(lambda req: resp), follow_redirects=True)
+    url = "https://script.google.com/macros/s/A/exec"
+    with pytest.raises(sh.SheetsError, match="Anyone"):
+        sh.Script(url, "K", client(httpx.Response(200, text="<html>login</html>")))("ping")
+    with pytest.raises(sh.SheetsError, match="raktas"):
+        sh.Script(url, "K", client(httpx.Response(200, json={"error": "Neteisingas raktas"})))("ping")
+    assert sh.Script(url, "K", client(httpx.Response(200, json={"version": 1})))("ping") == {"version": 1}
+
+
+def test_guests_come_with_the_money():
+    base = {"_id": "R", "listingId": "L", "checkInDateLocalized": "2027-01-01", "checkOutDateLocalized": "2027-01-02"}
+    assert money_record({**base, "guestsCount": 4})["guests"] == 4
+    assert money_record({**base, "numberOfGuests": {"numberOfAdults": 2, "numberOfChildren": 1}})["guests"] == 3
+    assert money_record(base)["guests"] == 0

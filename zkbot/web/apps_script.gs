@@ -1,0 +1,172 @@
+/**
+ * Žalia Kopa: savininkų lentelės.
+ *
+ * Šis scenarijus veikia jūsų Google paskyroje ir pildo savininkų lenteles pagal programėlės
+ * (darbai.zaliakopa.lt) nurodymus. Jis liečia tik aplanką „Žalia Kopa – savininkų lentelės“.
+ * KEY yra slaptas raktas: be jo scenarijus nieko nedaro. Niekam jo nesiųskite.
+ */
+const KEY = '__KEY__';
+const VERSION = 1;
+const COLS = 13;
+const TAG = 'zkbot';
+const LOOK = {
+  h: { bg: ['#d9d9d9', '#d9d9d9', '#d9d9d9', '#d9d9d9', '#93c47d', '#ffe599', '#f6b26b', '#9fc5e8', '#b6d7a8', '#d9d9d9', '#d9d9d9', '#d9d9d9', '#d9d9d9'], bold: true },
+  r: { bg: ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#d9ead3', '#fff2cc', '#fce5cd', '#ffffff', '#eef6ea', '#ffffff', '#ffffff', '#ffffff', '#ffffff'] },
+  x: { bg: ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#fce5cd', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'] },
+  m: { bg: Array(COLS).fill('#f3f3f3') },
+  t: { bg: Array(COLS).fill('#cfe2f3'), bold: true },
+  '': { bg: Array(COLS).fill('#ffffff') },
+};
+const FORMATS = ['yyyy-mm-dd', 'yyyy-mm-dd', '0', '#,##0.00 "€"', '#,##0.00 "€"', '#,##0.00 "€"', '#,##0.00 "€"',
+  '#,##0.00 "€"', '@', '@', '@', 'yyyy-mm-dd hh:mm', '@'];
+const WIDTHS = [150, 105, 80, 110, 130, 100, 90, 100, 230, 120, 260, 140, 60];
+
+/** Paleiskite vieną kartą redaktoriuje („Run“), kad Google paprašytų leidimų. */
+function leidimai() {
+  DriveApp.getRootFolder().getName();
+  SpreadsheetApp.getActive();
+  Logger.log('Leidimai suteikti.');
+}
+
+function doPost(e) {
+  let out;
+  const lock = LockService.getScriptLock();
+  try {
+    const q = JSON.parse(e.postData.contents);
+    if (q.key !== KEY) throw new Error('Neteisingas raktas: įklijuokite naujausią scenarijų iš programėlės.');
+    lock.waitLock(60000);
+    out = { ping: ping_, open: open_, write: write_, share: share_ }[q.op](q);
+  } catch (err) {
+    out = { error: String((err && err.message) || err) };
+  } finally {
+    lock.releaseLock();
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function ping_() {
+  DriveApp.getRootFolder().getName();
+  return { version: VERSION };
+}
+
+/** The item with this ID, unless it is gone or in the trash; else one of ours with this tag; else null. */
+function find_(id, getById, candidates, tag) {
+  if (id) {
+    try {
+      const x = getById(id);
+      if (!x.isTrashed()) return x;
+    } catch (err) { /* deleted for good */ }
+  }
+  while (candidates.hasNext()) {
+    const x = candidates.next();
+    if (!x.isTrashed() && x.getDescription() === tag) return x;
+  }
+  return null;
+}
+
+function open_(q) {
+  let tag = TAG + ':root';
+  let root = find_(q.root, (id) => DriveApp.getFolderById(id), DriveApp.getFoldersByName(q.rootName), tag);
+  if (!root) root = DriveApp.createFolder(q.rootName).setDescription(tag);
+
+  tag = TAG + ':' + q.owner;
+  let folder = find_(q.folder, (id) => DriveApp.getFolderById(id), root.getFolders(), tag);
+  if (!folder) folder = root.createFolder(q.folderName).setDescription(tag);
+  if (folder.getName() !== q.folderName) folder.setName(q.folderName);
+
+  tag = TAG + ':' + q.owner + ':' + q.year;
+  let file = find_(q.file, (id) => DriveApp.getFileById(id), folder.getFiles(), tag);
+  let book;
+  if (file) {
+    book = SpreadsheetApp.openById(file.getId());
+  } else {
+    book = SpreadsheetApp.create(q.fileName);
+    book.setSpreadsheetLocale('lt_LT');
+    book.setSpreadsheetTimeZone('Europe/Vilnius');
+    file = DriveApp.getFileById(book.getId());
+    file.moveTo(folder);
+    file.setDescription(tag);
+  }
+  if (file.getName() !== q.fileName) file.setName(q.fileName);
+
+  const mine = tabs_(book);
+  const tabs = {};
+  q.tabs.forEach((t) => {
+    if (!mine[t.key]) mine[t.key] = newTab_(book, t);
+    const rows = read_(mine[t.key], book.getSpreadsheetTimeZone());
+    tabs[t.key] = { rows: rows, digest: digest_(rows) };
+  });
+  const blank = book.getSheets().filter((s) => !key_(s) && s.getLastRow() === 0);
+  if (blank.length && book.getSheets().length > blank.length) blank.forEach((s) => book.deleteSheet(s));
+  return { root: root.getId(), folder: folder.getId(), file: book.getId(), tabs: tabs };
+}
+
+function key_(sheet) {
+  const m = sheet.getDeveloperMetadata().filter((x) => x.getKey() === TAG);
+  return m.length ? m[0].getValue() : '';
+}
+
+function tabs_(book) {
+  const out = {};
+  book.getSheets().forEach((s) => { const k = key_(s); if (k && !out[k]) out[k] = s; });
+  return out;
+}
+
+function newTab_(book, t) {
+  let title = t.title;
+  for (let i = 2; book.getSheetByName(title); i++) title = t.title + ' (' + i + ')';
+  const s = book.insertSheet(title, book.getSheets().length);
+  s.addDeveloperMetadata(TAG, t.key);
+  if (s.getMaxColumns() > COLS) s.deleteColumns(COLS + 1, s.getMaxColumns() - COLS);
+  s.setFrozenRows(1);
+  WIDTHS.forEach((w, i) => s.setColumnWidth(i + 1, w));
+  s.hideColumns(COLS);
+  // A reminder, not a lock: people may still write anywhere, after a warning.
+  s.getRange('A:J').protect().setDescription('Pildo programėlė').setWarningOnly(true);
+  return s;
+}
+
+function read_(sheet, tz) {
+  const last = sheet.getLastRow();
+  if (!last) return [];
+  return sheet.getRange(1, 1, last, COLS).getValues().map((row) => row.map((v) =>
+    v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : v));
+}
+
+function digest_(rows) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(rows),
+    Utilities.Charset.UTF_8));
+}
+
+function write_(q) {
+  const book = SpreadsheetApp.openById(q.file);
+  const mine = tabs_(book);
+  const tz = book.getSpreadsheetTimeZone();
+  if (q.tabs.some((t) => !mine[t.key] || digest_(read_(mine[t.key], tz)) !== t.digest)) return { changed: true };
+  q.tabs.forEach((t) => {
+    const s = mine[t.key];
+    const n = t.values.length;
+    const old = s.getLastRow();
+    if (s.getMaxRows() < n) s.insertRowsAfter(s.getMaxRows(), n - s.getMaxRows());
+    const look = t.kinds.map((k) => LOOK[k]);
+    const area = s.getRange(1, 1, n, COLS);
+    // Formats first: text columns must not turn "01-14" into a date.
+    area.setNumberFormats(t.kinds.map((k) => (k === 'h' ? Array(COLS).fill('@') : FORMATS)));
+    area.setValues(t.values);
+    area.setBackgrounds(look.map((x) => x.bg));
+    area.setFontWeights(look.map((x) => Array(COLS).fill(x.bold ? 'bold' : 'normal')));
+    area.setVerticalAlignment('middle');
+    s.getRange(1, 1, 1, COLS).setWrap(true);
+    s.getRange(1, 9, n, 3).setWrap(true);
+    if (old > n) s.getRange(n + 1, 1, old - n, COLS).clear();
+  });
+  SpreadsheetApp.flush();
+  return { ok: true };
+}
+
+function share_(q) {
+  const folder = DriveApp.getFolderById(q.folder);
+  if (q.link) folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  else folder.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.EDIT); // only people added by hand
+  return { ok: true };
+}

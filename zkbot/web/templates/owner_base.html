@@ -67,6 +67,7 @@
   <div class="sheet-card"><a href="#" class="sheet-x" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
     <div class="own-profile"><span class="own-me big">{{ initials(owner.name) }}</span><div><b>{{ owner.name }}</b><small>{{ "Savininkas ir administratorius" if can_admin else "Savininkas" }} · {{ aps|length }} {{ "butas" if aps|length == 1 else "butai" if aps|length < 10 else "butų" }}</small></div></div>
     <p class="muted small">Klausimų dėl butų, sąskaitų ar rezervacijų? Parašykite administracijai per užduotis arba skambinkite.</p>
+    {% if sheet_links %}<a class="big light" href="{{ sheet_links.folder }}" target="_blank" rel="noopener">{{ icon("note") }} Užsakymų lentelės (Google Sheets)</a>{% endif %}
     {% if can_admin %}<a class="big" href="/perjungti/valdymas">{{ icon("menu") }} Atidaryti valdymą</a>{% endif %}
     {% if can_work %}<a class="big" href="/">{{ icon("wrench") }} Mano darbai</a>{% endif %}
     {% if not preview %}<a class="big light" href="/atsijungti" data-logout>{{ icon("logout") }} Atsijungti</a>{% endif %}

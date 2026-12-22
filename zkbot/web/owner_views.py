@@ -6,7 +6,8 @@
 * Užduotys: tasks the team gave the owner (only those).
 
 The admin side: owners and their terms (/admin/savininkai), the owners' own stays
-(/admin/savininkai/rezervacijos) and other expenses (/admin/islaidos).
+(/admin/savininkai/rezervacijos), other expenses (/admin/islaidos) and the owners' Google Sheets
+(/admin/savininkai/lenteles).
 An administrator can open any owner's pages to see exactly what the owner sees.
 """
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
@@ -22,6 +24,7 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from .. import owners as ow
+from .. import sheets
 from .. import tasks as tk
 
 OWNER = "savininkas"
@@ -201,6 +204,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                       n_sel=len(chosen(aps, butas)),
                       eur=ow.eur, eur0=ow.eur0, n0=lambda v: ow.eur0(v)[:-2], pct=ow.pct, month_title=month_title, plural=plural,
                       MONTHS_NOM=MONTHS_NOM, request_path=request.url.path, WD=tk.WD, day_text=day_text,
+                      sheet_links=sheets.links(S.db, p["id"], any_access=preview or h.is_admin(request)),
                       task_n=sum(1 for x in tk.listing(S.db, assignee_id=p["id"], open_only=True)), **kw)
         if remember and not preview:
             resp.set_cookie(APT_COOKIE, butas, max_age=365 * 24 * 3600, httponly=True, samesite="lax",
@@ -620,6 +624,66 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         S.db.execute("UPDATE cleaners SET roles=?, see_team=0 WHERE id=?", (OWNER, pid))
         S.db.commit()
         return RedirectResponse(f"/admin/savininkai/{pid}?issaugota=naujas", status_code=303)
+
+    # ---- admin: the owners' Google Sheets (before /{pid}, which would catch the address) -------
+    @app.get("/admin/savininkai/lenteles")
+    def admin_sheets(request: Request, ok: str = "", klaida: str = ""):
+        h.admin_guard(request)
+        script = (Path(__file__).parent / "apps_script.gs").read_text().replace("__KEY__", sheets.secret(S))
+        access = {r["person_id"]: r["access"] for r in S.db.execute("SELECT * FROM sheet_folders")}
+        people = [{"o": o, "n": len(ow.owner_listings(S.db, o["id"])), "access": access.get(o["id"], ""),
+                   "links": sheets.links(S.db, o["id"], any_access=True)}
+                  for o in S.cleaners(include_inactive=True) if is_owner(o)]
+        root = S.meta("sheets_root")
+        return render("admin_sheets.html", page="owners", url=sheets.script_url(S), script=script, people=people,
+                      ACCESS=sheets.ACCESS, synced=S.meta("sheets_sync"), error=S.meta("sheets_error"), ok=ok,
+                      klaida=klaida, root=f"https://drive.google.com/drive/folders/{root}" if root else "")
+
+    @app.post("/admin/savininkai/lenteles")
+    def admin_sheets_connect(request: Request, url: str = Form("")):
+        """Connect the script (checked with a ping first)."""
+        h.admin_guard(request)
+        back = "/admin/savininkai/lenteles"
+        url = url.strip()
+        if not sheets.URL_RE.fullmatch(url):   # nothing else is ever called
+            return RedirectResponse(back + "?klaida=adresas", status_code=303)
+        try:
+            version = ctx.sheets_script(url, sheets.secret(S))("ping").get("version")
+        except sheets.SheetsError as e:
+            return RedirectResponse(back + "?" + urlencode({"klaida": str(e)}), status_code=303)
+        if version != sheets.SCRIPT_VERSION:
+            return RedirectResponse(back + "?klaida=versija", status_code=303)
+        S.set_meta("sheets_url", url)
+        S.set_meta("sheets_error", "")
+        S.log(None, None, "savininkų Google lentelės prijungtos")
+        ctx.sheets_now()
+        return RedirectResponse(back + "?ok=prijungta", status_code=303)
+
+    @app.post("/admin/savininkai/lenteles/atnaujinti")
+    def admin_sheets_now(request: Request):
+        h.admin_guard(request)
+        ctx.sheets_now()
+        return RedirectResponse("/admin/savininkai/lenteles?ok=pildoma", status_code=303)
+
+    @app.post("/admin/savininkai/lenteles/atjungti")
+    def admin_sheets_disconnect(request: Request):
+        """Stop filling. The files stay in Google Drive as they are; a new key makes the old script useless."""
+        h.admin_guard(request)
+        S.set_meta("sheets_url", "")
+        S.set_meta("sheets_secret", "")
+        S.set_meta("sheets_error", "")
+        S.log(None, None, "savininkų Google lentelės atjungtos")
+        return RedirectResponse("/admin/savininkai/lenteles", status_code=303)
+
+    @app.post("/admin/savininkai/lenteles/prieiga/{pid}")
+    def admin_sheets_access(request: Request, pid: int, access: str = Form("")):
+        h.admin_guard(request)
+        if not is_owner(S.cleaner(pid)) or access not in sheets.ACCESS:
+            raise HTTPException(404)
+        sheets.set_access(S.db, pid, access)
+        S.log(None, None, f"savininko {pid} lentelių prieiga: {access or 'nerodoma'}")
+        ctx.sheets_now()
+        return RedirectResponse("/admin/savininkai/lenteles?ok=prieiga", status_code=303)
 
     @app.get("/admin/savininkai/{pid}")
     def admin_owner(request: Request, pid: int, issaugota: str = ""):

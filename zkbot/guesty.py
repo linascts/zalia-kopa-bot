@@ -318,6 +318,8 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
         "currency": str(m.get("currency") or "EUR"),
         "accommodation": _num(acc), "cleaning_fee": _num(m.get("fareCleaning")),
         "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": _num(m.get("totalTaxes")),
+        "guests": int(_num(r.get("guestsCount"))) or sum(
+            _count(r, k) for k in ("numberOfAdults", "numberOfChildren", "numberOfInfants")),
         "pay": payment_kind(r),
         "details": money_details(r),
     }

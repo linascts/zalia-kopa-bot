@@ -34,6 +34,7 @@ from . import icons
 from . import owner_views
 from types import SimpleNamespace
 from .. import report
+from .. import sheets
 from .. import timeoff
 from .. import guide as guides
 from .. import chat
@@ -120,6 +121,8 @@ class Ctx:
         self.send_push, self.sync_now, self.now = send_push, sync_now, now
         self.secure_cookies = secure_cookies
         self.guesty_writer = None   # creates/cancels owner reservations in Guesty (set by server.build)
+        self.sheets_now = lambda: None   # fills the owners' Google Sheets now, in the background (set by server.build)
+        self.sheets_script = sheets.Script   # how the Google script is called (tests use a fake)
         self.check_events = None    # reads the event sources now, in the background (set by server.build)
         self.photo_dir = data_dir / "photos"
         self.photo_dir.mkdir(parents=True, exist_ok=True)

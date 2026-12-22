@@ -38,6 +38,14 @@ Phones need HTTPS for push, so real use needs the app deployed (e.g. Fly.io) at 
 - 15 req/s, 120/min, 5,000/h shared with the website. We back off on HTTP 429.
 - Use a **separate Guesty API key** from the website so neither can use up the other's token budget.
 
+## Owners' Google Sheets
+
+`zkbot/sheets.py` fills a Google Sheet per owner and year (a tab per apartment) with the numbers of the
+owners' pages. It works through `zkbot/web/apps_script.gs`, which the administrator installs once in their
+own Google account: *Valdymas → Savininkai → Google lentelės* shows the script and the steps. After changing
+the script, raise `VERSION` there and `SCRIPT_VERSION` in `sheets.py`; it must then be pasted again. A change
+of the layout alone (in `sheets.py`) needs only a higher `LAYOUT`.
+
 ## Tests
 
 ```bash

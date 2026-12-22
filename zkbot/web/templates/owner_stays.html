@@ -2,6 +2,14 @@
 {% block otitle %}Rezervacijos{% endblock %}
 {% block heading %}Rezervacijos{% endblock %}
 {% block main %}
+{% if sheet_links %}
+<section class="card own-sheets">
+  <h3>{{ icon("note") }} Užsakymų lentelės</h3>
+  <div class="own-sheets-row">{% for y, href in sheet_links.files %}<a href="{{ href }}" target="_blank" rel="noopener">{{ y }} m.</a>{% endfor %}
+    <a href="{{ sheet_links.folder }}" target="_blank" rel="noopener" class="alt">Visos lentelės</a></div>
+  <p class="muted small">Google Sheets, kiekvienas butas atskirame skirtuke.</p>
+</section>
+{% endif %}
 {% include "_own_month.html" %}
 <p class="muted small own-note">Rezervacijos, kurių atvykimas šį mėnesį. Svečių duomenys nerodomi.</p>
 {% for r in rows %}

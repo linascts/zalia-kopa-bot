@@ -1,0 +1,352 @@
+"""Owners' Google Sheets: a folder per owner, a file per year, a tab per apartment.
+
+The app fills them from the same numbers the owners' pages use (see `owners`):
+
+  A arrival | B departure | C guests | D income before the channel's commission | E administration |
+  F cleaning | G expenses (the channel's commission, or something bought) | H what is left |
+  I payments | J channel | K comments | L when Guesty was last read | M (hidden) row ID
+
+A stay belongs to the month (and year) of its check-in, like the owner's statement. Under each
+month there is a row with its totals. Column K is people's: what they write there is kept. So are
+whole rows added by hand (they have no ID in column M). Everything else is overwritten.
+
+Google is reached through a small script the administrator installs in their own Google account
+(`web/apps_script.gs`): it runs as them, so the files are theirs, and there are no Google Cloud
+keys to manage. The script only does what this module tells it, and only with the shared secret.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import re
+import secrets
+import sqlite3
+import threading
+from datetime import date, datetime
+
+import httpx
+
+from . import owners as ow
+
+log = logging.getLogger("zkbot.sheets")
+
+SCRIPT_VERSION = 1      # must match VERSION in web/apps_script.gs
+LAYOUT = 1              # raise it to have every file written again after a change of layout
+ROOT_NAME = "Žalia Kopa – savininkų lentelės"
+URL_RE = re.compile(r"https://script\.google\.com/(a/macros/[\w.-]+|macros)/s/[\w-]+/exec")
+MONTHS = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis",
+          "Spalis", "Lapkritis", "Gruodis"]
+COLS = 13
+COMMENT, ROW_ID = 10, 12     # columns K and M
+ACCESS = {"": "Nerodyti savininkui",
+          "link": "Rodyti: atidaro kiekvienas, kas turi nuorodą (tik peržiūra)",
+          "drive": "Rodyti: prieigą savininkui suteikiu pats Google Drive"}
+
+
+class SheetsError(RuntimeError):
+    pass
+
+
+def setup(db: sqlite3.Connection) -> None:
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS sheet_folders (     -- an owner's folder in Google Drive
+            person_id INTEGER PRIMARY KEY,
+            folder_id TEXT NOT NULL DEFAULT '',
+            access TEXT NOT NULL DEFAULT '',           -- see ACCESS
+            shared TEXT NOT NULL DEFAULT ''            -- the access last applied in Google Drive
+        );
+        CREATE TABLE IF NOT EXISTS sheet_files (       -- an owner's file for one year
+            person_id INTEGER NOT NULL,
+            year INTEGER NOT NULL,
+            file_id TEXT NOT NULL,
+            hash TEXT NOT NULL DEFAULT '',             -- of what was last written
+            synced_at TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (person_id, year)
+        );""")
+    db.commit()
+
+
+# ---- the connection -----------------------------------------------------------------------
+
+def secret(store) -> str:
+    s = store.meta("sheets_secret")
+    if not s:
+        s = secrets.token_urlsafe(32)
+        store.set_meta("sheets_secret", s)
+    return s
+
+
+def script_url(store) -> str:
+    return store.meta("sheets_url") or ""
+
+
+class Script:
+    """The Apps Script web app. Each call is one POST; Google answers with a redirect to the result."""
+
+    def __init__(self, url: str, key: str, http: httpx.Client | None = None):
+        self.url, self.key = url, key
+        self.http = http or httpx.Client(timeout=180, follow_redirects=True)
+
+    def __call__(self, op: str, **data) -> dict:
+        try:
+            r = self.http.post(self.url, json={"key": self.key, "op": op, **data})
+        except httpx.HTTPError as e:
+            raise SheetsError(f"Google neatsako ({e.__class__.__name__})") from None
+        try:
+            body = r.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            raise SheetsError("Google scenarijus neatsakė kaip tikėtasi. Patikrinkite, ar diegiant pasirinkta "
+                              "„Who has access: Anyone“ ir ar suteikti leidimai.")
+        if body.get("error"):
+            raise SheetsError(str(body["error"])[:300])
+        return body
+
+
+# ---- the contents -------------------------------------------------------------------------
+
+def serial(d: date | datetime) -> float:
+    """A date the way Sheets stores it: days since 1899-12-30."""
+    n = (date(d.year, d.month, d.day) - date(1899, 12, 30)).days
+    return round(n + (d.hour * 60 + d.minute) / 1440, 6) if isinstance(d, datetime) else n
+
+
+def plain(s: str) -> str:
+    """Text that Sheets must not take for a formula."""
+    s = str(s).strip()
+    return " " + s if s[:1] in ("=", "+", "-", "@") else s
+
+
+def payments_text(r) -> str:
+    try:
+        payments = json.loads(r["details"] or "{}").get("payments") or []
+    except (ValueError, AttributeError):
+        payments = []
+    parts = []
+    for p in payments:
+        if isinstance(p, dict):
+            day = f" {p['date'][5:]}" if p.get("date") else ""
+            parts.append(f"{ow.PAY_KINDS.get(p.get('kind') or '', 'Kita')}{day}: {ow.eur(p.get('amount') or 0)}")
+    return "; ".join(parts) or (ow.PAY_KINDS["platforma"] if r["pay"] == "platforma" else "Guesty neįrašyta")
+
+
+def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms) -> list[dict]:
+    """The year's rows of one apartment: {id, day, cells A..L, with None for H (a formula)}."""
+    marks = ",".join("?" * len(ids))
+    span = (f"{year}-01-01", f"{year + 1}-01-01")
+    out = []
+    stays = db.execute(f"""SELECT m.*, s.guests AS stay_guests FROM owner_money m LEFT JOIN stays s ON s.id = m.id
+                           WHERE m.listing_id IN ({marks}) AND m.check_in >= ? AND m.check_in < ?""",
+                       (*ids, *span)).fetchall()
+    skipped = ow.cancelled_cleanings(db, (r["id"] for r in stays))
+    for r in stays:
+        f = ow.stay_figures(r, t, r["id"] in skipped)
+        ci = date.fromisoformat(r["check_in"])
+        out.append({"id": f"g:{r['id']}", "day": ci, "cells": [
+            serial(ci), serial(date.fromisoformat(r["check_out"])), r["guests"] or r["stay_guests"] or "",
+            round(f["gross"], 2), round(f["fee"], 2), round(f["cleaning"], 2), round(f["channel_fee"], 2), None,
+            payments_text(r), ow.channel_name(r["channel"]), "",
+            serial(datetime.fromisoformat(r["updated_at"]))]})
+    for r in db.execute(f"""SELECT * FROM owner_expenses WHERE listing_id IN ({marks}) AND day >= ? AND day < ?""",
+                        (*ids, *span)):
+        day = date.fromisoformat(r["day"])
+        out.append({"id": f"e:{r['id']}", "day": day, "cells": [
+            serial(day), "", "", "", "", "", round(r["amount"], 2), None, "", "",
+            plain(r["description"] or ow.CATEGORIES.get(r["category"], "Kita")), ""]})
+    return sorted(out, key=lambda x: (x["day"], x["id"]))
+
+
+def header(t: ow.Terms) -> list[str]:
+    return ["Atvykimo data", "Išvykimo data", "Žmonių skaičius", "Pajamos (prieš OTA)",
+            f"Administravimas ({t.fee_pct:g} %)".replace(".", ","), "Valymo kaina", "Išlaidos", "Liko", "Apmokėjimai",
+            "Užsakymo kanalas", "Komentarai", "Atnaujinta (iš Guesty)", "ID"]
+
+
+def month_of(cell, year: int, fallback: int) -> int:
+    """The month of a date cell read back ('2027-01-14' or a serial number); else where the row stood."""
+    try:
+        d = (date.fromordinal(date(1899, 12, 30).toordinal() + int(cell)) if isinstance(cell, (int, float))
+             else date.fromisoformat(str(cell)[:10]))
+        return d.month if d.year == year else fallback
+    except (ValueError, OverflowError):
+        return fallback
+
+
+def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list]) -> dict:
+    """The whole tab: {values, kinds}. `existing` is what the tab holds now: comments and rows
+    written by people are carried over. kinds: h header, r stay, x expense, m by hand, t total, '' blank."""
+    comments: dict[str, object] = {}
+    months: dict[int, list[tuple]] = {}
+    for r in rows:
+        months.setdefault(r["day"].month, []).append((r["cells"][0], r))
+    month = 1
+    for raw in existing:
+        cells = (list(raw) + [""] * COLS)[:COLS]
+        rid = str(cells[ROW_ID] or "")
+        if rid and rid not in comments:
+            comments[rid] = cells[COMMENT]
+            if rid.startswith("t:"):
+                month = min(int(rid[2:]) + 1, 12)   # what stands below a total belongs to the next month
+            continue
+        cells[7] = None
+        if any(c not in ("", None) for c in cells[:COLS - 1]):
+            m = month_of(cells[0], year, month)
+            at = cells[0]
+            try:
+                at = serial(date.fromisoformat(str(at)[:10]))
+                cells[0] = at
+            except ValueError:
+                pass
+            try:
+                cells[1] = serial(date.fromisoformat(str(cells[1])[:10]))
+            except ValueError:
+                pass
+            months.setdefault(m, []).append((at if isinstance(at, (int, float)) else 1e9,
+                                             {"id": "", "cells": cells[:COLS - 1]}))
+    values: list[list] = [header(t)]
+    kinds = ["h"]
+    for m in sorted(months):
+        first = len(values) + 1
+        for _, r in sorted(months[m], key=lambda x: x[0]):
+            n = len(values) + 1
+            c = ["" if v is None and i != 7 else plain(v) if isinstance(v, str) else v for i, v in enumerate(r["cells"])]
+            c[7] = f"=D{n}-E{n}-F{n}-G{n}"
+            if r["id"] in comments:
+                k = comments[r["id"]]
+                c[COMMENT] = plain(k) if isinstance(k, str) else k
+            values.append(c + [r["id"]])
+            kinds.append({"g": "r", "e": "x"}.get(r["id"][:1], "m"))
+        last, n, tid = len(values), len(values) + 1, f"t:{m}"
+        k = comments.get(tid, "")
+        values.append([f"{MONTHS[m - 1]} iš viso", "", "", *(f"=SUM({c}{first}:{c}{last})" for c in "DEFGH"), "", "",
+                       plain(k) if isinstance(k, str) else k, "", tid])
+        kinds.append("t")
+        values.append([""] * COLS)
+        kinds.append("")
+    if kinds[-1] == "":
+        values.pop()
+        kinds.pop()
+    return {"values": values, "kinds": kinds}
+
+
+# ---- filling them -------------------------------------------------------------------------
+
+def owners_years(store, today: date) -> list[tuple[sqlite3.Row, int, dict[str, set[str]]]]:
+    """(owner, year, {apartment: all its listing IDs}) for each year with something to show."""
+    out = []
+    for p in store.cleaners(include_inactive=True):
+        units = {lid: store.expand({lid}) for lid in ow.owner_listings(store.db, p["id"])}
+        if not units or p["deleted"] or "savininkas" not in (p["roles"] or ""):
+            continue
+        years: dict[int, set[str]] = {}
+        for lid, ids in units.items():
+            marks = ",".join("?" * len(ids))
+            for sql in (f"SELECT DISTINCT substr(check_in, 1, 4) FROM owner_money WHERE listing_id IN ({marks})",
+                        f"SELECT DISTINCT substr(day, 1, 4) FROM owner_expenses WHERE listing_id IN ({marks})"):
+                for (y,) in store.db.execute(sql, tuple(ids)):
+                    years.setdefault(int(y), set()).add(lid)
+        for y in sorted(years):   # this year and later: every apartment has its tab, even if still empty
+            out.append((p, y, {lid: ids for lid, ids in units.items() if y >= today.year or lid in years[y]}))
+    return out
+
+
+_running = threading.Lock()
+
+
+def sync(store, call: Script, now: datetime, force: bool = False) -> int:
+    """Bring every file up to date; returns how many were written. One run at a time."""
+    if not _running.acquire(blocking=False):
+        return 0
+    try:
+        return _sync(store, call, now, force)
+    finally:
+        _running.release()
+
+
+def _sync(store, call: Script, now: datetime, force: bool) -> int:
+    db, written, errors = store.db, 0, []
+    all_terms = ow.terms(db)
+    for p, year, units in owners_years(store, now.date()):
+        tabs = []
+        for lid in sorted(units, key=lambda x: store.display_name(x) or x):
+            t = all_terms.get(lid, ow.Terms())
+            tabs.append({"key": lid, "title": (store.display_name(lid) or lid)[:90], "t": t,
+                         "rows": apartment_rows(db, units[lid], year, t)})
+        digest = hashlib.sha256(json.dumps([LAYOUT, p["name"], tabs], default=str).encode()).hexdigest()
+        row = db.execute("SELECT * FROM sheet_files WHERE person_id=? AND year=?", (p["id"], year)).fetchone()
+        if row and row["hash"] == digest and not force:
+            continue
+        try:
+            _write(store, call, p, year, tabs, row["file_id"] if row else "", digest, now)
+            written += 1
+        except SheetsError as e:   # one owner's problem must not hold up the others
+            log.warning("Sheet for person %s, %s: %s", p["id"], year, e)
+            errors.append(f"{p['name']}, {year} m.: {e}")
+    for r in db.execute("SELECT person_id FROM sheet_folders WHERE folder_id != '' AND shared != access").fetchall():
+        try:
+            apply_access(store, call, r[0])
+        except SheetsError as e:
+            errors.append(str(e))
+    store.set_meta("sheets_error", "; ".join(errors)[:500])
+    store.set_meta("sheets_sync", now.strftime("%Y-%m-%d %H:%M"))
+    return written
+
+
+def _write(store, call: Script, p, year: int, tabs: list[dict], file_id: str, digest: str, now: datetime) -> None:
+    db = store.db
+    f = db.execute("SELECT folder_id FROM sheet_folders WHERE person_id=?", (p["id"],)).fetchone()
+    for attempt in range(3):
+        got = call("open", root=store.meta("sheets_root") or "", rootName=ROOT_NAME, folder=f[0] if f else "",
+                   folderName=p["name"], owner=p["id"], file=file_id, fileName=f"{year} {p['name']}", year=year,
+                   tabs=[{"key": x["key"], "title": x["title"]} for x in tabs])
+        file_id = got["file"]
+        store.set_meta("sheets_root", got["root"])
+        if not f or f[0] != got["folder"]:   # a new folder (or the old one was thrown away): share it afresh
+            db.execute("""INSERT INTO sheet_folders (person_id, folder_id) VALUES (?,?)
+                          ON CONFLICT(person_id) DO UPDATE SET folder_id=excluded.folder_id, shared=''""",
+                       (p["id"], got["folder"]))
+            f = (got["folder"],)
+        db.execute("""INSERT INTO sheet_files (person_id, year, file_id) VALUES (?,?,?)
+                      ON CONFLICT(person_id, year) DO UPDATE SET file_id=excluded.file_id""", (p["id"], year, file_id))
+        db.commit()
+        out = [{"key": x["key"], "digest": got["tabs"][x["key"]]["digest"],
+                **layout(x["rows"], year, x["t"], got["tabs"][x["key"]]["rows"])} for x in tabs]
+        # The script refuses if somebody typed in the file since it was read: then read it again.
+        if not call("write", file=file_id, tabs=out).get("changed"):
+            db.execute("UPDATE sheet_files SET hash=?, synced_at=? WHERE person_id=? AND year=?",
+                       (digest, now.strftime("%Y-%m-%d %H:%M"), p["id"], year))
+            db.commit()
+            return
+    raise SheetsError("lentelė tuo metu buvo pildoma ranka, bandysiu vėliau")
+
+
+# ---- who can open them --------------------------------------------------------------------
+
+def set_access(db: sqlite3.Connection, person_id: int, access: str) -> None:
+    db.execute("""INSERT INTO sheet_folders (person_id, access) VALUES (?,?)
+                  ON CONFLICT(person_id) DO UPDATE SET access=excluded.access""",
+               (person_id, access if access in ACCESS else ""))
+    db.commit()
+
+
+def apply_access(store, call: Script, person_id: int) -> None:
+    r = store.db.execute("SELECT * FROM sheet_folders WHERE person_id=?", (person_id,)).fetchone()
+    if r and r["folder_id"] and r["shared"] != r["access"]:
+        # The folder is private to begin with, and only 'link' ever opens it to others.
+        if "link" in (r["shared"], r["access"]) or not r["shared"]:
+            call("share", folder=r["folder_id"], link=r["access"] == "link")
+        store.db.execute("UPDATE sheet_folders SET shared=? WHERE person_id=?", (r["access"], person_id))
+        store.db.commit()
+
+
+def links(db: sqlite3.Connection, person_id: int, any_access: bool = False) -> dict | None:
+    """What the owner's page shows: {folder, files: [(year, url)]}, newest year first."""
+    f = db.execute("SELECT * FROM sheet_folders WHERE person_id=?", (person_id,)).fetchone()
+    if not f or not f["folder_id"] or not (f["access"] or any_access):
+        return None
+    files = [(r["year"], f"https://docs.google.com/spreadsheets/d/{r['file_id']}/edit") for r in
+             db.execute("SELECT * FROM sheet_files WHERE person_id=? AND hash != '' ORDER BY year DESC", (person_id,))]
+    return {"folder": f"https://drive.google.com/drive/folders/{f['folder_id']}", "files": files} if files else None
