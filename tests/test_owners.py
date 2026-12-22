@@ -179,7 +179,7 @@ def test_scheduler_backfills_money_once_then_keeps_a_short_window(tmp_path):
     store = Store(tmp_path / "db.sqlite")
     s.sync_owner_money(store, NOW)
     first = date.fromisoformat(asked[0][0])
-    assert (NOW.date() - first).days == ow.MONEY_BACKFILL_DAYS and store.meta("owner_money_backfill") == "1"
+    assert (NOW.date() - first).days == ow.MONEY_BACKFILL_DAYS and store.meta("owner_money_backfill") == ow.BACKFILL
     assert asked[-1][1] == (NOW.date() + timedelta(days=ow.MONEY_FUTURE_DAYS)).isoformat()
     n = len(asked)
     s.sync_owner_money(store, NOW)          # not due yet

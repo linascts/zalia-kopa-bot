@@ -170,3 +170,15 @@ def test_guests_come_with_the_money():
     assert money_record({**base, "guestsCount": 4})["guests"] == 4
     assert money_record({**base, "numberOfGuests": {"numberOfAdults": 2, "numberOfChildren": 1}})["guests"] == 3
     assert money_record(base)["guests"] == 0
+
+
+def test_old_stays_are_read_again_when_more_is_stored_about_them(env):
+    _, store, _ = env
+    store.set_meta("owner_money_backfill", "1")   # read before the number of guests was stored
+    seen = []
+    ow.sync_money(store, lambda a, b: seen.append(a) or [], NOW.date(), NOW)
+    assert seen[0] == (NOW.date() - ow.timedelta(days=ow.MONEY_BACKFILL_DAYS)).isoformat()
+    seen.clear()
+    ow.sync_money(store, lambda a, b: seen.append(a) or [], NOW.date(), NOW)
+    assert seen[0] == (NOW.date() - ow.timedelta(days=ow.MONEY_PAST_DAYS)).isoformat()
+    assert ow.channel_name("BE-API") == "Svetainė"
