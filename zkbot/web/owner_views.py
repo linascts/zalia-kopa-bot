@@ -636,7 +636,8 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                   for o in S.cleaners(include_inactive=True) if is_owner(o)]
         root = S.meta("sheets_root")
         return render("admin_sheets.html", page="owners", url=sheets.script_url(S), script=script, people=people,
-                      ACCESS=sheets.ACCESS, synced=S.meta("sheets_sync"), error=S.meta("sheets_error"), ok=ok,
+                      ACCESS=sheets.ACCESS, synced=S.meta("sheets_sync"), error=S.meta("sheets_error"),
+                      old_script=S.meta("sheets_old_script"), ok=ok,
                       klaida=klaida, root=f"https://drive.google.com/drive/folders/{root}" if root else "")
 
     @app.post("/admin/savininkai/lenteles")
@@ -654,6 +655,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         if version != sheets.SCRIPT_VERSION:
             return RedirectResponse(back + "?klaida=versija", status_code=303)
         S.set_meta("sheets_url", url)
+        S.set_meta("sheets_old_script", "")
         S.set_meta("sheets_error", "")
         S.log(None, None, "savininkų Google lentelės prijungtos")
         ctx.sheets_now()
