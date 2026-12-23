@@ -10,9 +10,9 @@ Everything else is ours:
 
 How a month is worked out (the same for every page and the export):
 
-  Gross             = what guests paid for the stay (payout + channel commission), taxes excluded
+  Gross             = what guests paid for the stay, taxes (city tax too) excluded
   Channel fees      = Airbnb / Booking.com commission (Guesty's host service fee)
-  Income            = payout from the channel, taxes excluded            (= Gross - Channel fees)
+  Income            = what the channel leaves us, taxes excluded         (= Gross - Channel fees)
   Cleaning          = fixed price per cleaning if set, else the guest's cleaning fee
   Administration    = fee % of Gross: before the channels take their commission
   Expenses          = entered by the team for that month
@@ -393,10 +393,18 @@ def cancelled_cleanings(db: sqlite3.Connection, ids) -> set[str]:
     return out
 
 
+def stay_income(r) -> tuple[float, float]:
+    """(gross, income) of a stay, taxes excluded. Guesty's payout means two things: Airbnb's is what is
+    left after the commission, while Booking.com's still holds it (Booking.com takes it separately)."""
+    paid = r["payout"] - r["taxes"]
+    if channel_name(r["channel"]) == "Booking.com":
+        return paid, paid - r["channel_fee"]
+    return paid + r["channel_fee"], paid
+
+
 def stay_figures(r, t: "Terms", no_cleaning: bool = False) -> dict:
     """One reservation's money, worked out the same way as the months."""
-    income = r["payout"] - r["taxes"]
-    gross = income + r["channel_fee"]
+    gross, income = stay_income(r)
     cleaning = 0.0 if no_cleaning else t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
     fee = max(t.fee_pct / 100 * gross, 0.0)
     return {"gross": gross, "channel_fee": r["channel_fee"], "income": income, "cleaning": cleaning, "fee": fee,
@@ -470,8 +478,7 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
         t = all_terms.get(canon[r["listing_id"]], Terms())
         ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
         nights = max((co - ci).days, 1)
-        income = r["payout"] - r["taxes"]
-        gross = income + r["channel_fee"]
+        gross, income = stay_income(r)
         cleaning = t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
         # occupied nights in each month (and, when spreading, the money with them)
         d = max(ci, lo)
