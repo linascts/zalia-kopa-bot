@@ -48,8 +48,8 @@ class FakeGoogle:
 
     @staticmethod
     def kinds(rows):
-        """h header, r stay, x expense, m by hand, t total, '' blank."""
-        return "".join({"I": "h", "g": "r", "e": "x", "t": "t"}.get(str(r[14])[:1]) or ("m" if any(r) else "-") for r in rows)
+        """h header, r stay, x expense, m by hand, n the month's expenses, t total, '' blank."""
+        return "".join({"I": "h", "g": "r", "e": "x", "m": "n", "t": "t"}.get(str(r[24])[:1]) or ("m" if any(r) else "-") for r in rows)
 
     def names(self):
         return [c[0] for c in self.calls]
@@ -78,20 +78,22 @@ def test_a_file_per_year_and_a_tab_per_apartment(filled):
     assert set(g.files) == {f"F{pid}-2026", f"F{pid}-2027"}
     assert set(g.files[f"F{pid}-2027"]) == {"L1", "L2"}
     rows = g.files[f"F{pid}-2027"]["L1"]
-    assert g.kinds(rows) == "hrxrt-rt"
+    assert g.kinds(rows) == "hrxrnt-rnt"
     assert rows[0][3:9] == ["Pajamos (prieš OTA)", "Sumokėta platformai", "Administravimas (15 %)", "Valymo kaina",
                              "Išlaidos", "Liko"]
     # 209 paid by the guest, 23 of it the commission: 15 % of 209, the fixed cleaning
-    assert rows[1][:9] == [sh.serial(date(2027, 1, 14)), sh.serial(date(2027, 1, 16)), 6, 209, 23, 31.35, 50, "",
+    assert rows[1][:9] == [sh.serial(date(2027, 1, 14)), sh.serial(date(2027, 1, 16)), 6, 209, 23, 31.35, 50, "=SUM(O2:W2)",
                            "=D2-E2-F2-G2-H2"]
-    assert rows[1][9:11] == ["Per platformą", "Booking.com"] and rows[1][14] == "g:R1"
-    assert rows[2][7] == 3 and rows[2][11] == " =kempinėlės"          # never a formula
+    assert rows[1][9:11] == ["Per platformą", "Booking.com"] and rows[1][24] == "g:R1"
+    assert rows[2][7] == "=SUM(O3:W3)" and rows[2][20] == 3 and rows[2][11] == " =kempinėlės"          # never a formula
     assert rows[3][9].startswith("Bankiniu pavedimu 12-20: 300")       # January's, though it ends in February
-    assert rows[4][0] == "Sausis iš viso" and rows[4][3:9] == [f"=SUM({x}2:{x}4)" for x in "DEFGHI"]
-    assert rows[7][3] == "=SUM(D7:D7)"
+    assert rows[4][0] == "Sausio išlaidos" and rows[4][7:9] == ["=SUM(O5:W5)", "=D5-E5-F5-G5-H5"]
+    assert rows[5][0] == "Sausis iš viso" and rows[5][3:9] == [f"=SUM({x}2:{x}5)" for x in "DEFGHI"]
+    assert rows[5][14:23] == [f"=SUM({x}2:{x}5)" for x in "OPQRSTUVW"]
+    assert rows[9][3] == "=SUM(D8:D9)"
     # the same total as the owner's statement in the app
     m = ow.months(store.db, {"L1": {"L1"}}, date(2027, 1, 1), 1)[0]
-    d, e, f, k, x = (sum(r[i] for r in rows[1:4] if r[i] != "") for i in range(3, 8))
+    d, e, f, k, x = (sum(r[i] for r in rows[1:4] if r[i] != "") for i in (3, 4, 5, 6, 20))
     assert round(d - e - f - k - x, 2) == round(m.net, 2)
 
 
@@ -101,8 +103,8 @@ def test_only_changes_are_written_and_what_people_wrote_stays(filled):
     n = len(g.calls)
     assert sh.sync(store, g, NOW) == 0 and g.names()[n:] == ["ping"]
     rows = g.files[f"F{pid}-2027"]["L1"]
-    rows[1][11], rows[4][11] = "atsivežė šunį", "Atsiskaityta 02-03"
-    rows.insert(2, ["Sausio 18", "2027-01-19", 2, 80, "", 12, 50, "", 18, "grynais", "", "pažįstami", "", "", ""])
+    rows[1][11], rows[5][11] = "atsivežė šunį", "Atsiskaityta 02-03"
+    rows.insert(2, ["Sausio 18", "2027-01-19", 2, 80, "", 12, 50, "", 18, "grynais", "", "pažįstami", "", ""] + [""] * 11)
     ow.save_money(store.db, [dict(rec("R1", "L1", "2027-01-14", "2027-01-17", 280, channel="Booking.com"))],
                   date(2027, 1, 1), date(2027, 1, 31), NOW)
     assert sh.sync(store, g, NOW) == 1                     # only 2027 changed
@@ -111,12 +113,12 @@ def test_only_changes_are_written_and_what_people_wrote_stays(filled):
     assert g.kinds(rows)[:5] == "hrmxr"   # the row typed by hand, in its place
     assert rows[2][:5] == [sh.serial(date(2027, 1, 18)), sh.serial(date(2027, 1, 19)), 2, 80, ""] and rows[2][11] == "pažįstami"
     assert rows[2][8] == "=D3-E3-F3-G3-H3"
-    total = next(r for r in rows if r[14] == "t:1")
-    assert total[11] == "Atsiskaityta 02-03" and total[3] == "=SUM(D2:D5)"
+    total = next(r for r in rows if r[24] == "t:1")
+    assert total[11] == "Atsiskaityta 02-03" and total[3] == "=SUM(D2:D6)"
     # a cancelled booking disappears
     ow.save_money(store.db, [], date(2027, 1, 1), date(2027, 1, 31), NOW)
     sh.sync(store, g, NOW)
-    assert not any(r[14] == "g:R1" for r in g.files[f"F{pid}-2027"]["L1"])
+    assert not any(r[24] == "g:R1" for r in g.files[f"F{pid}-2027"]["L1"])
 
 
 def test_a_file_being_typed_in_is_read_again_and_one_failure_does_not_stop_the_rest(filled):
@@ -194,7 +196,7 @@ def test_dates_read_like_people_write_them(filled):
     assert d("Gruodžio 5") == d("gruodžio 5 d.") == d("2026-12-05") == sh.serial(date(2026, 12, 5))
     assert d("Vasario 31") == "Vasario 31" and d("Jonas 5") == "Jonas 5"
     # typed by hand over the new year
-    rows = sh.layout([], 2026, ow.Terms(), [["Gruodžio 30", "Sausio 2", 2, 100] + [""] * 11])["values"]
+    rows = sh.layout([], 2026, ow.Terms(), [["Gruodžio 30", "Sausio 2", 2, 100] + [""] * 21])["values"]
     assert rows[1][:2] == [sh.serial(date(2026, 12, 30)), sh.serial(date(2027, 1, 2))]
 
 
@@ -208,9 +210,9 @@ def test_the_first_sheets_get_the_new_column_and_keep_what_people_wrote(filled):
     g.files[f"F{pid}-2027"] = {"L1": old, "L2": []}
     sh.sync(store, g, NOW)
     rows = g.files[f"F{pid}-2027"]["L1"]
-    assert g.kinds(rows)[:6] == "hrmxrt"
-    assert rows[1][4] == 23 and rows[1][7] == "" and rows[1][11] == "šuo"
-    assert rows[2][7] == 5 and rows[2][11] == "ranka" and rows[5][11] == "Atsiskaityta"
+    assert g.kinds(rows)[:7] == "hrmxrnt"
+    assert rows[1][4] == 23 and rows[1][7] == "=SUM(O2:W2)" and rows[1][11] == "šuo"
+    assert rows[2][7] == 5 and rows[2][11] == "ranka" and rows[6][11] == "Atsiskaityta"
     # columns somebody moved are never overwritten
     with pytest.raises(sh.SheetsError):
         sh.layout([], 2027, ow.Terms(), [["g:R1", "", ""]])
@@ -254,7 +256,7 @@ def test_free_notes_move_with_their_row_and_are_never_filled(filled):
     sh.sync(store, g, NOW)
     rows = g.files[f"F{pid}-2027"]["L1"]
     assert rows[0][13] == "Laisvos pastabos" and not any(r[13] for r in rows[1:])
-    late, total = next(r for r in rows if r[14] == "g:R2"), next(r for r in rows if r[14] == "t:1")
+    late, total = next(r for r in rows if r[24] == "g:R2"), next(r for r in rows if r[24] == "t:1")
     late[13], total[13] = "=gerai", 7
     rows[rows.index(total) + 1][13] = "ačiū"                     # on the empty line under January
     # an earlier stay comes in and the rows move down
@@ -262,5 +264,38 @@ def test_free_notes_move_with_their_row_and_are_never_filled(filled):
     n = len(rows)
     sh.sync(store, g, NOW)
     rows = g.files[f"F{pid}-2027"]["L1"]
-    assert len(rows) == n + 1 and rows[1][14] == "g:R9" and rows[1][13] == ""
-    assert {r[14]: r[13] for r in rows[1:] if r[13]} == {"g:R2": " =gerai", "t:1": "7\načiū"}
+    assert len(rows) == n + 1 and rows[1][24] == "g:R9" and rows[1][13] == ""
+    assert {r[24]: r[13] for r in rows[1:] if r[13]} == {"g:R2": " =gerai", "t:1": "7\načiū"}
+
+
+def test_expenses_by_kind_are_peoples_and_add_up(filled):
+    c, store, pid, g = filled
+    sh.sync(store, g, NOW)
+    tab = lambda: {r[24]: r for r in g.files[f"F{pid}-2027"]["L1"]}
+    assert tab()["ID"][14:24] == [*sh.SPLIT, "Kitų išlaidų komentarai"]
+    stay, month = tab()["g:R1"], tab()["m:1"]
+    month[14], month[16], month[22], month[23] = 45.5, "12,30 €", "apie 40", "remontas"
+    stay[14], stay[23], stay[13] = 5, "raktas", "ačiū"
+    rows = g.files[f"F{pid}-2027"]["L1"]
+    rows[rows.index(tab()["t:1"]) + 1][17] = 8                   # typed on the empty line under January
+    # the reservation is cancelled: what was typed in its row moves to the month's
+    ow.save_money(store.db, [], date(2027, 1, 16), date(2027, 1, 16), NOW)
+    sh.sync(store, g, NOW)
+    assert "g:R1" not in tab()
+    month = tab()["m:1"]
+    assert month[14:24] == [50.5, "", 12.3, 8, "", "", "", "", "apie 40", "raktas\nremontas"] and month[13] == "ačiū"
+    sh.sync(store, g, NOW, force=True)
+    assert tab()["m:1"] == month                                  # and only once
+    # what is not a number is shown in red, it does not add up
+    t = sh.layout([], 2027, ow.Terms(), g.files[f"F{pid}-2027"]["L1"])
+    at = [r[24] for r in t["values"]].index("m:1")
+    assert t["colors"][at][22] == sh.WRONG and t["colors"][at][14] != sh.WRONG
+
+
+def test_months_without_stays_still_have_a_row_for_bills():
+    rows = [{"day": date(2026, 9, 3)}, {"day": date(2026, 11, 3)}]
+    assert sh.months_shown(rows, 2026, date(2026, 12, 23)) == [9, 10, 11, 12]
+    assert sh.months_shown(rows, 2026, date(2025, 12, 23)) == [9, 11]            # not in the future
+    assert sh.months_shown([], 2026, date(2026, 12, 23)) == []
+    t = sh.layout([], 2026, ow.Terms(), [], shown=[9])["values"]
+    assert [r[0] for r in t[1:]] == ["Rugsėjo išlaidos", "Rugsėjis iš viso"]
