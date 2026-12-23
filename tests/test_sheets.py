@@ -63,7 +63,7 @@ def filled(env):
     r = c.post("/admin/savininkai", data={"name": "Petras"}, follow_redirects=False)
     pid = int(r.headers["location"].split("/")[-1].split("?")[0])
     c.post(f"/admin/savininkai/{pid}", data={"butai": ["L1", "L2"], "fee-L1": "15", "valymas-L1": "50", "fee-L2": "15"})
-    stay = dict(rec("R1", "L1", "2027-01-14", "2027-01-16", 186, channel_fee=23, channel="Booking.com"), guests=6, pay="platforma")
+    stay = dict(rec("R1", "L1", "2027-01-14", "2027-01-16", 209, channel_fee=23, channel="Booking.com"), guests=6, pay="platforma")
     late = rec("R2", "L1", "2027-01-30", "2027-02-02", 300, channel="manual")
     late["details"] = {"payments": [{"kind": "pavedimas", "amount": 300, "date": "2026-12-20"}]}
     ow.save_money(store.db, [stay, late, rec("R3", "L1", "2026-12-28", "2027-01-02", 400), rec("R4", "L1", "2027-03-05", "2027-03-06", 100)],
@@ -81,7 +81,7 @@ def test_a_file_per_year_and_a_tab_per_apartment(filled):
     assert g.kinds(rows) == "hrxrt-rt"
     assert rows[0][3:9] == ["Pajamos (prieš OTA)", "Sumokėta platformai", "Administravimas (15 %)", "Valymo kaina",
                              "Išlaidos", "Liko"]
-    # 186 paid out + 23 commission: 15 % of 209, the fixed cleaning
+    # 209 paid by the guest, 23 of it the commission: 15 % of 209, the fixed cleaning
     assert rows[1][:9] == [sh.serial(date(2027, 1, 14)), sh.serial(date(2027, 1, 16)), 6, 209, 23, 31.35, 50, "",
                            "=D2-E2-F2-G2-H2"]
     assert rows[1][9:11] == ["Per platformą", "Booking.com"] and rows[1][13] == "g:R1"

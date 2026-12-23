@@ -503,3 +503,13 @@ def test_cancelled_cleaning_is_not_charged_to_the_owner(env):
     assert m.cleanings == 1 and m.cleaning == 35 and m.stays == 2
     page = c.get(f"/savininkas/rezervacijos?kaip={pid}&men=2026-11").text
     assert page.count("(nebuvo, atšauktas)") == 1
+
+
+def test_booking_payout_still_holds_the_commission():
+    # price and 12 % commission of a real stay; the city tax is an example
+    f = ow.stay_figures(rec("R", "L1", "2026-12-20", "2027-01-31", 3098.20, channel_fee=366.74, taxes=42,
+                            channel="Booking.com"), ow.Terms(15, 30))
+    assert [round(f[k], 2) for k in ("gross", "channel_fee", "fee", "net")] == [3056.20, 366.74, 458.43, 2201.03]
+    # Airbnb pays out what is left after its commission
+    f = ow.stay_figures(rec("R", "L1", "2026-12-20", "2026-12-22", 161.82, channel_fee=35.91), ow.Terms(15, 30))
+    assert round(f["gross"], 2) == 197.73 and round(f["income"], 2) == 161.82
