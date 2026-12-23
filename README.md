@@ -43,8 +43,9 @@ Phones need HTTPS for push, so real use needs the app deployed (e.g. Fly.io) at 
 `zkbot/sheets.py` fills a Google Sheet per owner and year (a tab per apartment) with the numbers of the
 owners' pages. It works through `zkbot/web/apps_script.gs`, which the administrator installs once in their
 own Google account: *Valdymas → Savininkai → Google lentelės* shows the script and the steps. After changing
-the script, raise `VERSION` there and `SCRIPT_VERSION` in `sheets.py`; it must then be pasted again. A change
-of the layout alone (in `sheets.py`) needs only a higher `LAYOUT`.
+the script, raise `VERSION` there and `SCRIPT_VERSION` in `sheets.py`: filling then waits until the new one is
+pasted. Columns, colours and formats are in `sheets.py`; after changing them raise `LAYOUT` (and add to `MIGRATE`
+if a column is inserted).
 
 ## Tests
 

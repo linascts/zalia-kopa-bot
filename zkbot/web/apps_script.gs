@@ -6,20 +6,8 @@
  * KEY yra slaptas raktas: be jo scenarijus nieko nedaro. Niekam jo nesiųskite.
  */
 const KEY = '__KEY__';
-const VERSION = 1;
-const COLS = 13;
+const VERSION = 2;
 const TAG = 'zkbot';
-const LOOK = {
-  h: { bg: ['#d9d9d9', '#d9d9d9', '#d9d9d9', '#d9d9d9', '#93c47d', '#ffe599', '#f6b26b', '#9fc5e8', '#b6d7a8', '#d9d9d9', '#d9d9d9', '#d9d9d9', '#d9d9d9'], bold: true },
-  r: { bg: ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#d9ead3', '#fff2cc', '#fce5cd', '#ffffff', '#eef6ea', '#ffffff', '#ffffff', '#ffffff', '#ffffff'] },
-  x: { bg: ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#fce5cd', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'] },
-  m: { bg: Array(COLS).fill('#f3f3f3') },
-  t: { bg: Array(COLS).fill('#cfe2f3'), bold: true },
-  '': { bg: Array(COLS).fill('#ffffff') },
-};
-const FORMATS = ['yyyy-mm-dd', 'yyyy-mm-dd', '0', '#,##0.00 "€"', '#,##0.00 "€"', '#,##0.00 "€"', '#,##0.00 "€"',
-  '#,##0.00 "€"', '@', '@', '@', 'yyyy-mm-dd hh:mm', '@'];
-const WIDTHS = [150, 105, 80, 110, 130, 100, 90, 100, 230, 120, 260, 140, 60];
 
 /** Paleiskite vieną kartą redaktoriuje („Run“), kad Google paprašytų leidimų. */
 function leidimai() {
@@ -92,8 +80,9 @@ function open_(q) {
   const mine = tabs_(book);
   const tabs = {};
   q.tabs.forEach((t) => {
-    if (!mine[t.key]) mine[t.key] = newTab_(book, t);
-    const rows = read_(mine[t.key], book.getSpreadsheetTimeZone());
+    if (!mine[t.key]) mine[t.key] = newTab_(book, t, q);
+    else q.migrate.forEach((m) => migrate_(mine[t.key], m));
+    const rows = read_(mine[t.key], book.getSpreadsheetTimeZone(), q.cols);
     tabs[t.key] = { rows: rows, digest: digest_(rows) };
   });
   const blank = book.getSheets().filter((s) => !key_(s) && s.getLastRow() === 0);
@@ -112,24 +101,32 @@ function tabs_(book) {
   return out;
 }
 
-function newTab_(book, t) {
+/** Adds a column to a tab made before it existed; everything to its right moves along. */
+function migrate_(sheet, m) {
+  if (sheet.getMaxColumns() >= m.col && sheet.getRange(1, m.col, 1, 1).getValues()[0][0] === m.value) {
+    sheet.insertColumnBefore(m.before);
+  }
+}
+
+function newTab_(book, t, q) {
   let title = t.title;
   for (let i = 2; book.getSheetByName(title); i++) title = t.title + ' (' + i + ')';
   const s = book.insertSheet(title, book.getSheets().length);
   s.addDeveloperMetadata(TAG, t.key);
-  if (s.getMaxColumns() > COLS) s.deleteColumns(COLS + 1, s.getMaxColumns() - COLS);
+  if (s.getMaxColumns() > q.cols) s.deleteColumns(q.cols + 1, s.getMaxColumns() - q.cols);
   s.setFrozenRows(1);
-  WIDTHS.forEach((w, i) => s.setColumnWidth(i + 1, w));
-  s.hideColumns(COLS);
+  q.widths.forEach((w, i) => s.setColumnWidth(i + 1, w));
+  s.hideColumns(q.cols);
   // A reminder, not a lock: people may still write anywhere, after a warning.
-  s.getRange('A:J').protect().setDescription('Pildo programėlė').setWarningOnly(true);
+  s.getRange(1, 1, s.getMaxRows(), q.guard).protect().setDescription('Pildo programėlė').setWarningOnly(true);
   return s;
 }
 
-function read_(sheet, tz) {
+function read_(sheet, tz, cols) {
   const last = sheet.getLastRow();
   if (!last) return [];
-  return sheet.getRange(1, 1, last, COLS).getValues().map((row) => row.map((v) =>
+  if (sheet.getMaxColumns() < cols) throw new Error('Lentelėje trūksta stulpelių: ' + sheet.getName());
+  return sheet.getRange(1, 1, last, cols).getValues().map((row) => row.map((v) =>
     v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : v));
 }
 
@@ -142,23 +139,22 @@ function write_(q) {
   const book = SpreadsheetApp.openById(q.file);
   const mine = tabs_(book);
   const tz = book.getSpreadsheetTimeZone();
-  if (q.tabs.some((t) => !mine[t.key] || digest_(read_(mine[t.key], tz)) !== t.digest)) return { changed: true };
+  if (q.tabs.some((t) => !mine[t.key] || digest_(read_(mine[t.key], tz, q.cols)) !== t.digest)) return { changed: true };
   q.tabs.forEach((t) => {
     const s = mine[t.key];
     const n = t.values.length;
     const old = s.getLastRow();
     if (s.getMaxRows() < n) s.insertRowsAfter(s.getMaxRows(), n - s.getMaxRows());
-    const look = t.kinds.map((k) => LOOK[k]);
-    const area = s.getRange(1, 1, n, COLS);
+    const area = s.getRange(1, 1, n, q.cols);
     // Formats first: text columns must not turn "01-14" into a date.
-    area.setNumberFormats(t.kinds.map((k) => (k === 'h' ? Array(COLS).fill('@') : FORMATS)));
+    area.setNumberFormats(t.formats);
     area.setValues(t.values);
-    area.setBackgrounds(look.map((x) => x.bg));
-    area.setFontWeights(look.map((x) => Array(COLS).fill(x.bold ? 'bold' : 'normal')));
+    area.setBackgrounds(t.colors);
+    area.setFontWeights(t.bold.map((b) => Array(q.cols).fill(b ? 'bold' : 'normal')));
     area.setVerticalAlignment('middle');
-    s.getRange(1, 1, 1, COLS).setWrap(true);
-    s.getRange(1, 9, n, 3).setWrap(true);
-    if (old > n) s.getRange(n + 1, 1, old - n, COLS).clear();
+    s.getRange(1, 1, 1, q.cols).setWrap(true);
+    q.wrap.forEach((c) => s.getRange(1, c, n, 1).setWrap(true));
+    if (old > n) s.getRange(n + 1, 1, old - n, q.cols).clear();
   });
   SpreadsheetApp.flush();
   return { ok: true };

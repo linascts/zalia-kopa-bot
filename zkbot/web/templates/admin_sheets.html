@@ -9,6 +9,16 @@
 {% if ok %}<div class="panel" style="border:2px solid var(--green)"><b>{{ {"prijungta": "Prijungta.", "pildoma": "Pradėta pildyti.", "prieiga": "Prieiga išsaugota."}.get(ok, "Išsaugota.") }}</b> <span class="note">Lentelės atsinaujins per kelias minutes, tada perkraukite šį puslapį.</span></div>{% endif %}
 {% if error and url %}<div class="panel" style="border:2px solid var(--red)"><b>Ne viskas užpildyta.</b> <span class="note">{{ error }}</span></div>{% endif %}
 
+{% if old_script and url %}
+<div class="panel" style="border:2px solid var(--orange)"><h2>Atnaujinkite scenarijų</h2>
+  <p>Kol neatnaujinsite, lentelės lieka tokios, kokios yra. Komentarai ir ranka pridėtos eilutės išliks.</p>
+  <ol>
+    <li><button type="button" class="btn primary copy-gs">Kopijuoti scenarijų</button></li>
+    <li>Atidarykite savo projektą <a href="https://script.google.com/home" target="_blank" rel="noopener">Apps Script</a>, ištrinkite seną tekstą, įklijuokite naują ir išsaugokite.</li>
+    <li>Spauskite <b>Deploy → Manage deployments</b>, pieštuką (<b>Edit</b>), prie „Version“ pasirinkite <b>New version</b> ir spauskite <b>Deploy</b>. Adresas lieka tas pats.</li>
+    <li>Grįžkite čia ir spauskite <b>Atnaujinti dabar</b>.</li>
+  </ol></div>
+{% endif %}
 {% if url %}
 <div class="bar">
   <form method="post" action="/admin/savininkai/lenteles/atnaujinti"><button class="btn primary">{{ icon("refresh") }}&nbsp;Atnaujinti dabar</button></form>
@@ -26,7 +36,7 @@
   </tr>{% else %}<tr><td colspan="3">Savininkų dar nėra.</td></tr>{% endfor %}</tbody></table></div>
 <div class="panel"><h2>Kaip pildoma</h2>
   <p>Stulpelis <b>Komentarai</b> yra jūsų: ką ten parašysite (ir prie mėnesio sumos, pvz., „Atsiskaityta“), programėlė paliks. Paliks ir ranka pridėtas eilutes. Kitus stulpelius ji perrašo.</p>
-  <p><b>Išlaidos</b>: prie užsakymo tai platformos komisinis (Booking, Airbnb), o atskiros eilutės ateina iš <a href="/admin/islaidos">Kitų išlaidų</a>. Atšauktas užsakymas iš lentelės dingsta.</p>
+  <p><b>Sumokėta platformai</b>: Booking, Airbnb ir kitų komisinis iš Guesty. <b>Išlaidos</b> ateina iš <a href="/admin/islaidos">Kitų išlaidų</a>. Atšauktas užsakymas iš lentelės dingsta.</p>
   <p class="note">Jei butą iš savininko atimate, jo skirtukas lieka toks, koks buvo. Ištrinkite jį lentelėje, jei savininkas jo matyti nebeturi.</p></div>
 {% endif %}
 
@@ -34,7 +44,7 @@
   <ol>
     <li>Prisijunkite prie tos Google paskyros, kurioje turi būti lentelės, ir atidarykite <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">naują Apps Script projektą</a>.</li>
     <li>Ištrinkite, kas ten parašyta, įklijuokite šį scenarijų ir išsaugokite (Ctrl+S arba ⌘S).<br>
-      <button type="button" class="btn primary" id="copy-gs">Kopijuoti scenarijų</button>
+      <button type="button" class="btn primary copy-gs">Kopijuoti scenarijų</button>
       <textarea id="gs" readonly rows="6" style="width:100%;margin-top:8px;font:13px/1.4 monospace" aria-label="Scenarijus">{{ script }}</textarea></li>
     <li>Spauskite <b>Deploy → New deployment</b>, prie „Select type“ pasirinkite <b>Web app</b>. „Execute as“: <b>Me</b>, „Who has access“: <b>Anyone</b>. Spauskite <b>Deploy</b>.</li>
     <li>Google paprašys leidimų: <b>Authorize access</b>, pasirinkite paskyrą. Pamatysite įspėjimą „Google hasn’t verified this app“, nes scenarijus yra jūsų pačių: <b>Advanced → Go to … (unsafe) → Allow</b>.</li>
@@ -46,10 +56,10 @@
   {% if url %}<form method="post" action="/admin/savininkai/lenteles/atjungti"><button class="btn">Atjungti (lentelės lieka Drive)</button></form>{% endif %}
 </details>
 <script>
-document.getElementById("copy-gs").addEventListener("click", async (e) => {
+document.querySelectorAll(".copy-gs").forEach((b) => b.addEventListener("click", async (e) => {
   const t = document.getElementById("gs");
-  try { await navigator.clipboard.writeText(t.value); } catch (err) { t.select(); document.execCommand("copy"); }
+  try { await navigator.clipboard.writeText(t.value); } catch (err) { t.closest("details").open = true; t.select(); document.execCommand("copy"); }
   e.target.textContent = "Nukopijuota";
-});
+}));
 </script>
 {% endblock %}

@@ -2,17 +2,18 @@
 
 The app fills them from the same numbers the owners' pages use (see `owners`):
 
-  A arrival | B departure | C guests | D income before the channel's commission | E administration |
-  F cleaning | G expenses (the channel's commission, or something bought) | H what is left |
-  I payments | J channel | K comments | L when Guesty was last read | M (hidden) row ID
+  A arrival | B departure | C guests | D income before the channel's commission | E that commission |
+  F administration | G cleaning | H expenses (things bought) | I what is left | J payments |
+  K channel | L comments | M when Guesty was last read | N (hidden) row ID
 
 A stay belongs to the month (and year) of its check-in, like the owner's statement. Under each
-month there is a row with its totals. Column K is people's: what they write there is kept. So are
-whole rows added by hand (they have no ID in column M). Everything else is overwritten.
+month there is a row with its totals. Column L is people's: what they write there is kept. So are
+whole rows added by hand (they have no ID in column N). Everything else is overwritten.
 
 Google is reached through a small script the administrator installs in their own Google account
 (`web/apps_script.gs`): it runs as them, so the files are theirs, and there are no Google Cloud
 keys to manage. The script only does what this module tells it, and only with the shared secret.
+Columns, colours and formats all come from here, so a new layout needs no new script.
 """
 
 from __future__ import annotations
@@ -32,14 +33,32 @@ from . import owners as ow
 
 log = logging.getLogger("zkbot.sheets")
 
-SCRIPT_VERSION = 1      # must match VERSION in web/apps_script.gs
-LAYOUT = 1              # raise it to have every file written again after a change of layout
+SCRIPT_VERSION = 2      # must match VERSION in web/apps_script.gs
+LAYOUT = 2              # raise it to have every file written again after a change of layout
 ROOT_NAME = "Žalia Kopa – savininkų lentelės"
 URL_RE = re.compile(r"https://script\.google\.com/(a/macros/[\w.-]+|macros)/s/[\w-]+/exec")
 MONTHS = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis",
           "Spalis", "Lapkritis", "Gruodis"]
-COLS = 13
-COMMENT, ROW_ID = 10, 12     # columns K and M
+MONTHS_OF = ["Sausio", "Vasario", "Kovo", "Balandžio", "Gegužės", "Birželio", "Liepos", "Rugpjūčio", "Rugsėjo",
+             "Spalio", "Lapkričio", "Gruodžio"]
+COLS = 14
+LEFT, COMMENT, ROW_ID = 8, 11, 13     # columns I, L and N
+EUR = '#,##0.00 "€"'
+FORMATS = ["", "", "0", *[EUR] * 6, "@", "@", "@", "yyyy-mm-dd hh:mm", "@"]   # A and B: see `date_format`
+WIDTHS = [150, 120, 80, 110, 110, 130, 100, 90, 100, 230, 120, 260, 140, 60]
+WRAP = [10, 11, 12]          # long text goes on a new line
+WHITE = "#ffffff"
+LOOK = {   # background colours by kind of row, see `layout`
+    "h": ["#d9d9d9"] * 4 + ["#ea9999", "#93c47d", "#ffe599", "#f6b26b", "#9fc5e8", "#b6d7a8"] + ["#d9d9d9"] * 4,
+    "r": [WHITE] * 4 + ["#f4cccc", "#d9ead3", "#fff2cc", "#fce5cd", WHITE, "#eef6ea"] + [WHITE] * 4,
+    "x": [WHITE] * 7 + ["#fce5cd"] + [WHITE] * 6,
+    "m": ["#f3f3f3"] * COLS,
+    "t": ["#cfe2f3"] * COLS,
+    "": [WHITE] * COLS,
+}
+# Tabs made before a column was added: where such a tab has its "ID" heading in column `col`, the
+# script inserts a column, so comments and everything people added move along with their columns.
+MIGRATE = [{"col": 13, "value": "ID", "before": 5}]
 ACCESS = {"": "Nerodyti savininkui",
           "link": "Rodyti: atidaro kiekvienas, kas turi nuorodą (tik peržiūra)",
           "drive": "Rodyti: prieigą savininkui suteikiu pats Google Drive"}
@@ -133,8 +152,36 @@ def payments_text(r) -> str:
     return "; ".join(parts) or (ow.PAY_KINDS["platforma"] if r["pay"] == "platforma" else "Guesty neįrašyta")
 
 
+def date_format(day: float) -> str:
+    """Shows a date as "Gruodžio 5" (it stays a real date, so sorting and filtering work)."""
+    d = date.fromordinal(date(1899, 12, 30).toordinal() + int(day))
+    return f'"{MONTHS_OF[d.month - 1]}" d'
+
+
+def date_cell(v, year: int):
+    """A date cell read back, as a serial number: '2027-01-14' (the script's way) or typed as text
+    'Sausio 14'. Anything else is returned as it is."""
+    if isinstance(v, str):
+        try:
+            return serial(date.fromisoformat(v.strip()))
+        except ValueError:
+            pass
+        m = re.fullmatch(r"(\w+)\s+(\d{1,2})(?:\s*d\.?)?", v.strip())
+        names = [x.lower() for x in MONTHS_OF]
+        if m and m[1].lower() in names:
+            try:
+                return serial(date(year, names.index(m[1].lower()) + 1, int(m[2])))
+            except ValueError:
+                pass
+    return v
+
+
+def is_date(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and 36526 <= v < 73051   # years 2000 to 2099
+
+
 def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms) -> list[dict]:
-    """The year's rows of one apartment: {id, day, cells A..L, with None for H (a formula)}."""
+    """The year's rows of one apartment: {id, day, cells A..M, with None for I (a formula)}."""
     marks = ",".join("?" * len(ids))
     span = (f"{year}-01-01", f"{year + 1}-01-01")
     out = []
@@ -147,37 +194,30 @@ def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms
         ci = date.fromisoformat(r["check_in"])
         out.append({"id": f"g:{r['id']}", "day": ci, "cells": [
             serial(ci), serial(date.fromisoformat(r["check_out"])), r["guests"] or r["stay_guests"] or "",
-            round(f["gross"], 2), round(f["fee"], 2), round(f["cleaning"], 2), round(f["channel_fee"], 2), None,
+            round(f["gross"], 2), round(f["channel_fee"], 2), round(f["fee"], 2), round(f["cleaning"], 2), "", None,
             payments_text(r), ow.channel_name(r["channel"]), "",
             serial(datetime.fromisoformat(r["updated_at"]))]})
     for r in db.execute(f"""SELECT * FROM owner_expenses WHERE listing_id IN ({marks}) AND day >= ? AND day < ?""",
                         (*ids, *span)):
         day = date.fromisoformat(r["day"])
         out.append({"id": f"e:{r['id']}", "day": day, "cells": [
-            serial(day), "", "", "", "", "", round(r["amount"], 2), None, "", "",
+            serial(day), "", "", "", "", "", "", round(r["amount"], 2), None, "", "",
             plain(r["description"] or ow.CATEGORIES.get(r["category"], "Kita")), ""]})
     return sorted(out, key=lambda x: (x["day"], x["id"]))
 
 
 def header(t: ow.Terms) -> list[str]:
-    return ["Atvykimo data", "Išvykimo data", "Žmonių skaičius", "Pajamos (prieš OTA)",
+    return ["Atvykimo data", "Išvykimo data", "Žmonių skaičius", "Pajamos (prieš OTA)", "Sumokėta platformai",
             f"Administravimas ({t.fee_pct:g} %)".replace(".", ","), "Valymo kaina", "Išlaidos", "Liko", "Apmokėjimai",
             "Užsakymo kanalas", "Komentarai", "Atnaujinta (iš Guesty)", "ID"]
 
 
-def month_of(cell, year: int, fallback: int) -> int:
-    """The month of a date cell read back ('2027-01-14' or a serial number); else where the row stood."""
-    try:
-        d = (date.fromordinal(date(1899, 12, 30).toordinal() + int(cell)) if isinstance(cell, (int, float))
-             else date.fromisoformat(str(cell)[:10]))
-        return d.month if d.year == year else fallback
-    except (ValueError, OverflowError):
-        return fallback
-
-
 def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list]) -> dict:
-    """The whole tab: {values, kinds}. `existing` is what the tab holds now: comments and rows
-    written by people are carried over. kinds: h header, r stay, x expense, m by hand, t total, '' blank."""
+    """The whole tab: {values, formats, colors, bold}. `existing` is what the tab holds now: comments
+    and rows written by people are carried over."""
+    if (not any(len(r) > ROW_ID and r[ROW_ID] for r in existing)
+            and any(re.match(r"[get]:", str(c)) for r in existing for c in r)):
+        raise SheetsError("neatpažinti stulpeliai: grąžinkite juos, kaip buvo, arba ištrinkite skirtuką")
     comments: dict[str, object] = {}
     months: dict[int, list[tuple]] = {}
     for r in rows:
@@ -191,37 +231,33 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list]) -> di
             if rid.startswith("t:"):
                 month = min(int(rid[2:]) + 1, 12)   # what stands below a total belongs to the next month
             continue
-        cells[7] = None
-        if any(c not in ("", None) for c in cells[:COLS - 1]):
-            m = month_of(cells[0], year, month)
-            at = cells[0]
-            try:
-                at = serial(date.fromisoformat(str(at)[:10]))
-                cells[0] = at
-            except ValueError:
-                pass
-            try:
-                cells[1] = serial(date.fromisoformat(str(cells[1])[:10]))
-            except ValueError:
-                pass
-            months.setdefault(m, []).append((at if isinstance(at, (int, float)) else 1e9,
-                                             {"id": "", "cells": cells[:COLS - 1]}))
+        cells[LEFT] = None
+        if any(c not in ("", None) for c in cells[:ROW_ID]):
+            at = cells[0] = date_cell(cells[0], year)
+            out = cells[1] = date_cell(cells[1], year)
+            if is_date(at) and is_date(out) and out < at:   # "Gruodžio 30", "Sausio 2"
+                cells[1] = date_cell(raw[1], year + 1)
+            m = month
+            if is_date(at):
+                d = date.fromordinal(date(1899, 12, 30).toordinal() + int(at))
+                m = d.month if d.year == year else month
+            months.setdefault(m, []).append((at if is_date(at) else 1e9, {"id": "", "cells": cells[:ROW_ID]}))
     values: list[list] = [header(t)]
-    kinds = ["h"]
+    kinds = ["h"]   # h header, r stay, x expense, m by hand, t total, '' blank
     for m in sorted(months):
         first = len(values) + 1
         for _, r in sorted(months[m], key=lambda x: x[0]):
             n = len(values) + 1
-            c = ["" if v is None and i != 7 else plain(v) if isinstance(v, str) else v for i, v in enumerate(r["cells"])]
-            c[7] = f"=D{n}-E{n}-F{n}-G{n}"
+            c = [plain(v) if isinstance(v, str) else "" if v is None else v for v in r["cells"]]
+            c[LEFT] = f"=D{n}-E{n}-F{n}-G{n}-H{n}"
             if r["id"] in comments:
                 k = comments[r["id"]]
                 c[COMMENT] = plain(k) if isinstance(k, str) else k
             values.append(c + [r["id"]])
             kinds.append({"g": "r", "e": "x"}.get(r["id"][:1], "m"))
-        last, n, tid = len(values), len(values) + 1, f"t:{m}"
+        last, tid = len(values), f"t:{m}"
         k = comments.get(tid, "")
-        values.append([f"{MONTHS[m - 1]} iš viso", "", "", *(f"=SUM({c}{first}:{c}{last})" for c in "DEFGH"), "", "",
+        values.append([f"{MONTHS[m - 1]} iš viso", "", "", *(f"=SUM({c}{first}:{c}{last})" for c in "DEFGHI"), "", "",
                        plain(k) if isinstance(k, str) else k, "", tid])
         kinds.append("t")
         values.append([""] * COLS)
@@ -229,7 +265,10 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list]) -> di
     if kinds[-1] == "":
         values.pop()
         kinds.pop()
-    return {"values": values, "kinds": kinds}
+    formats = [["@"] * COLS if k == "h" else [date_format(v) if is_date(v) else "@" for v in row[:2]] + FORMATS[2:]
+               for k, row in zip(kinds, values)]
+    return {"values": values, "formats": formats, "colors": [LOOK[k] for k in kinds],
+            "bold": [k in ("h", "t") for k in kinds]}
 
 
 # ---- filling them -------------------------------------------------------------------------
@@ -268,6 +307,14 @@ def sync(store, call: Script, now: datetime, force: bool = False) -> int:
 
 def _sync(store, call: Script, now: datetime, force: bool) -> int:
     db, written, errors = store.db, 0, []
+    try:
+        old = call("ping").get("version") != SCRIPT_VERSION
+    except SheetsError as e:
+        store.set_meta("sheets_error", str(e)[:500])
+        return 0
+    store.set_meta("sheets_old_script", "1" if old else "")
+    if old:   # it would write the columns wrong: wait until the administrator pastes the new one
+        return 0
     all_terms = ow.terms(db)
     for p, year, units in owners_years(store, now.date()):
         tabs = []
@@ -301,7 +348,8 @@ def _write(store, call: Script, p, year: int, tabs: list[dict], file_id: str, di
     for attempt in range(3):
         got = call("open", root=store.meta("sheets_root") or "", rootName=ROOT_NAME, folder=f[0] if f else "",
                    folderName=p["name"], owner=p["id"], file=file_id, fileName=f"{year} {p['name']}", year=year,
-                   tabs=[{"key": x["key"], "title": x["title"]} for x in tabs])
+                   tabs=[{"key": x["key"], "title": x["title"]} for x in tabs], cols=COLS, widths=WIDTHS,
+                   guard=COMMENT, migrate=MIGRATE)
         file_id = got["file"]
         store.set_meta("sheets_root", got["root"])
         if not f or f[0] != got["folder"]:   # a new folder (or the old one was thrown away): share it afresh
@@ -315,7 +363,7 @@ def _write(store, call: Script, p, year: int, tabs: list[dict], file_id: str, di
         out = [{"key": x["key"], "digest": got["tabs"][x["key"]]["digest"],
                 **layout(x["rows"], year, x["t"], got["tabs"][x["key"]]["rows"])} for x in tabs]
         # The script refuses if somebody typed in the file since it was read: then read it again.
-        if not call("write", file=file_id, tabs=out).get("changed"):
+        if not call("write", file=file_id, tabs=out, cols=COLS, wrap=WRAP).get("changed"):
             db.execute("UPDATE sheet_files SET hash=?, synced_at=? WHERE person_id=? AND year=?",
                        (digest, now.strftime("%Y-%m-%d %H:%M"), p["id"], year))
             db.commit()
