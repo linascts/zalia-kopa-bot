@@ -38,11 +38,12 @@ from datetime import date, datetime
 import httpx
 
 from . import owners as ow
+from .guesty import PLATFORM_CHANNELS
 
 log = logging.getLogger("zkbot.sheets")
 
 SCRIPT_VERSION = 3      # must match VERSION in web/apps_script.gs
-LAYOUT = 4              # raise it to have every file written again after a change of layout
+LAYOUT = 5              # raise it to have every file written again after a change of layout
 ROOT_NAME = "Žalia Kopa – savininkų lentelės"
 URL_RE = re.compile(r"https://script\.google\.com/(a/macros/[\w.-]+|macros)/s/[\w-]+/exec")
 MONTHS = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis",
@@ -56,10 +57,10 @@ COLS = 25
 SPENT, LEFT, COMMENT, FREE, ROW_ID = 7, 8, 11, 13, 24     # columns H, I, L, N and Y
 KIND, WHAT = 14, 23             # columns O (the first kind of expenses) and X
 OPEN = "N2:X"           # where editors may write
-LOCK = "Pildo programėlė (4)"   # change it to have the locks, widths and hidden column set again
+LOCK = "Pildo programėlė (5)"   # change it to have the locks, widths and hidden column set again
 EUR = '#,##0.00 "€"'
 FORMATS = ["", "", "0", *[EUR] * 6, "@", "@", "@", "yyyy-mm-dd hh:mm", "@", *[EUR] * 9, "@", "@"]   # A and B: see `date_format`
-WIDTHS = [150, 120, 80, 110, 110, 130, 100, 90, 100, 230, 120, 260, 140, 260, *[100] * 9, 240, 60]
+WIDTHS = [130, 90, 65, 85, 85, 118, 70, 75, 85, 175, 90, 200, 118, 180, 70, 70, 70, 70, 85, 112, 88, 70, 75, 170, 60]
 WRAP = [10, 11, 12, 14, 24]          # long text goes on a new line
 WHITE, ASK, WRONG = "#ffffff", "#fffbea", "#ea9999"   # ASK: people write here; WRONG: not a number
 LOOK = {   # background colours by kind of row, see `layout`
@@ -162,15 +163,22 @@ def plain(s: str) -> str:
 
 
 def payments_text(r) -> str:
+    """How the stay was paid. Money that came through a channel: what the channel had to pass on (the
+    price less its commission), and what Guesty says came, if that is something else."""
     try:
-        payments = json.loads(r["details"] or "{}").get("payments") or []
+        payments = [p for p in json.loads(r["details"] or "{}").get("payments") or [] if isinstance(p, dict)]
     except (ValueError, AttributeError):
         payments = []
+    channel = (r["channel"] or "").lower().replace(".", "").replace(" ", "")
+    if channel.startswith(PLATFORM_CHANNELS) and not any(p.get("kind") in ("pavedimas", "grynais") for p in payments):
+        due, came = ow.stay_income(r)[1], sum(p.get("amount") or 0 for p in payments)
+        day = f" {payments[-1]['date'][5:]}" if payments and payments[-1].get("date") else ""
+        differs = payments and abs(came - due) >= 0.01
+        return f"Platforma{day}: {ow.eur(due)}" + (f" (gauta {ow.eur(came)})" if differs else "")
     parts = []
     for p in payments:
-        if isinstance(p, dict):
-            day = f" {p['date'][5:]}" if p.get("date") else ""
-            parts.append(f"{ow.PAY_KINDS.get(p.get('kind') or '', 'Kita')}{day}: {ow.eur(p.get('amount') or 0)}")
+        day = f" {p['date'][5:]}" if p.get("date") else ""
+        parts.append(f"{ow.PAY_KINDS.get(p.get('kind') or '', 'Kita')}{day}: {ow.eur(p.get('amount') or 0)}")
     return "; ".join(parts) or (ow.PAY_KINDS["platforma"] if r["pay"] == "platforma" else "Guesty neįrašyta")
 
 
