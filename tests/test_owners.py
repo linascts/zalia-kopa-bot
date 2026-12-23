@@ -513,3 +513,26 @@ def test_booking_payout_still_holds_the_commission():
     # Airbnb pays out what is left after its commission
     f = ow.stay_figures(rec("R", "L1", "2026-12-20", "2026-12-22", 161.82, channel_fee=35.91), ow.Terms(15, 30))
     assert round(f["gross"], 2) == 197.73 and round(f["income"], 2) == 161.82
+
+
+def test_reservation_notes_come_with_the_money_and_never_hold_it_up(tmp_path):
+    broken = []
+
+    def handler(req):
+        if req.url.path == "/oauth2/token":
+            return httpx.Response(200, json={"access_token": "T", "expires_in": 86400})
+        if req.url.path == "/v1/reservations-v3/search":
+            if broken:
+                return httpx.Response(400, json={})
+            assert req.url.params["filter[checkOut][gte]"] == "2026-11-30"
+            return httpx.Response(200, json={"results": [{"reservationId": "R1", "notes": {
+                "other": " Reikia sąskaitos ", "keyCode": "1234", "specialRequests": "late", "cleaning": "lovelė"}}]})
+        return httpx.Response(200, json={"results": [
+            {"_id": i, "listingId": "L1", "checkInDateLocalized": "2026-12-01", "checkOutDateLocalized": "2026-12-03",
+             "money": {"hostPayout": 100}} for i in ("R1", "R2")]})
+
+    g = make(tmp_path, handler, Clock())
+    assert [r["notes"] for r in g.money_and_notes("2026-12-01", "2026-12-31")] == ["Reikia sąskaitos", None]
+    broken.append(1)
+    out = g.money_and_notes("2026-12-01", "2026-12-31")
+    assert [r["payout"] for r in out] == [100, 100] and out[0]["notes"] is None

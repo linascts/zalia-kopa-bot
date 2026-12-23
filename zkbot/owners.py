@@ -111,6 +111,8 @@ def setup(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE owner_money ADD COLUMN details TEXT NOT NULL DEFAULT ''")
     if "guests" not in money_cols:    # how many people stay (0: Guesty didn't say)
         db.execute("ALTER TABLE owner_money ADD COLUMN guests INTEGER NOT NULL DEFAULT 0")
+    if "notes" not in money_cols:     # Guesty's reservation notes (NULL: not read yet)
+        db.execute("ALTER TABLE owner_money ADD COLUMN notes TEXT")
     cols = {r[1] for r in db.execute("PRAGMA table_info(owner_bookings)")}
     for name in ("guesty_id", "guesty_error"):   # the owner reservation created in Guesty on approval
         if name not in cols:
@@ -128,19 +130,20 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
     for r in records:
         ids.add(r["id"])
         db.execute("""INSERT INTO owner_money (id, listing_id, check_in, check_out, nights, status, channel, currency,
-                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay, details, guests)
-                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                          accommodation, cleaning_fee, payout, channel_fee, taxes, updated_at, pay, details, guests, notes)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                       ON CONFLICT(id) DO UPDATE SET listing_id=excluded.listing_id, check_in=excluded.check_in,
                         check_out=excluded.check_out, nights=excluded.nights, status=excluded.status,
                         channel=excluded.channel, currency=excluded.currency, accommodation=excluded.accommodation,
                         cleaning_fee=excluded.cleaning_fee, payout=excluded.payout, channel_fee=excluded.channel_fee,
                         taxes=excluded.taxes, updated_at=excluded.updated_at, pay=excluded.pay,
-                        details=excluded.details, guests=excluded.guests""",
+                        details=excluded.details, guests=excluded.guests,
+                        notes=COALESCE(excluded.notes, owner_money.notes)""",
                    (r["id"], r["listing_id"], r["check_in"], r["check_out"], r["nights"], r["status"], r["channel"],
                     r["currency"], r["accommodation"], r["cleaning_fee"], r["payout"], r["channel_fee"], r["taxes"],
                     now.isoformat(timespec="seconds"), r.get("pay") or "",
                     json.dumps(r["details"], ensure_ascii=False) if r.get("details") else "",
-                    r.get("guests") or 0))
+                    r.get("guests") or 0, r.get("notes")))
     stale = [row[0] for row in db.execute("SELECT id FROM owner_money WHERE check_out >= ? AND check_out <= ?",
                                           (checkout_from.isoformat(), checkout_to.isoformat())) if row[0] not in ids]
     db.executemany("DELETE FROM owner_money WHERE id=?", [(i,) for i in stale])
