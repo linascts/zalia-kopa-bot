@@ -225,3 +225,25 @@ def test_an_old_script_is_never_asked_to_write(filled):
     g.version = sh.SCRIPT_VERSION
     assert sh.sync(store, g, NOW) == 2
     assert "Atnaujinkite scenarijų" not in c.get("/admin/savininkai/lenteles").text
+
+
+def test_comments_come_from_guestys_reservation_notes(filled):
+    c, store, pid, g = filled
+
+    def guesty_says(note):
+        r = dict(rec("R1", "L1", "2027-01-14", "2027-01-16", 209, channel="Booking.com"), notes=note)
+        ow.save_money(store.db, [r], date(2027, 1, 16), date(2027, 1, 16), NOW)
+        sh.sync(store, g, NOW)
+        return g.files[f"F{pid}-2027"]["L1"][1][11]
+
+    assert guesty_says("Atvyks vėlai") == "Atvyks vėlai"
+    assert guesty_says("Atvyks 22 val.\nReikia sąskaitos") == "Atvyks 22 val.\nReikia sąskaitos"   # replaced
+    g.files[f"F{pid}-2027"]["L1"][1][11] += "\natsivežė šunį"                    # somebody adds to it
+    assert guesty_says("Atvyks 23 val.") == "Atvyks 23 val.\natsivežė šunį"
+    assert guesty_says(None) == "Atvyks 23 val.\natsivežė šunį"                  # Guesty could not be asked
+    assert guesty_says("=1+1") == " =1+1\natsivežė šunį"                         # never a formula
+    assert guesty_says("") == "atsivežė šunį"                                    # removed in Guesty
+    # a comment from before there were notes stays, and is not doubled if it says the same
+    assert sh.comment("Vėlai", "", "Vėlai, su šunimi") == "Vėlai, su šunimi"
+    assert sh.comment("Vėlai", "", "sumokėta") == "Vėlai\nsumokėta"
+    assert sh.comment("", "", 5) == 5 and sh.comment("Vėlai", "", 5) == "Vėlai\n5"

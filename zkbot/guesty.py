@@ -18,13 +18,17 @@ admin approves it in the app, is created in Guesty as an owner reservation
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
 import httpx
+
+log = logging.getLogger(__name__)
 
 TOKEN_URL = "https://open-api.guesty.com/oauth2/token"
 API_BASE = "https://open-api.guesty.com/v1"
@@ -197,17 +201,37 @@ class GuestyClient:
             f"filter[{field}][lte]": end,
             "sort": field,
         }
-        out: list[dict[str, Any]] = []
+        return [rec for r in self._search_v3(params) for rec in normalise_v3(r)]
+
+    def _search_v3(self, params: dict[str, Any]) -> Iterator[dict[str, Any]]:
         skip = 0
         while True:
             body = self.get("/reservations-v3/search", {**params, "limit": PAGE_SIZE, "skip": skip})
             results = body.get("results", [])
-            for r in results:
-                out.extend(normalise_v3(r))
+            yield from results
             skip += len(results)
             if not results or not (body.get("pagination") or {}).get("hasMore"):
-                return out
+                return
 
+    def reservation_notes(self, start: str, end: str) -> dict[str, str]:
+        """{reservation ID: its "Reservation notes"} for check-outs in [start, end], for the comments in the
+        owners' sheets. Only that field: key codes, special requests and cleaners' notes stay out."""
+        day = timedelta(days=1)   # the search goes by UTC, a day around the edges loses nothing
+        lo, hi = date.fromisoformat(start) - day, date.fromisoformat(end) + day
+        params = {"filter[checkOut][gte]": lo.isoformat(), "filter[checkOut][lte]": hi.isoformat(), "sort": "checkOut"}
+        return {str(r.get("reservationId") or r.get("_id")): reservation_note(r.get("notes"))
+                for r in self._search_v3(params)}
+
+    def money_and_notes(self, start: str, end: str) -> list[dict[str, Any]]:
+        """`reservation_money` with each stay's note. The notes are extra: without them the money still
+        comes, and "notes" is then None (unknown)."""
+        out = self.reservation_money(start, end)
+        try:
+            notes = self.reservation_notes(start, end) if out else {}
+        except Exception:
+            log.exception("Reservation notes could not be read")
+            notes = {}
+        return [{**r, "notes": notes.get(r["id"])} for r in out]
 
     def reservation_money(self, start: str, end: str) -> list[dict[str, Any]]:
         """Money of the stays checking out in [start, end] (local dates), for the owners' pages.
@@ -388,6 +412,12 @@ def payment_kind(r: dict[str, Any]) -> str:
     return ""
 
 
+def reservation_note(notes: Any) -> str:
+    """Guesty's "Reservation notes" (the key is "other")."""
+    text = notes.get("other") if isinstance(notes, dict) else None
+    return text.replace("\r", "").strip()[:1000].strip() if isinstance(text, str) else ""
+
+
 def _cleaning_note(notes: Any) -> str:
     if not isinstance(notes, dict):
         return ""
@@ -462,7 +492,7 @@ def normalise_v3(r: dict[str, Any]) -> list[dict[str, Any]]:
             "infants": _count(seg, "numberOfInfants"),
             "pets": _count(seg, "numberOfPets"),
             # Guesty's own "Notes for cleaner" (reservation notes; the key holds "clean").
-            # General notes and special requests are deliberately not read.
+            # General notes and special requests are deliberately not shown to cleaners.
             "notes_cleaner": _cleaning_note(r.get("notes")),
             # Custom field values (fieldId -> value); only the cleaner-note field is ever shown.
             "customFields": {c.get("fieldId"): c.get("value") for c in (r.get("customFields") or [])

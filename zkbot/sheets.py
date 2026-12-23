@@ -7,8 +7,9 @@ The app fills them from the same numbers the owners' pages use (see `owners`):
   K channel | L comments | M when Guesty was last read | N (hidden) row ID
 
 A stay belongs to the month (and year) of its check-in, like the owner's statement. Under each
-month there is a row with its totals. Column L is people's: what they write there is kept. So are
-whole rows added by hand (they have no ID in column N). Everything else is overwritten.
+month there is a row with its totals. Column L starts with Guesty's reservation notes; what people
+write there is kept. So are whole rows added by hand (they have no ID in column N). Everything else
+is overwritten.
 
 Google is reached through a small script the administrator installs in their own Google account
 (`web/apps_script.gs`): it runs as them, so the files are theirs, and there are no Google Cloud
@@ -83,6 +84,12 @@ def setup(db: sqlite3.Connection) -> None:
             hash TEXT NOT NULL DEFAULT '',             -- of what was last written
             synced_at TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (person_id, year)
+        );
+        CREATE TABLE IF NOT EXISTS sheet_notes (       -- the Guesty note last written in a row's comment:
+            file_id TEXT NOT NULL,                     -- the rest of that cell is what people wrote
+            row_id TEXT NOT NULL,
+            note TEXT NOT NULL,
+            PRIMARY KEY (file_id, row_id)
         );""")
     db.commit()
 
@@ -195,7 +202,7 @@ def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms
         out.append({"id": f"g:{r['id']}", "day": ci, "cells": [
             serial(ci), serial(date.fromisoformat(r["check_out"])), r["guests"] or r["stay_guests"] or "",
             round(f["gross"], 2), round(f["channel_fee"], 2), round(f["fee"], 2), round(f["cleaning"], 2), "", None,
-            payments_text(r), ow.channel_name(r["channel"]), "",
+            payments_text(r), ow.channel_name(r["channel"]), plain(r["notes"] or ""),
             serial(datetime.fromisoformat(r["updated_at"]))]})
     for r in db.execute(f"""SELECT * FROM owner_expenses WHERE listing_id IN ({marks}) AND day >= ? AND day < ?""",
                         (*ids, *span)):
@@ -212,9 +219,22 @@ def header(t: ow.Terms) -> list[str]:
             "Užsakymo kanalas", "Komentarai", "Atnaujinta (iš Guesty)", "ID"]
 
 
-def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list]) -> dict:
+def comment(note: str, before: str, cell) -> object:
+    """A stay's comment cell: Guesty's note, then what people wrote. `before` is the note that was
+    written there last time, `cell` what the cell holds now."""
+    if not isinstance(cell, str) and not note:
+        return cell
+    own, before = str(cell).strip(), before.strip()
+    if before and (own == before or own.startswith(before + "\n")):
+        own = own[len(before):].strip()
+    if note.strip() in own:   # nothing in Guesty, or a person already copied it here
+        return plain(own)
+    return f"{note}\n{own}" if own else note
+
+
+def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes: dict[str, str] | None = None) -> dict:
     """The whole tab: {values, formats, colors, bold}. `existing` is what the tab holds now: comments
-    and rows written by people are carried over."""
+    and rows written by people are carried over. `notes`: see `sheet_notes`."""
     if (not any(len(r) > ROW_ID and r[ROW_ID] for r in existing)
             and any(re.match(r"[get]:", str(c)) for r in existing for c in r)):
         raise SheetsError("neatpažinti stulpeliai: grąžinkite juos, kaip buvo, arba ištrinkite skirtuką")
@@ -252,6 +272,8 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list]) -> di
             c[LEFT] = f"=D{n}-E{n}-F{n}-G{n}-H{n}"
             if r["id"] in comments:
                 k = comments[r["id"]]
+                if r["id"].startswith("g:"):
+                    k = comment(c[COMMENT], (notes or {}).get(r["id"], ""), k)
                 c[COMMENT] = plain(k) if isinstance(k, str) else k
             values.append(c + [r["id"]])
             kinds.append({"g": "r", "e": "x"}.get(r["id"][:1], "m"))
@@ -360,12 +382,17 @@ def _write(store, call: Script, p, year: int, tabs: list[dict], file_id: str, di
         db.execute("""INSERT INTO sheet_files (person_id, year, file_id) VALUES (?,?,?)
                       ON CONFLICT(person_id, year) DO UPDATE SET file_id=excluded.file_id""", (p["id"], year, file_id))
         db.commit()
+        notes = dict(db.execute("SELECT row_id, note FROM sheet_notes WHERE file_id=?", (file_id,)).fetchall())
         out = [{"key": x["key"], "digest": got["tabs"][x["key"]]["digest"],
-                **layout(x["rows"], year, x["t"], got["tabs"][x["key"]]["rows"])} for x in tabs]
+                **layout(x["rows"], year, x["t"], got["tabs"][x["key"]]["rows"], notes)} for x in tabs]
         # The script refuses if somebody typed in the file since it was read: then read it again.
         if not call("write", file=file_id, tabs=out, cols=COLS, wrap=WRAP).get("changed"):
             db.execute("UPDATE sheet_files SET hash=?, synced_at=? WHERE person_id=? AND year=?",
                        (digest, now.strftime("%Y-%m-%d %H:%M"), p["id"], year))
+            db.execute("DELETE FROM sheet_notes WHERE file_id=?", (file_id,))
+            db.executemany("INSERT INTO sheet_notes VALUES (?,?,?)",
+                           [(file_id, r["id"], r["cells"][COMMENT]) for x in tabs for r in x["rows"]
+                            if r["id"].startswith("g:") and r["cells"][COMMENT]])
             db.commit()
             return
     raise SheetsError("lentelė tuo metu buvo pildoma ranka, bandysiu vėliau")
