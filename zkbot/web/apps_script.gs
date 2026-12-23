@@ -6,7 +6,7 @@
  * KEY yra slaptas raktas: be jo scenarijus nieko nedaro. Niekam jo nesiųskite.
  */
 const KEY = '__KEY__';
-const VERSION = 2;
+const VERSION = 3;
 const TAG = 'zkbot';
 
 /** Paleiskite vieną kartą redaktoriuje („Run“), kad Google paprašytų leidimų. */
@@ -82,6 +82,7 @@ function open_(q) {
   q.tabs.forEach((t) => {
     if (!mine[t.key]) mine[t.key] = newTab_(book, t, q);
     else q.migrate.forEach((m) => migrate_(mine[t.key], m));
+    lock_(mine[t.key], q);
     const rows = read_(mine[t.key], book.getSpreadsheetTimeZone(), q.cols);
     tabs[t.key] = { rows: rows, digest: digest_(rows) };
   });
@@ -115,11 +116,24 @@ function newTab_(book, t, q) {
   s.addDeveloperMetadata(TAG, t.key);
   if (s.getMaxColumns() > q.cols) s.deleteColumns(q.cols + 1, s.getMaxColumns() - q.cols);
   s.setFrozenRows(1);
+  return s;
+}
+
+/** Editors may write only in q.open. The file's owner may always write anywhere. */
+function lock_(s, q) {
+  const type = SpreadsheetApp.ProtectionType;
+  const whole = s.getProtections(type.SHEET);
+  if (whole.some((p) => p.getDescription() === q.lock)) return;
+  whole.concat(s.getProtections(type.RANGE)).forEach((p) => {
+    if (p.getDescription().indexOf('Pildo programėlė') === 0) p.remove();
+  });
+  s.showColumns(1, q.cols);
   q.widths.forEach((w, i) => s.setColumnWidth(i + 1, w));
   s.hideColumns(q.cols);
-  // A reminder, not a lock: people may still write anywhere, after a warning.
-  s.getRange(1, 1, s.getMaxRows(), q.guard).protect().setDescription('Pildo programėlė').setWarningOnly(true);
-  return s;
+  const lock = s.protect().setDescription(q.lock);
+  lock.setUnprotectedRanges([s.getRange(q.open)]);
+  lock.removeEditors(lock.getEditors());   // never removes the file's owner, whom this script runs as
+  if (lock.canDomainEdit()) lock.setDomainEdit(false);
 }
 
 function read_(sheet, tz, cols) {
