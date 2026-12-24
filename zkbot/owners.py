@@ -10,7 +10,7 @@ Everything else is ours:
 
 How a month is worked out (the same for every page and the export):
 
-  Gross             = what guests paid for the stay, taxes (city tax too) excluded
+  Gross             = what guests paid for the stay, VAT included, without the city tax
   Channel fees      = Airbnb / Booking.com commission (Guesty's host service fee)
   Income            = what the channel leaves us, taxes excluded         (= Gross - Channel fees)
   Cleaning          = fixed price per cleaning if set, else the guest's cleaning fee
@@ -154,10 +154,11 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
 MONEY_PAST_DAYS = 70        # regular refresh: changes after check-out (refunds, adjustments)
 MONEY_FUTURE_DAYS = 400     # and everything already booked
 MONEY_BACKFILL_DAYS = 760   # the first time: two years back, for last-year comparisons
+BACKFILL = "2"              # raise it to have those two years read again, after a change in what is stored
 
 
 def money_window(store, today: date) -> tuple[date, date]:
-    first = store.meta("owner_money_backfill") != "1"
+    first = store.meta("owner_money_backfill") != BACKFILL
     return today - timedelta(days=MONEY_BACKFILL_DAYS if first else MONEY_PAST_DAYS), today + timedelta(days=MONEY_FUTURE_DAYS)
 
 
@@ -169,7 +170,7 @@ def sync_money(store, fetch_money, today: date, now: datetime) -> int:
         b = min(hi, a + timedelta(days=120))
         n += save_money(store.db, fetch_money(a.isoformat(), b.isoformat()), a, b, now)
         a = b + timedelta(days=1)
-    store.set_meta("owner_money_backfill", "1")
+    store.set_meta("owner_money_backfill", BACKFILL)
     store.set_meta("owner_money_sync", now.strftime("%Y-%m-%d %H:%M"))
     return n
 

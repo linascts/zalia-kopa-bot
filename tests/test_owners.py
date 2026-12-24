@@ -179,7 +179,7 @@ def test_scheduler_backfills_money_once_then_keeps_a_short_window(tmp_path):
     store = Store(tmp_path / "db.sqlite")
     s.sync_owner_money(store, NOW)
     first = date.fromisoformat(asked[0][0])
-    assert (NOW.date() - first).days == ow.MONEY_BACKFILL_DAYS and store.meta("owner_money_backfill") == "1"
+    assert (NOW.date() - first).days == ow.MONEY_BACKFILL_DAYS and store.meta("owner_money_backfill") == ow.BACKFILL
     assert asked[-1][1] == (NOW.date() + timedelta(days=ow.MONEY_FUTURE_DAYS)).isoformat()
     n = len(asked)
     s.sync_owner_money(store, NOW)          # not due yet
@@ -536,3 +536,20 @@ def test_reservation_notes_come_with_the_money_and_never_hold_it_up(tmp_path):
     broken.append(1)
     out = g.money_and_notes("2026-12-01", "2026-12-31")
     assert [r["payout"] for r in out] == [100, 100] and out[0]["notes"] is None
+
+
+def test_vat_in_the_price_is_income_and_the_city_tax_is_not():
+    # a real Booking.com stay: 290 for four nights with 21 % VAT inside, and 16 of city tax
+    def stay(*items):
+        r = money_record({"_id": "R", "listingId": "L1", "checkInDateLocalized": "2026-10-13",
+                          "checkOutDateLocalized": "2026-10-17", "source": "Booking.com", "money": {
+                              "hostPayout": 306, "totalTaxes": 66.33, "hostServiceFee": 34.8, "invoiceItems": [
+                                  {"title": "Accommodation fare", "amount": 239.67}, *items]}})
+        return ow.stay_figures(r, ow.Terms(15, 40))
+
+    city = {"title": "City tax", "type": "CITY_TAX", "amount": 16, "isTax": True}
+    f = stay({"title": "VAT", "type": "TAX", "amount": 50.33, "isTax": True}, city)
+    assert [round(f[k], 2) for k in ("gross", "channel_fee", "fee", "net")] == [290, 34.8, 43.5, 171.7]
+    assert round(stay({"title": "Taxes", "normalType": "VAT", "amount": 50.33, "isTax": True}, city)["gross"], 2) == 290
+    assert round(stay({"title": "PVM 21 %", "amount": 50.33, "isTax": True}, city)["gross"], 2) == 290
+    assert round(stay({"title": "Private transfer", "amount": 0}, city)["gross"], 2) == 239.67

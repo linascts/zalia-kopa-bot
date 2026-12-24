@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -317,6 +318,18 @@ def _num(v: Any) -> float:
         return 0.0
 
 
+def included_vat(m: dict[str, Any]) -> float:
+    """The VAT in the price of a stay. Guesty counts it among the taxes, together with the city tax, but
+    it is a part of the price the guest agreed to (Booking.com: "Rate includes 21 % VAT")."""
+    vat = 0.0
+    for it in m.get("invoiceItems") or []:
+        if isinstance(it, dict):
+            words = " ".join(str(it.get(k) or "") for k in ("title", "name", "type", "normalType")).upper()
+            if re.search(r"(?<![A-Z])(VAT|PVM)(?![A-Z])|VALUE.ADDED", words):
+                vat += _num(it.get("amount"))
+    return vat
+
+
 def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
     """One reservation's dates and money, flat. None when it lacks an ID, listing or dates."""
     m = r.get("money") or {}
@@ -341,7 +354,7 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
         "channel": str(r.get("source") or (r.get("integration") or {}).get("platform") or ""),
         "currency": str(m.get("currency") or "EUR"),
         "accommodation": _num(acc), "cleaning_fee": _num(m.get("fareCleaning")),
-        "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": _num(m.get("totalTaxes")),
+        "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": max(_num(m.get("totalTaxes")) - included_vat(m), 0.0),
         "guests": int(_num(r.get("guestsCount"))) or sum(
             _count(r, k) for k in ("numberOfAdults", "numberOfChildren", "numberOfInfants")),
         "pay": payment_kind(r),
