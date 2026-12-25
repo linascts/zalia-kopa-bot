@@ -348,10 +348,10 @@ def test_calendar_page_starts_two_weeks_back_with_three_chunks_and_counts(env):
     assert 'data-min="2026-10-02"' in page and 'data-max="2027-05-16"' in page
     # her cleaning on 12-03 (A1, guests arrive the same day) is a fast chip with a count in the header
     assert re.search(r'data-date="2026-12-03"[^>]*>\s*<b>3</b><span class="wd">\w+</span><i class="n">1</i>', page)
-    # month boundaries: a pill on the 1st (with the year in January) and a divider line in every row
+    # month boundaries: a pill on the 1st (with the year in January), no divider line in the rows
     assert re.search(r'class="c2-day[^"]*mstart"[^>]*data-date="2026-12-01"[^>]*>\s*<span class="mpill">GRUODIS</span>', page)
     assert 'data-month="Gruodis 2026"' in page and '<span id="cal-month" aria-live="polite">Gruodis 2026</span>' in page
-    assert page.count('class="c2-mline"') >= 1
+    assert 'class="c2-mline"' not in page
     assert re.search(r'class="c2-mk st-naujas fast"\s+href="/darbas/A1"', page)
 
 
@@ -472,7 +472,7 @@ def test_a_stay_across_chunk_seams_is_one_bar(env):
     page = c.get("/kalendorius").text
     assert page.count('data-stay="LONG"') == 1           # drawn once, by the first chunk it appears in
     bar = re.search(r'data-stay="LONG"[^>]*style="left:calc\(var\(--w\) \* ([\d.]+)[^;]*;width:calc\(var\(--w\) \* ([\d.]+)', page)
-    assert float(bar.group(1)) == 9.5 and float(bar.group(2)) == 25.0   # runs on past its chunk
+    assert float(bar.group(1)) == 9.625 and abs(float(bar.group(2)) - (25 - 4 / 24)) < 1e-3   # past its chunk
 
 
 def test_cleaner_pages_use_short_property_names(env):

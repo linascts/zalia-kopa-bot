@@ -138,13 +138,14 @@ def rows_for(stays, jobs=(), start=D0):
                      job_url=lambda j: f"/darbas/{j.reservation_id}")
 
 
-def test_bars_go_from_mid_checkin_to_mid_checkout_and_are_clipped():
+def test_bars_follow_the_check_in_and_out_hours_and_are_clipped():
     cols, rows = rows_for([stay("A", ci=1, co=3), stay("P", ci=-2, co=1), stay("F", ci=13, co=20)])
     assert len(cols) == 14 and cols[0].today and cols[0].month
     row = {r.listing_id: r for r in rows}["L1"]
     bars = {b.stay.id: b for b in row.bars}
-    assert (bars["A"].left, bars["A"].width) == (1.5, 2.0)
-    assert bars["P"].left == 0 and bars["P"].cut_left and bars["P"].width == 1.5
+    # 15:00 check-in starts 15/24 into its day; 11:00 check-out ends 11/24 into its day
+    assert bars["A"].left == 1 + 15 / 24 and abs(bars["A"].width - (2 + 11 / 24 - 15 / 24)) < 1e-9
+    assert bars["P"].left == 0 and bars["P"].cut_left and abs(bars["P"].width - (1 + 11 / 24)) < 1e-9
     assert bars["F"].cut_right and bars["F"].left + bars["F"].width == 14
     assert bars["A"].label == "2" and bars["A"].channel_label == "Booking.com"
     assert [r.region for r in rows] == ["Kaunas", "Pajūris"]

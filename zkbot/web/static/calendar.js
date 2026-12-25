@@ -95,9 +95,27 @@
       });
       // Prepending widens the grid on the left: shift the scroll so nothing jumps.
       if (side === 'prev') box.scrollLeft += box.scrollWidth - before;
+      placeNow();
     } catch (e) { /* offline: try again on the next scroll */ }
     finally { loading = false; box.classList.remove('loading-' + side); }
   }
+
+  // ---- now line: at the real time of day, moved every minute ----
+  function placeNow() {
+    const now = new Date();
+    const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    const frac = (now.getHours() * 60 + now.getMinutes()) / 1440;
+    box.querySelectorAll('.c2-chunk[data-start]').forEach(ch => {
+      const d = Math.round((Date.parse(today + 'T12:00:00Z') - Date.parse(ch.dataset.start + 'T12:00:00Z')) / DAY);
+      let line = ch.querySelector(':scope > .c2-now');
+      if (d < 0 || d >= chunkDays) { if (line) line.remove(); return; }
+      if (!line) { line = document.createElement('div'); line.className = 'c2-now'; line.setAttribute('aria-hidden', 'true'); ch.prepend(line); }
+      line.style.setProperty('--now', (d + frac).toFixed(4));
+    });
+  }
+  placeNow();
+  setInterval(placeNow, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) placeNow(); });
 
   let raf = 0;
   box.addEventListener('scroll', () => {

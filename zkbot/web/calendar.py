@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Callable, Iterable
 
 from ..format_lt import WEEKDAYS
@@ -126,6 +126,11 @@ class Col:
     count: int = 0  # cleanings on this day in the viewer's own rows
 
 
+def at(dt: datetime, start: date) -> float:
+    """Where a moment sits on the grid, in day units: 11:00 is a little under half into its day."""
+    return (dt.date() - start).days + (dt.hour * 60 + dt.minute) / 1440
+
+
 def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start: date, *,
           today: date, region_of: Callable[[str], str], job_url: Callable[[Job], str | None],
           days: int = DAYS, mine_ids: set[str] | None = None,
@@ -178,8 +183,8 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
         row = rows.get(st.listing_id)
         if not row:
             continue
-        a = (st.check_in.date() - start).days + 0.5
-        b = (st.check_out.date() - start).days + 0.5
+        a = at(st.check_in, start)    # by the hour: a morning check-out only just enters its day
+        b = at(st.check_out, start)
         # With clip_right=False a stay is drawn to its real end even past this range, so the
         # chunked calendar shows one continuous bar (the next chunk then skips it).
         lo, hi = max(a, 0.0), (min(b, float(days)) if clip_right else b)
@@ -242,8 +247,8 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
                 prev_out = s.check_out if prev_out is None else max(prev_out, s.check_out)
             edges.append((prev_out, None))
             for a_, b_ in edges:
-                lo = 0.0 if a_ is None else (a_.date() - start).days + 0.62
-                hi = float(days) if b_ is None else (b_.date() - start).days + 0.38
+                lo = 0.0 if a_ is None else at(a_, start)
+                hi = float(days) if b_ is None else at(b_, start)
                 lo, hi = max(lo, 0.0), min(hi, float(days))
                 if hi - lo < 0.2:
                     continue

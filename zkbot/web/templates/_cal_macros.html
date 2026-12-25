@@ -17,7 +17,6 @@
 {% set ti = (today - chunk.start).days %}
 <div class="c2-chunk" data-start="{{ chunk.start.isoformat() }}">
   {%- if 0 <= ti < chunk.cols|length %}<div class="c2-todaycol" style="left:calc(var(--w) * {{ ti }})"></div>{% endif %}
-  {%- for c in chunk.cols %}{% if c.day.day == 1 %}<div class="c2-mline" style="left:calc(var(--w) * {{ loop.index0 }})"></div>{% endif %}{% endfor %}
   {%- if occ %}
   {#- handyman: occupied = plain grey, free gaps highlighted, his tasks with a wrench #}
   {%- for b in r.bars %}<span class="c2-bar occ" data-stay="{{ b.stay.id }}" data-pk="bar" data-info="occ"
