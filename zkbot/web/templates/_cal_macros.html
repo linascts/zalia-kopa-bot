@@ -20,8 +20,14 @@
   {%- for c in chunk.cols %}{% if c.day.day == 1 %}<div class="c2-mline" style="left:calc(var(--w) * {{ loop.index0 }})"></div>{% endif %}{% endfor %}
   {%- if occ %}
   {#- handyman: occupied = plain grey, free gaps highlighted, his tasks with a wrench #}
-  {%- for b in r.bars %}<span class="c2-bar occ" data-stay="{{ b.stay.id }}" style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)" aria-label="Užimta"></span>{% endfor %}
-  {%- for f in r.free %}<span class="c2-free" title="{{ f.text }}" style="left:calc(var(--w) * {{ f.left }});width:calc(var(--w) * {{ f.width }})" aria-label="{{ f.text }}"></span>{% endfor %}
+  {%- for b in r.bars %}<span class="c2-bar occ" data-stay="{{ b.stay.id }}" data-pk="bar" data-info="occ"
+     data-from="{{ b.stay.check_in.date().isoformat() }}" data-to="{{ b.stay.check_out.date().isoformat() }}"
+     data-pt="Užimta – gyvena svečiai" data-ps="{{ b.stay.check_in.strftime('%m-%d %H:%M') }} → {{ b.stay.check_out.strftime('%m-%d %H:%M') }}"
+     style="left:calc(var(--w) * {{ b.left }} + 2px);width:calc(var(--w) * {{ b.width }} - 4px)"
+     aria-label="Užimta {{ b.stay.check_in.strftime('%m-%d %H:%M') }} – {{ b.stay.check_out.strftime('%m-%d %H:%M') }}"><span class="bl">{{ b.label }}</span></span>{% endfor %}
+  {%- for f in r.free %}<span class="c2-free" data-pk="bar" data-info="free" data-from="{{ f.from_d }}" data-to="{{ f.to_d }}"
+     data-pt="Laisva – galima atvykti" data-ps="{% if f.since %}nuo {{ f.since }}{% else %}jau dabar{% endif %}{% if f.until %} iki {{ f.until }}{% else %}, toliau rezervacijų nėra{% endif %}"
+     style="left:calc(var(--w) * {{ f.left }});width:calc(var(--w) * {{ f.width }})" aria-label="{{ f.text }}"><span class="bl">{{ f.label }}</span></span>{% endfor %}
   {%- endif %}
   {%- for di, ks in r.tasks|groupby('day_index') %}{% for k in ks %}
   {%- set kd = chunk.cols[k.day_index].day.isoformat() if 0 <= k.day_index < chunk.cols|length else '' %}

@@ -14,6 +14,7 @@
 </header>
 
 <main class="calmain">
+  {% if occ %}<div class="occ-legend" aria-label="Ženklai"><span><i class="o"></i>Užimta – gyvena svečiai</span><span><i class="f"></i>Laisva – galima atvykti</span><span>{{ icon("wrench") }}Užduotis</span></div>{% endif %}
   <div class="c2" id="c2" data-min="{{ min_start.isoformat() }}" data-max="{{ max_start.isoformat() }}"
        data-chunk="{{ chunk_days }}" data-today="{{ today.isoformat() }}" tabindex="0" aria-label="Kalendorius">
     <div class="c2-inner">
@@ -61,8 +62,14 @@
     <div class="lg"><span class="c2-mk st-problema demo"><span class="chip">!</span></span>Problema</div>
     <div class="lg"><span class="c2-mk st-planuojamas demo"><span class="chip">{% include "_broom.svg" %}</span></span>Planuojamas (toliau nei 2 savaitės)</div>
     <div class="lg"><span class="c2-mk st-naujas fast demo"><span class="chip">{% include "_broom.svg" %}<i class="zap">{{ icon("zap") }}</i></span></span>Svečiai atvyksta tą pačią dieną</div>
+    {% if occ %}
+    <div class="lg"><span class="lg-bar" style="background:#ecd9c0;border:1px solid #c79a64"></span>Užimta – bute gyvena svečiai, ant juostos parašyta, kada išvyksta</div>
+    <div class="lg"><span class="lg-bar" style="background:#dbe8cf;border:1px solid #8fb070"></span>Laisva – galima atvykti dirbti</div>
+    <p class="muted">Paspauskite dieną – pamatysite tikslų laiką, nuo kada iki kada butas laisvas, ir užduotis.</p>
+    {% else %}
     <div class="lg"><span class="lg-bar"></span>Svečiai gyvena (paspauskite – pamatysite kiek)</div>
     <p class="muted">Paspauskite valymo ženklą – atsidarys valymas su laiku ir detalėmis.</p>
+    {% endif %}
   </div></div>
 </main>
 {% include "_tabs.html" %}

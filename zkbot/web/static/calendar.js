@@ -141,14 +141,17 @@
     const out = [];
     row.querySelectorAll('[data-pk]').forEach(el => {
       const k = el.dataset.pk;
-      if (!el.dataset.sheet && !el.href) return;   // nothing to open (someone else's cleaning)
+      if (!el.dataset.sheet && !el.href && !el.dataset.info) return;   // nothing to open (someone else's cleaning)
       if (k === 'bar' ? (el.dataset.from <= day && day <= el.dataset.to) : el.dataset.d === day) out.push(el);
     });
     const order = { bar: 0, clean: 1, task: 2 };
+    // a handyman's day: "free" and "taken" can share a day (guests leave at 11, new ones at 15)
     out.sort((a, b) => order[a.dataset.pk] - order[b.dataset.pk] || (a.dataset.from || a.dataset.t || '').localeCompare(b.dataset.from || b.dataset.t || ''));
     return out;
   }
+  let lastTap = null;
   function activate(el) {
+    if (el.dataset.info && lastTap) { showPicker([el], lastTap.row, lastTap.day, lastTap.x, lastTap.y, true); return; }
     if (el.dataset.sheet) openSheet(el.dataset.sheet);
     else if (el.href) location.href = el.href;
   }
@@ -159,7 +162,7 @@
     p.classList.remove('on');
     setTimeout(() => p.remove(), calm ? 0 : 160);
   }
-  function showPicker(items, row, day, x, y) {
+  function showPicker(items, row, day, x, y, info) {
     closePicker();
     const name = row.querySelector('.c2-nt b');
     const d = new Date(day + 'T12:00:00');
@@ -167,13 +170,14 @@
     const rows = items.map((el, i) => {
       const k = el.dataset.pk;
       let ic;
-      if (k === 'bar') ic = '<span class="pk-ic pk-bar' + (el.dataset.ch ? ' ch-' + esc(el.dataset.ch) : '') + '"></span>';
+      if (k === 'bar') ic = '<span class="pk-ic pk-bar' + (el.dataset.ch ? ' ch-' + esc(el.dataset.ch) : '') + (el.dataset.info ? ' pk-' + esc(el.dataset.info) : '') + '"></span>';
       else if (k === 'clean') ic = '<span class="pk-ic pk-clean st-' + esc(el.dataset.st) + '">' + esc(el.dataset.who || '') + '</span>';
       else ic = '<span class="pk-ic pk-task st-' + esc(el.dataset.st) + (el.dataset.free ? ' free' : '') + '">' + (el.querySelector('svg') ? el.querySelector('svg').outerHTML : '') + '</span>';
-      const what = k === 'bar' ? 'Rezervacija' : k === 'clean' ? 'Valymas' : 'Užduotis';
-      return '<button type="button" class="pk-row" data-i="' + i + '">' + ic + '<span class="pk-t"><small>' + what + '</small><b>' +
+      const what = el.dataset.info ? 'Butas' : k === 'bar' ? 'Rezervacija' : k === 'clean' ? 'Valymas' : 'Užduotis';
+      const chev = el.dataset.info ? '' : '<svg class="pk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+      return '<button type="button" class="pk-row' + (el.dataset.info ? ' info' : '') + '" data-i="' + i + '">' + ic + '<span class="pk-t"><small>' + what + '</small><b>' +
         esc(k === 'clean' ? el.dataset.pt.replace(/^Valymas · /, '') : el.dataset.pt) + '</b><span>' + esc(el.dataset.ps) + '</span></span>' +
-        '<svg class="pk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>';
+        chev + '</button>';
     }).join('');
     const p = document.createElement('div');
     p.className = 'pk';
@@ -188,7 +192,10 @@
     card.style.left = left + 'px'; card.style.top = top + 'px';
     card.style.transformOrigin = (x - left) + 'px ' + (y - top) + 'px';   // grows out of the tapped cell
     p.querySelector('.pk-bg').addEventListener('click', closePicker);
-    p.querySelectorAll('.pk-row').forEach(b => b.addEventListener('click', () => { const el = items[+b.dataset.i]; closePicker(); activate(el); }));
+    p.querySelectorAll('.pk-row').forEach(b => b.addEventListener('click', () => {
+      const el = items[+b.dataset.i]; closePicker();
+      if (!el.dataset.info) activate(el);   // free / taken: nothing more to open
+    }));
     picker = p;
     requestAnimationFrame(() => p.classList.add('on'));
   }
@@ -198,6 +205,8 @@
     const day = dayAt(e.clientX);
     if (!day) return;
     const items = itemsIn(row, day);
+    lastTap = { row, day, x: e.clientX, y: e.clientY };
+    if (items.length === 1 && items[0].dataset.info) { e.preventDefault(); e.stopPropagation(); showPicker(items, row, day, e.clientX, e.clientY, true); return; }
     if (items.length < 2) {
       // one thing in the cell: tapping anywhere in the cell opens it
       if (items.length === 1 && !e.target.closest('[data-pk]')) { e.preventDefault(); e.stopPropagation(); activate(items[0]); }

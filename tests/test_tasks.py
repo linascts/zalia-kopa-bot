@@ -259,3 +259,17 @@ def test_owner_can_be_a_handyman_too(env):
     assert 'href="/savininkas"' in c.get("/profilis").text                      # one tap to his apartments
     own = c.get("/savininkas")
     assert own.status_code == 200 and "Mano darbai" in own.text
+
+
+def test_handyman_calendar_says_when_the_apartment_is_free(env):
+    c, store, pushes = env
+    jurga = store.get("B").cleaner_id
+    store.save_listings([("L1", "Dovydaitis 94-1B", "Kaunas"), ("L2", "Krokuvos 60", "Vilnius")])
+    make_handyman(c, store, jurga)
+    c.post(f"/admin/valytojos/{jurga}/meistro-butai", data={"listing": ["L2"]})
+    c.get("/atsijungti")
+    login(c, "1937")
+    cal = c.get("/kalendorius").text
+    assert 'class="occ-legend"' in cal and "Užimta – gyvena svečiai" in cal and "Laisva – galima atvykti" in cal
+    assert 'data-info="free"' in cal                                     # tap: exact times, no guest data
+    assert "Svečiai:" not in cal.split('id="c2"')[1].split("</main>")[0]

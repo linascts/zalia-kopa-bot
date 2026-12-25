@@ -108,6 +108,11 @@ class FreeBar:
     left: float
     width: float
     text: str         # "Laisva: 12-05 11:00 – 12-08 15:00"
+    label: str = ""   # short, on the bar: "Laisva nuo 11:00"
+    since: str = ""   # "12-05 11:00" (or "")
+    until: str = ""   # "12-08 15:00" (or "")
+    from_d: str = ""  # ISO days it covers, for tapping a day
+    to_d: str = ""
 
 
 @dataclass
@@ -226,8 +231,9 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             by_row.setdefault(st.listing_id, []).append(st)
         for lid, row in rows.items():
             row.markers = []
-            for b in row.bars:
-                b.label = ""
+            for b in row.bars:   # no guest data, only when it is taken
+                b.label = (f"Užimta iki {b.stay.check_out:%H:%M}" if b.width >= 2.2 else
+                           f"iki {b.stay.check_out:%H:%M}" if b.width >= 0.9 else "")
             sts = sorted(by_row.get(lid, []), key=lambda s: s.check_in)
             edges = []
             prev_out = None
@@ -242,7 +248,13 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
                 if hi - lo < 0.2:
                     continue
                 txt = "Laisva: " + (f"{a_:%m-%d %H:%M}" if a_ else "…") + " – " + (f"{b_:%m-%d %H:%M}" if b_ else "…")
-                row.free.append(FreeBar(lo, hi - lo, txt))
+                w_ = hi - lo
+                short = ((f"Laisva nuo {a_:%H:%M}" if a_ and lo > 0 and w_ >= 2 else "Laisva") if w_ >= 0.8 else
+                         "")
+                row.free.append(FreeBar(lo, hi - lo, txt, short, f"{a_:%m-%d %H:%M}" if a_ else "",
+                                        f"{b_:%m-%d %H:%M}" if b_ else "",
+                                        (a_.date() if a_ else start).isoformat(),
+                                        (b_.date() if b_ else start + timedelta(days=days)).isoformat()))
 
     for row in rows.values():
         if row.mine:
