@@ -57,13 +57,13 @@ from ..sync import BROWSE_DAYS, CALENDAR_PAST_DAYS, JOB_HORIZON_DAYS
 from ..turnovers import guests_text
 from . import calendar as cal
 from .. import units as units_mod
+from ..units import region_of, short_name as _short
 
 HERE = Path(__file__).parent
 CHECKLIST = ["Patalynė pakeista", "Rankšluosčiai", "Vonia ir tualetas", "Virtuvė ir indai",
              "Grindys ir dulkės", "Šiukšlės išneštos"]
 PROBLEMS = ["Svečiai dar neišvykę", "Kažkas sugedo", "Trūksta patalynės ar priemonių",
             "Labai purvina, reikės daugiau laiko", "Kita"]
-COAST = {"palanga", "kunigiškės", "šventoji", "nida", "klaipėda", "juodkrantė", "monciškės", "karklė", "giruliai"}
 MONTHS = ["sausio", "vasario", "kovo", "balandžio", "gegužės", "birželio", "liepos", "rugpjūčio",
           "rugsėjo", "spalio", "lapkričio", "gruodžio"]
 MONTHS_NOM = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis",
@@ -74,22 +74,6 @@ CALSTYLE_COOKIE = "zk_calstyle"  # admin calendar look: dabar | ramus | juosta
 SCOPE_COOKIE = "zk_scope"  # admin: "mano" = only the apartments I look after, else everything
 VIEW_COOKIE = "zk_view"  # admin: "pilnas" = desktop pages on a phone, "telefonas" = phone pages anywhere
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
-
-
-def _short(n: str) -> str:
-    """Property name as cleaners know it: "Krokuvos 60 (Linas)" -> "Krokuvos 60"."""
-    return " ".join(re.sub(r"\s*\([^)]*\)", "", n or "").split()) or (n or "")
-
-
-def region_of(city: str) -> str:
-    c = (city or "").strip().lower()
-    if c == "vilnius":
-        return "Vilnius"
-    if c == "kaunas":
-        return "Kaunas"
-    if c in COAST:
-        return "Pajūris"
-    return city or "Kita"
 
 
 def lt_date(d: date) -> str:

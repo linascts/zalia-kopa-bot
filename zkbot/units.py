@@ -76,3 +76,31 @@ def suggest(listings: Iterable, stays: Iterable[Stay]) -> list[dict]:
         })
     out.sort(key=lambda g: (g["overlaps"] > 0, g["city"], g["name"]))
     return out
+
+
+# ---- names and regions, as people know them ----
+
+COAST = {"palanga", "kunigiskes", "kunigiskiai", "sventoji", "nida", "klaipeda", "juodkrante", "monciskes", "karkle",
+         "giruliai", "neringa"}   # as `fold` writes them, so "Klaipeda" is found too
+REGIONS = ["Pajūris", "Kaunas", "Vilnius"]   # the order in the owners' sheets and pages; other cities come after
+
+
+def short_name(n: str) -> str:
+    """Property name as cleaners know it: "Krokuvos 60 (Linas)" -> "Krokuvos 60"."""
+    return " ".join(re.sub(r"\s*\([^)]*\)", "", n or "").split()) or (n or "")
+
+
+def region_of(city: str) -> str:
+    c = fold(city).strip()
+    if c == "vilnius":
+        return "Vilnius"
+    if c == "kaunas":
+        return "Kaunas"
+    if c in COAST:
+        return "Pajūris"
+    return city or "Kita"
+
+
+def by_region(region: str) -> tuple[int, str]:
+    """Sorts regions in the order of `REGIONS`."""
+    return (REGIONS.index(region) if region in REGIONS else len(REGIONS), region)

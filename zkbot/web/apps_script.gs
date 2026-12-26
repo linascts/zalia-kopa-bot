@@ -6,7 +6,7 @@
  * KEY yra slaptas raktas: be jo scenarijus nieko nedaro. Niekam jo nesiųskite.
  */
 const KEY = '__KEY__';
-const VERSION = 3;
+const VERSION = 4;
 const TAG = 'zkbot';
 
 /** Paleiskite vieną kartą redaktoriuje („Run“), kad Google paprašytų leidimų. */
@@ -88,6 +88,7 @@ function open_(q) {
   });
   const blank = book.getSheets().filter((s) => !key_(s) && s.getLastRow() === 0);
   if (blank.length && book.getSheets().length > blank.length) blank.forEach((s) => book.deleteSheet(s));
+  arrange_(book, q.tabs.map((t) => mine[t.key]), q.tabs.map((t) => t.title));
   return { root: root.getId(), folder: folder.getId(), file: book.getId(), tabs: tabs };
 }
 
@@ -100,6 +101,31 @@ function tabs_(book) {
   const out = {};
   book.getSheets().forEach((s) => { const k = key_(s); if (k && !out[k]) out[k] = s; });
   return out;
+}
+
+/** Gives the apartments' tabs their names and puts them in the given order. Tabs people added stay. */
+function arrange_(book, sheets, titles) {
+  const ids = sheets.map((s) => s.getSheetId());
+  sheets.forEach((s, i) => {
+    if (s.getName() === titles[i]) return;
+    let title = titles[i];
+    let other = book.getSheetByName(title);
+    if (other && other.getSheetId() !== s.getSheetId() && ids.indexOf(other.getSheetId()) >= 0) {
+      other.setName(title + ' ~' + other.getSheetId()); // it gets its own name in its turn
+      other = null;
+    }
+    for (let n = 2; other && other.getSheetId() !== s.getSheetId(); n++) {
+      title = titles[i] + ' (' + n + ')';
+      other = book.getSheetByName(title);
+    }
+    if (s.getName() !== title) s.setName(title);
+  });
+  const now = book.getSheets().map((s) => s.getSheetId()).filter((id) => ids.indexOf(id) >= 0);
+  if (now.join() === ids.join()) return;
+  sheets.forEach((s, i) => {
+    book.setActiveSheet(s);
+    book.moveActiveSheet(i + 1);
+  });
 }
 
 /** Adds a column to a tab made before it existed; everything to its right moves along. */

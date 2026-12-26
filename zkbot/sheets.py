@@ -38,11 +38,13 @@ from datetime import date, datetime
 import httpx
 
 from . import owners as ow
+from . import units as un
 from .guesty import PLATFORM_CHANNELS
 
 log = logging.getLogger("zkbot.sheets")
 
-SCRIPT_VERSION = 3      # must match VERSION in web/apps_script.gs
+SCRIPT_VERSION = 4      # must match VERSION in web/apps_script.gs
+OLDEST_SCRIPT = 3       # still fills the sheets right; an older one would write the columns wrong
 LAYOUT = 5              # raise it to have every file written again after a change of layout
 ROOT_NAME = "Žalia Kopa – savininkų lentelės"
 URL_RE = re.compile(r"https://script\.google\.com/(a/macros/[\w.-]+|macros)/s/[\w-]+/exec")
@@ -414,6 +416,24 @@ def owners_years(store, today: date) -> list[tuple[sqlite3.Row, int, dict[str, s
     return out
 
 
+def tab_titles(store, units) -> list[tuple[str, str]]:
+    """(apartment, its tab's name) in the order of the tabs: by region, then by name. The name is without
+    the "(Aistė)" the team adds to it; two that are then the same get a number."""
+    def key(lid: str):
+        r = store.db.execute("SELECT city FROM listings WHERE listing_id=?", (lid,)).fetchone()
+        return un.by_region(un.region_of(r[0] if r else "")), un.fold(names[lid])
+
+    names = {lid: un.short_name(store.display_name(lid) or lid)[:90] for lid in units}
+    out, taken = [], set()
+    for lid in sorted(units, key=key):
+        title, i = names[lid], 2
+        while title.lower() in taken:
+            title, i = f"{names[lid]} ({i})", i + 1
+        taken.add(title.lower())
+        out.append((lid, title))
+    return out
+
+
 _running = threading.Lock()
 
 
@@ -430,22 +450,22 @@ def sync(store, call: Script, now: datetime, force: bool = False) -> int:
 def _sync(store, call: Script, now: datetime, force: bool) -> int:
     db, written, errors = store.db, 0, []
     try:
-        old = call("ping").get("version") != SCRIPT_VERSION
+        version = call("ping").get("version") or 0
     except SheetsError as e:
         store.set_meta("sheets_error", str(e)[:500])
         return 0
-    store.set_meta("sheets_old_script", "1" if old else "")
-    if old:   # it would write the columns wrong: wait until the administrator pastes the new one
+    store.set_meta("sheets_old_script", "1" if version != SCRIPT_VERSION else "")
+    if version < OLDEST_SCRIPT:   # wait until the administrator pastes the new one
         return 0
     all_terms = ow.terms(db)
     for p, year, units in owners_years(store, now.date()):
         tabs = []
-        for lid in sorted(units, key=lambda x: store.display_name(x) or x):
+        for lid, title in tab_titles(store, units):
             t = all_terms.get(lid, ow.Terms())
             rows = apartment_rows(db, units[lid], year, t)
-            tabs.append({"key": lid, "title": (store.display_name(lid) or lid)[:90], "t": t,
+            tabs.append({"key": lid, "title": title, "t": t,
                          "rows": rows, "months": months_shown(rows, year, now.date())})
-        digest = hashlib.sha256(json.dumps([LAYOUT, p["name"], tabs], default=str).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([LAYOUT, version, p["name"], tabs], default=str).encode()).hexdigest()
         row = db.execute("SELECT * FROM sheet_files WHERE person_id=? AND year=?", (p["id"], year)).fetchone()
         if row and row["hash"] == digest and not force:
             continue

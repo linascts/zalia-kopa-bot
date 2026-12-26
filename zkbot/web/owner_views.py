@@ -26,6 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import owners as ow
 from .. import sheets
 from .. import tasks as tk
+from ..units import by_region, short_name
 
 OWNER = "savininkas"
 APT_COOKIE = "zk_own_apt"
@@ -169,12 +170,12 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         out = []
         for lid in ow.owner_listings(S.db, pid):
             row = S.db.execute("SELECT city FROM listings WHERE listing_id=?", (lid,)).fetchone()
-            out.append({"id": lid, "name": h.prop_name(lid), "city": h.region(row[0] if row else "")})
-        return sorted(out, key=lambda a: (a["city"], a["name"]))
+            out.append({"id": lid, "name": short_name(h.prop_name(lid)), "city": h.region(row[0] if row else "")})
+        return sorted(out, key=lambda a: (by_region(a["city"]), a["name"]))
 
     def cities(aps: list[dict]) -> list[str]:
         """The owner's cities (regions, as the team knows them), when there is more than one."""
-        cs = sorted({a["city"] for a in aps})
+        cs = sorted({a["city"] for a in aps}, key=by_region)
         return cs if len(cs) > 1 else []
 
     def pick_apartment(request: Request, aps: list[dict], butas: str | None) -> tuple[str, bool]:
