@@ -16,6 +16,7 @@ class FakeGoogle:
     """Plays the Apps Script: files are {id: {tab key: rows}}."""
 
     def __init__(self):
+        self.titles = {}
         self.files, self.calls, self.typing, self.version = {}, [], 0, sh.SCRIPT_VERSION
 
     def __call__(self, op, **q):
@@ -27,6 +28,7 @@ class FakeGoogle:
         if op == "open":
             fid = q["file"] or f"F{q['owner']}-{q['year']}"
             f = self.files.setdefault(fid, {})
+            self.titles[fid] = [t["title"] for t in q["tabs"]]
             for t in q["tabs"]:
                 rows = f.setdefault(t["key"], [])
                 for m in q["migrate"]:
@@ -314,3 +316,24 @@ def test_a_platforms_payment_says_what_it_had_to_pass_on():
     assert text("Booking.com", 100, 12, ("grynais", 100, "2026-12-20")) == "Grynaisiais 12-20: 100,00 €"
     assert text("manual", 100, 0, ("kortele", 100, "2026-12-20")) == "Kortele 12-20: 100,00 €"
     assert text("manual", 100, 0) == "Guesty neįrašyta"
+
+
+def test_tabs_by_region_and_without_the_persons_name(filled):
+    c, store, pid, g = filled
+    store.save_listings([("L1", "Dovydaitis 94-1B (Aiste)", "Kaunas"), ("L2", "Krokuvos 60 (Linas)", "Vilnius"),
+                         ("L3", "Satrijos 7-38 (Linas)", "Vilnius"), ("L4", "Genio 56C (Aiste)", "Palanga"),
+                         ("L5", "Genio 56C (Linas)", "Klaipeda"), ("L6", "Ežero 1", "Trakai")])
+    ids = ["L1", "L2", "L3", "L4", "L5", "L6"]
+    c.post(f"/admin/savininkai/{pid}", data={"butai": ids})
+    sh.sync(store, g, NOW)
+    want = ["Genio 56C", "Genio 56C (2)", "Dovydaitis 94-1B", "Krokuvos 60", "Satrijos 7-38", "Ežero 1"]
+    assert g.titles[f"F{pid}-2027"] == want
+
+
+def test_the_previous_script_still_fills_and_the_new_one_writes_again(filled):
+    c, store, pid, g = filled
+    g.version = 3
+    assert sh.sync(store, g, NOW) == 2 and store.meta("sheets_old_script") == "1"
+    assert sh.sync(store, g, NOW) == 0
+    g.version = sh.SCRIPT_VERSION   # pasted: the names and the order are put right
+    assert sh.sync(store, g, NOW) == 2 and store.meta("sheets_old_script") == ""
