@@ -43,7 +43,7 @@ from .guesty import PLATFORM_CHANNELS
 
 log = logging.getLogger("zkbot.sheets")
 
-SCRIPT_VERSION = 4      # must match VERSION in web/apps_script.gs
+SCRIPT_VERSION = 5      # must match VERSION in web/apps_script.gs
 OLDEST_SCRIPT = 3       # still fills the sheets right; an older one would write the columns wrong
 LAYOUT = 5              # raise it to have every file written again after a change of layout
 ROOT_NAME = "Žalia Kopa – savininkų lentelės"
@@ -416,21 +416,26 @@ def owners_years(store, today: date) -> list[tuple[sqlite3.Row, int, dict[str, s
     return out
 
 
-def tab_titles(store, units) -> list[tuple[str, str]]:
-    """(apartment, its tab's name) in the order of the tabs: by region, then by name. The name is without
-    the "(Aistė)" the team adds to it; two that are then the same get a number."""
-    def key(lid: str):
+# the tabs' colours, to tell the regions apart at a glance; other cities are grey
+TAB_COLORS = {"Pajūris": "#1a73e8", "Kaunas": "#f9ab00", "Vilnius": "#9334e6"}
+OTHER_COLOR = "#9aa0a6"
+
+
+def tab_titles(store, units) -> list[tuple[str, str, str]]:
+    """(apartment, its tab's name, its colour) in the order of the tabs: by region, then by name. The name is
+    without the "(Aistė)" the team adds to it; two that are then the same get a number."""
+    def region(lid: str) -> str:
         r = store.db.execute("SELECT city FROM listings WHERE listing_id=?", (lid,)).fetchone()
-        return un.by_region(un.region_of(r[0] if r else "")), un.fold(names[lid])
+        return un.region_of(r[0] if r else "")
 
     names = {lid: un.short_name(store.display_name(lid) or lid)[:90] for lid in units}
     out, taken = [], set()
-    for lid in sorted(units, key=key):
+    for lid in sorted(units, key=lambda x: (un.by_region(region(x)), un.fold(names[x]))):
         title, i = names[lid], 2
         while title.lower() in taken:
             title, i = f"{names[lid]} ({i})", i + 1
         taken.add(title.lower())
-        out.append((lid, title))
+        out.append((lid, title, TAB_COLORS.get(region(lid), OTHER_COLOR)))
     return out
 
 
@@ -460,10 +465,10 @@ def _sync(store, call: Script, now: datetime, force: bool) -> int:
     all_terms = ow.terms(db)
     for p, year, units in owners_years(store, now.date()):
         tabs = []
-        for lid, title in tab_titles(store, units):
+        for lid, title, color in tab_titles(store, units):
             t = all_terms.get(lid, ow.Terms())
             rows = apartment_rows(db, units[lid], year, t)
-            tabs.append({"key": lid, "title": title, "t": t,
+            tabs.append({"key": lid, "title": title, "color": color, "t": t,
                          "rows": rows, "months": months_shown(rows, year, now.date())})
         digest = hashlib.sha256(json.dumps([LAYOUT, version, p["name"], tabs], default=str).encode()).hexdigest()
         row = db.execute("SELECT * FROM sheet_files WHERE person_id=? AND year=?", (p["id"], year)).fetchone()
@@ -491,7 +496,7 @@ def _write(store, call: Script, p, year: int, tabs: list[dict], file_id: str, di
     for attempt in range(3):
         got = call("open", root=store.meta("sheets_root") or "", rootName=ROOT_NAME, folder=f[0] if f else "",
                    folderName=p["name"], owner=p["id"], file=file_id, fileName=f"{year} {p['name']}", year=year,
-                   tabs=[{"key": x["key"], "title": x["title"]} for x in tabs], cols=COLS, widths=WIDTHS,
+                   tabs=[{"key": x["key"], "title": x["title"], "color": x["color"]} for x in tabs], cols=COLS, widths=WIDTHS,
                    lock=LOCK, open=OPEN, migrate=MIGRATE)
         file_id = got["file"]
         store.set_meta("sheets_root", got["root"])
