@@ -6,7 +6,7 @@
  * KEY yra slaptas raktas: be jo scenarijus nieko nedaro. Niekam jo nesiųskite.
  */
 const KEY = '__KEY__';
-const VERSION = 4;
+const VERSION = 5;
 const TAG = 'zkbot';
 
 /** Paleiskite vieną kartą redaktoriuje („Run“), kad Google paprašytų leidimų. */
@@ -89,6 +89,7 @@ function open_(q) {
   const blank = book.getSheets().filter((s) => !key_(s) && s.getLastRow() === 0);
   if (blank.length && book.getSheets().length > blank.length) blank.forEach((s) => book.deleteSheet(s));
   arrange_(book, q.tabs.map((t) => mine[t.key]), q.tabs.map((t) => t.title));
+  q.tabs.forEach((t) => mine[t.key].setTabColor(t.color));
   return { root: root.getId(), folder: folder.getId(), file: book.getId(), tabs: tabs };
 }
 
