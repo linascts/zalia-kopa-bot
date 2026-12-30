@@ -266,3 +266,14 @@ def test_cleaner_notes_show_on_the_calendar(env):
     _, rows = cal.build([{"listing_id": "L1", "listing_name": "Dovydaitis 94-1B", "city": "Kaunas"}],
                         [stay("Q", ci=1, co=3)], [], D0, today=D0, region_of=lambda c: c, job_url=lambda j: None)
     assert rows[0].bars[0].note == ""                   # no note, no sign
+
+
+def test_cleaner_notes_show_on_the_admin_board(env):
+    c, store = env
+    store.db.execute("UPDATE stays SET cleaner_note='Paruošti kūdikio lovytę' WHERE id='B'")
+    store.db.commit()
+    c.post("/admin/prisijungti", data={"password": "slaptas-admin"})
+    phone = c.get("/admin?d=2026-12-03", headers={"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"}).text
+    assert 'class="jc-note"' in phone and "Atvykstantys</b>Paruošti kūdikio lovytę" in phone
+    desk = c.get("/admin?diena=2026-12-03").text
+    assert 'class="cnote"' in desk and "Atvykstantys:</b> Paruošti kūdikio lovytę" in desk

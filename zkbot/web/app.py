@@ -1588,6 +1588,7 @@ def create_app(ctx: Ctx) -> FastAPI:
                       unseen=sum(1 for j in live if j.cleaner_id and not j.acked_at and j.status != "baigta"),
                       problems=sum(1 for j in live if j.status == "problema"),
                       names=names, nxt={j.reservation_id: S.get_stay(j.next_reservation_id) for j in live},
+                      outs={j.reservation_id: S.get_stay(j.reservation_id) for j in live},
                       planned=planned_by_day.get(day, []) if day >= horizon else [],
                       attention=attention, why=why, visits=visits, lname=lname, msgs=msgs,
                       regions=regions if len(regions) > 1 else [], region=region, ovs=overrides.all_(S.db),
@@ -1627,7 +1628,12 @@ def create_app(ctx: Ctx) -> FastAPI:
         return render("admin_board.html", jobs=jobs, day=d, today=today, regions=regions, region=regionas,
                       cleaners=cleaners, active_cleaners=job_cleaners(), attention=attention, counts=counts, off_ids=off_ids,
                       prev=d - timedelta(days=1), next=d + timedelta(days=1), last_sync=S.meta("last_sync"),
-                      last_sync_error=S.meta("last_sync_error"), ovs=overrides.all_(S.db))
+                      last_sync_error=S.meta("last_sync_error"), ovs=overrides.all_(S.db),
+                      notes={j.reservation_id: [(w, st.cleaner_note) for w, st in
+                                                (("Išvykstantys", S.get_stay(j.reservation_id)),
+                                                 ("Atvykstantys", S.get_stay(j.next_reservation_id)))
+                                                if st is not None and st.cleaner_note]
+                             for j in jobs if j.status != "atsaukta"})
 
     def name_bars(rows) -> None:
         """Admin calendars: reservation bars carry the guest's name, like in Guesty."""

@@ -23,7 +23,8 @@
   <h2>Reikia dėmesio (14 d.)</h2>
   <table>{% for j in attention %}<tr>
     <td class="t">{{ j.window_start.strftime('%m-%d %H:%M') }}</td>
-    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a></td>
+    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a>
+      {% for w, t in notes.get(j.reservation_id, []) %}<div class="cnote">{{ icon("note") }}<span><b>{{ w }}:</b> {{ t }}</span></div>{% endfor %}</td>
     <td>{% if j.status == 'problema' %}<span class="st problema">Problema</span> {{ j.note or '' }}
         {% elif j.reservation_id in off_ids %}<b style="color:var(--orange)">{{ cleaners[j.cleaner_id].name }} nedirba</b> · <a href="/admin/nedirba">perduoti</a>
         {% elif not j.cleaner_id %}Nepriskirta valytoja
@@ -50,7 +51,8 @@
   {% for j in jobs %}
   <tr>
     <td class="t">{{ j.window_start.strftime('%H:%M') }}</td>
-    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a></td>
+    <td><a href="/admin/darbas/{{ j.reservation_id }}">{{ j.listing_name }}</a>
+      {% for w, t in notes.get(j.reservation_id, []) %}<div class="cnote">{{ icon("note") }}<span><b>{{ w }}:</b> {{ t }}</span></div>{% endfor %}</td>
     <td class="hide-sm">{{ j.city }}</td>
     <td class="pr-{{ j.priority }}">{% if j.next_reservation_id %}{% if j.window_end.date() == j.window_start.date() %}{{ j.window_end.strftime('%H:%M') }}{% else %}{{ j.window_end.strftime('%m-%d') }}{% endif %}{% if j.next_guests %} · {{ j.next_guests }} sv.{% endif %}{% else %}–{% endif %}</td>
     <td>

@@ -121,6 +121,9 @@
     {% if n %}<div class="jc-guests">{{ icon("users") }}<span>Atvyksta {% if same %}<b>{{ n.check_in.strftime("%H:%M") }}</b>{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %}{% if n.guest_name %} · <b class="gname ch-t-{{ n.channel }}">{{ n.guest_name }}</b>{% endif %} · {{ guests_text(n.adults, n.children, n.infants, n.pets, short=True) }} · {{ nights_text(n.nights) }}</span></div>
     {% elif not j.next_reservation_id %}<div class="jc-guests muted">Kiti svečiai dar neužsakė</div>{% endif %}
     {% endif %}
+    {% set o = outs.get(j.reservation_id) %}
+    {% if not off and o and o.cleaner_note %}<div class="jc-note">{{ icon("note") }}<span><b class="who">Išvykstantys</b>{{ o.cleaner_note }}</span></div>{% endif %}
+    {% if not off and n and n.cleaner_note %}<div class="jc-note">{{ icon("note") }}<span><b class="who">Atvykstantys</b>{{ n.cleaner_note }}</span></div>{% endif %}
     {% if ov %}<div class="flag warm">{% if ov.kind == 'skip' %}{{ ov.reason_text }}{% else %}Perkelta · Guesty: {{ ov.orig_start.strftime('%m-%d %H:%M') }}{% endif %}</div>{% endif %}
     {% if j.status == 'problema' and j.note %}<div class="flag bad">{{ j.note }}</div>{% endif %}
   </a>
@@ -134,6 +137,8 @@
     <div class="jc-name">{{ st.listing_name|short }}</div>
     </div></div>
     {% if n %}<div class="jc-guests"><span>Atvyksta {% if p.same_day %}{{ n.check_in.strftime("%H:%M") }}{% else %}{{ n.check_in.strftime("%m-%d") }}{% endif %} · <b>{{ guests_text(n.adults, n.children, n.infants, n.pets) }}</b></span></div>{% endif %}
+    {% if st.cleaner_note %}<div class="jc-note">{{ icon("note") }}<span><b class="who">Išvykstantys</b>{{ st.cleaner_note }}</span></div>{% endif %}
+    {% if n and n.cleaner_note %}<div class="jc-note">{{ icon("note") }}<span><b class="who">Atvykstantys</b>{{ n.cleaner_note }}</span></div>{% endif %}
   </div>
   {% endfor %}
 

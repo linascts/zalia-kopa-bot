@@ -211,3 +211,6 @@ header{flex-wrap:nowrap;overflow-x:auto;gap:14px;scrollbar-width:none}header::-w
 .hm-city{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:6px 12px 10px}.hm-city legend{font-weight:700;padding:0 6px}
 .hm-city legend .linkbtn{font-weight:400;font-size:13px;margin-left:8px}
 .hm-l{display:inline-flex;align-items:center;gap:8px;font-weight:400;min-width:200px;margin:4px 14px 4px 0;min-height:32px}.hm-l input{width:20px;height:20px}
+/* cleaners' notes from Guesty on the board */
+.cnote{display:flex;gap:6px;align-items:flex-start;margin-top:5px;padding:4px 8px;border-radius:8px;background:#fff6d6;color:#5c4400;font-size:13.5px;line-height:1.35;white-space:pre-line;max-width:420px}
+.cnote svg{flex:none;width:15px;height:15px;margin-top:2px;fill:none;stroke:#a07400;stroke-width:2}
