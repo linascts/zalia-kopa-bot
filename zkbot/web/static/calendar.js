@@ -180,13 +180,20 @@
     p.classList.remove('on');
     setTimeout(() => p.remove(), calm ? 0 : 160);
   }
+  const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h6"/></svg>';
   function showPicker(items, row, day, x, y, info) {
     closePicker();
     const name = row.querySelector('.c2-nt b');
     const d = new Date(day + 'T12:00:00');
     const head = (name ? name.textContent : '') + ' · ' + WDL[d.getDay()] + ' ' + day.slice(5);
+    // A note shows once: on the cleaning (with who it is from) rather than again on the stay
+    const bare = t => t.replace(/^(Išvykstantys|Atvykstantys): /, '');
+    const shown = new Set();
+    items.filter(el => el.dataset.pk === 'clean').forEach(el => (el.dataset.note || '').split('\n').forEach(t => t && shown.add(bare(t))));
+    const noteOf = el => (el.dataset.note || '').split('\n').filter(t => t && (el.dataset.pk === 'clean' || !shown.has(bare(t))));
     const rows = items.map((el, i) => {
       const k = el.dataset.pk;
+      const notes = noteOf(el).map(t => '<em class="pk-note">' + NOTE_SVG + '<span>' + esc(t) + '</span></em>').join('');
       let ic;
       if (k === 'bar') ic = '<span class="pk-ic pk-bar' + (el.dataset.ch ? ' ch-' + esc(el.dataset.ch) : '') + (el.dataset.info ? ' pk-' + esc(el.dataset.info) : '') + '"></span>';
       else if (k === 'clean') ic = '<span class="pk-ic pk-clean st-' + esc(el.dataset.st) + '">' + esc(el.dataset.who || '') + '</span>';
@@ -194,7 +201,7 @@
       const what = el.dataset.info ? 'Butas' : k === 'bar' ? 'Rezervacija' : k === 'clean' ? 'Valymas' : 'Užduotis';
       const chev = el.dataset.info ? '' : '<svg class="pk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
       return '<button type="button" class="pk-row' + (el.dataset.info ? ' info' : '') + '" data-i="' + i + '">' + ic + '<span class="pk-t"><small>' + what + '</small><b>' +
-        esc(k === 'clean' ? el.dataset.pt.replace(/^Valymas · /, '') : el.dataset.pt) + '</b><span>' + esc(el.dataset.ps) + '</span></span>' +
+        esc(k === 'clean' ? el.dataset.pt.replace(/^Valymas · /, '') : el.dataset.pt) + '</b><span>' + esc(el.dataset.ps) + '</span>' + notes + '</span>' +
         chev + '</button>';
     }).join('');
     const p = document.createElement('div');

@@ -37,9 +37,9 @@
   <a class="c2-bar{% if b.cut_left %} cl{% endif %}{% if b.cut_right %} cr{% endif %}{% if admin_names %} gx ch-{{ b.stay.channel }}{% endif %}" href="#r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}"
      data-stay="{{ b.stay.id }}" data-sheet="r-{{ b.stay.id }}-{{ chunk.start.isoformat() }}" data-pk="bar"
      data-from="{{ b.stay.check_in.date().isoformat() }}" data-to="{{ b.stay.check_out.date().isoformat() }}"
-     data-pt="{% if admin_names and b.stay.guest_name %}{{ b.stay.guest_name }}{% else %}Svečiai: {{ b.guests_long }}{% endif %}" data-ps="{{ b.stay.check_in.strftime('%m-%d %H:%M') }} → {{ b.stay.check_out.strftime('%m-%d %H:%M') }} · {{ b.nights }}"{% if admin_names %} data-ch="{{ b.stay.channel }}"{% endif %}
+     data-pt="{% if admin_names and b.stay.guest_name %}{{ b.stay.guest_name }}{% else %}Svečiai: {{ b.guests_long }}{% endif %}" data-ps="{{ b.stay.check_in.strftime('%m-%d %H:%M') }} → {{ b.stay.check_out.strftime('%m-%d %H:%M') }} · {{ b.nights }}"{% if admin_names %} data-ch="{{ b.stay.channel }}"{% endif %}{% if b.note %} data-note="{{ b.note }}"{% endif %}
      style="left:calc(var(--w) * {{ b.left }}{% if not b.cut_left %} + 2px{% endif %});width:calc(var(--w) * {{ b.width }} - {% if b.cut_left %}2px{% else %}4px{% endif %})"
-     aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}">{% if admin_names and not b.cut_left and cal_style not in ('ramus', 'juosta') %}{% with ch=b.stay.channel %}{% include "_ch_badge.html" %}{% endwith %}{% endif %}<span class="bl">{{ b.label }}</span></a>
+     aria-label="{% if admin_names %}{{ b.channel_label }}, {{ b.stay.guest_name }}, {% endif %}Svečiai: {{ b.guests_long }}{% if b.note %}, yra pastaba{% endif %}">{% if admin_names and not b.cut_left and cal_style not in ('ramus', 'juosta') %}{% with ch=b.stay.channel %}{% include "_ch_badge.html" %}{% endwith %}{% endif %}{% if b.note %}<i class="bnote" aria-hidden="true">{{ icon("note") }}</i>{% endif %}<span class="bl">{{ b.label }}</span></a>
   {%- endfor %}
   {%- for m in r.markers %}
   {% set what = {'naujas': 'laukia', 'priimta': 'laukia', 'vyksta': 'valoma', 'baigta': 'baigta', 'problema': 'problema', 'planuojamas': 'planuojamas', 'atsaukta': 'atšauktas'}.get(m.status, '') %}
@@ -48,13 +48,15 @@
      data-pk="clean" data-t="{{ m.time }}" data-d="{{ chunk.cols[m.day_index].day.isoformat() if 0 <= m.day_index < chunk.cols|length else '' }}" data-st="{{ m.status }}"
      data-pt="{% if m.status == 'atsaukta' %}Atšauktas valymas{% else %}Valymas{% endif %}{% if m.label and m.label != 'nepriskirta' %} · {{ m.label }}{% elif m.label %} · nepriskirta{% endif %}" data-ps="{{ m.time }}{% if what %} · {{ what }}{% endif %}{% if m.fast %} · svečiai atvyksta tą pačią dieną{% endif %}"
      data-who="{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% elif m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% endif %}"
+     {% if m.notes %}data-note="{% for w, t in m.notes %}{{ w }}: {{ t }}{% if not loop.last %}&#10;{% endif %}{% endfor %}"{% endif %}
      {% if m.label %}title="Valo: {{ m.label }}"{% endif %}
-     aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, valo: {{ m.label }}{% endif %}">
-    {% if cal_style == 'ramus' %}<span class="dmk">{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% elif m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% else %}·{% endif %}</span>
+     aria-label="Valymas {{ m.time }}, {{ what }}{% if m.fast %}, svečiai atvyksta tą pačią dieną{% endif %}{% if m.label %}, valo: {{ m.label }}{% endif %}{% if m.notes %}, yra pastaba{% endif %}">
+    {% if cal_style == 'ramus' %}<span class="dmk">{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% elif m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% else %}·{% endif %}{% if m.notes %}<i class="mnote" aria-hidden="true">{{ icon("note") }}</i>{% endif %}</span>
     {% elif cal_style == 'juosta' %}<span class="pmk">{% if m.status == 'baigta' %}✓ {% elif m.status == 'problema' %}! {% endif %}{% if m.label == 'nepriskirta' %}?{% elif m.label %}{{ m.label[:1] }}{% endif %} {{ m.time[:2]|int }}{% if m.fast and m.job %}–{{ m.job.window_end.strftime('%H')|int }}{% endif %}</span>
     {% else %}
     <span class="chip">{% if m.status == 'baigta' %}✓{% elif m.status == 'problema' %}!{% else %}{% include "_broom.svg" %}{% endif %}
       {%- if m.fast %}<i class="zap" aria-hidden="true">{{ icon("zap") }}</i>{% endif %}
+      {%- if m.notes %}<i class="mnote" aria-hidden="true">{{ icon("note") }}</i>{% endif %}
       {%- if m.label %}<i class="who{% if m.label == 'nepriskirta' %} free{% endif %}" aria-hidden="true">{% if m.label == 'nepriskirta' %}?{% else %}{{ m.label[:1] }}{% endif %}</i>{% endif %}</span>{% endif %}
   </{{ 'a' if m.url else 'span' }}>
   {%- endfor %}
@@ -71,6 +73,7 @@
   <div class="srow"><span>Išvyksta</span><b>{{ b.check_out_text }}</b></div>
   <div class="srow"><span>Trukmė</span><b>{{ b.nights }}</b></div>
   <div class="srow"><span>Svečiai</span><b>{{ b.guests_long }}</b></div>
+  {% if b.note %}<div class="srow snote"><span>{{ icon("note") }} Pastaba</span><b>{{ b.note }}</b></div>{% endif %}
   {% if b.job_url %}<a class="sbtn" href="{{ b.job_url }}">{{ b.job_label }}</a>{% endif %}
 </div></div>
 {% endfor %}{% endfor %}

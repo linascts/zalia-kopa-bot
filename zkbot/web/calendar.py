@@ -52,6 +52,7 @@ class Bar:
     check_out_text: str
     job_url: str | None
     job_label: str = "Valyti"
+    note: str = ""           # the Guesty note for cleaners on this stay
 
 
 @dataclass
@@ -63,6 +64,7 @@ class Marker:
     time: str = ""           # check-out time, when the cleaning can start
     status: str = "naujas"   # job status, or "planuojamas"
     fast: bool = False       # next guests arrive the same day
+    notes: list = field(default_factory=list)   # [("Išvykstantys"/"Atvykstantys", note)] for cleaners
 
     @property
     def day_index(self) -> int:
@@ -131,6 +133,11 @@ def at(dt: datetime, start: date) -> float:
     return (dt.date() - start).days + (dt.hour * 60 + dt.minute) / 1440
 
 
+def _notes(out_stay, in_stay) -> list[tuple[str, str]]:
+    return [(who, st.cleaner_note.strip()) for who, st in (("Išvykstantys", out_stay), ("Atvykstantys", in_stay))
+            if st is not None and (st.cleaner_note or "").strip()]
+
+
 def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start: date, *,
           today: date, region_of: Callable[[str], str], job_url: Callable[[Job], str | None],
           days: int = DAYS, mine_ids: set[str] | None = None,
@@ -148,6 +155,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
                 d == today, d.weekday() >= 5)
             for i, d in enumerate(start + timedelta(days=k) for k in range(days))]
     listings = list(listings)
+    stays = list(stays)
     shorts = [short_name(l["listing_name"]) for l in listings]
     rows: dict[str, Row] = {}
     for l, short in zip(listings, shorts):
@@ -199,6 +207,7 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             nights_text(st.nights), when_text(st.check_in), when_text(st.check_out),
             job_url(job) if job and job.status != "atsaukta" else None,
             "Valyti" if row.mine else "Valyti · perimti",
+            (st.cleaner_note or "").strip(),
         ))
     # Beyond the job horizon there are no jobs yet: every check-out is a planned cleaning.
     if planned_from is not None:
@@ -212,8 +221,18 @@ def build(listings: Iterable, stays: Iterable[Stay], jobs: Iterable[Job], start:
             if not row or out_day < planned_from or not 0 <= x <= days or st.id in jobs_by_res:
                 continue
             fast = any(n.id != st.id and n.check_in.date() == out_day for n in by_listing[st.listing_id])
+            nxt = min((n for n in by_listing[st.listing_id] if n.id != st.id and n.check_in >= st.check_out),
+                      key=lambda n: n.check_in, default=None)
             row.markers.append(Marker(None, x, planned_url(st) if planned_url else None, "",
-                                      f"{st.check_out:%H:%M}", "planuojamas", fast))
+                                      f"{st.check_out:%H:%M}", "planuojamas", fast,
+                                      _notes(st, nxt)))
+
+    # Notes for cleaners on the cleaning itself: the departing and the arriving guests' notes
+    by_id = {st.id: st for st in stays}
+    for row in rows.values():
+        for m in row.markers:
+            if m.job is not None:
+                m.notes = _notes(by_id.get(m.job.reservation_id), by_id.get(m.job.next_reservation_id or ""))
 
     # Repair tasks: on the planned visit day, else counted on the row
     for tsk in tasks:

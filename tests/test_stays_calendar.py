@@ -250,3 +250,19 @@ def test_wide_sync_stores_old_and_far_bookings_for_the_calendar():
     assert s.pending() == []
     assert s.get_stay("FAR") and s.get_stay("OLD") and s.get_stay("NEAR")
 
+
+
+def test_cleaner_notes_show_on_the_calendar(env):
+    c, store = env
+    store.db.execute("UPDATE stays SET cleaner_note='Paruošti kūdikio lovytę' WHERE id='B'")
+    store.db.execute("UPDATE stays SET cleaner_note='Paliko daiktų spintoje' WHERE id='A'")
+    store.db.commit()
+    c.post("/prisijungti", data={"pin": "4821"})
+    page = c.get("/kalendorius").text
+    assert 'class="bnote"' in page                      # the stays carry a note sign
+    assert 'class="mnote"' in page                      # so does the cleaning between them
+    assert 'Išvykstantys: Paliko daiktų spintoje&#10;Atvykstantys: Paruošti kūdikio lovytę' in page
+    assert '<b>Paruošti kūdikio lovytę</b>' in page     # and the reservation card spells it out
+    _, rows = cal.build([{"listing_id": "L1", "listing_name": "Dovydaitis 94-1B", "city": "Kaunas"}],
+                        [stay("Q", ci=1, co=3)], [], D0, today=D0, region_of=lambda c: c, job_url=lambda j: None)
+    assert rows[0].bars[0].note == ""                   # no note, no sign
