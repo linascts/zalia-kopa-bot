@@ -1,4 +1,5 @@
 """Owners' app: money from Guesty, the owner's numbers, and what an owner may see and do."""
+import json
 from datetime import date, timedelta
 
 import httpx
@@ -630,3 +631,26 @@ def test_booking_takes_nothing_from_what_the_guest_paid_us():
     r = dict(rec("R", "L1", "2026-12-03", "2026-12-09", 235, channel_fee=24, channel="Booking.com"),
              details=ow.json.dumps({"payments": [{"kind": "pavedimas", "amount": 35, "date": "2026-12-09"}]}))
     assert ow.channel_fee(r) == 32.43 and round(ow.stay_income(r)[1], 2) == 202.57
+
+
+def test_vat_and_city_tax_that_booking_sent_as_fees_are_not_income():
+    from zkbot.guesty import money_record
+    def record(*lines, payout=92, taxes=0):
+        return money_record({"_id": "R", "listingId": "L", "checkInDateLocalized": "2026-10-02", "checkOutDateLocalized": "2026-10-04",
+                             "source": "Booking.com", "money": {"hostPayout": payout, "totalTaxes": taxes, "hostServiceFee": 10, "invoiceItems": [
+                                 {"title": t, "normalType": k, "amount": a, "isTax": x} for t, k, a, x in lines]}})
+    extra = lambda m: ow.extra_income({**m, "details": json.dumps(m["details"])})
+    # 84 for the stay and 8 of city tax, both with VAT taken out into its own line
+    m = record(("Accommodation", "AF", 69.42, False), ("City tax", "AFE", 6.61, False), ("VAT", "AFE", 15.97, False))
+    assert (m["taxes"], extra(m)) == (8, 0)
+    # the tax stands whole
+    m = record(("Accommodation", "AF", 134, False), ("City tax", "AFE", 8, False), payout=142)
+    assert (m["taxes"], extra(m)) == (8, 0)
+    # already among the taxes: not taken off twice
+    m = record(("Accommodation", "AF", 84, False), ("City tax", "AFE", 8, False), taxes=8)
+    assert (m["taxes"], extra(m)) == (8, 0)
+    m = record(("Accommodation", "AF", 84, False), ("City tax", "CT", 8, True), ("Late check-out", "AFE", 20, False), payout=112, taxes=8)
+    assert (m["taxes"], extra(m)) == (8, 20)
+    # a word that only looks like it
+    m = record(("Accommodation", "AF", 80, False), ("Electricity", "AFE", 12, False))
+    assert (m["taxes"], extra(m)) == (0, 12)
