@@ -14,6 +14,7 @@ An administrator can open any owner's pages to see exactly what the owner sees.
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -233,27 +234,31 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         # Two views of the same stays. The statement (what the owner is paid, the administration
         # fee) puts a stay's money in its check-in month; the analytics (charts, prices, comparisons)
         # spread it over the nights, so a long stay never leaves a month at 0 €.
-        statement = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms)
+        # Sums of a year are the statement's too: they are what the owner's Google Sheet adds up to.
+        def booked_in(first: date, units: dict = units) -> list:
+            return ow.months(S.db, units, first, 12, all_terms, person_id=p["id"])
+
+        statement = booked_in(date(sel.year, 1, 1))
         m = statement[sel.month - 1]
-        year = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms, by_check_in=False)
-        last_year = ow.months(S.db, units, date(sel.year - 1, 1, 1), 12, all_terms, by_check_in=False)
+        year = ow.months(S.db, units, date(sel.year, 1, 1), 12, all_terms, by_check_in=False, person_id=p["id"])
+        last_year = ow.months(S.db, units, date(sel.year - 1, 1, 1), 12, all_terms, by_check_in=False, person_id=p["id"])
         e, e_ly = year[sel.month - 1], last_year[sel.month - 1]
+        statement_ly = booked_in(date(sel.year - 1, 1, 1))
         cmp_m = comparable(e_ly.first) and e_ly.has_data and e.has_data
         years = sorted(set(ow.years_with_data(S.db, ids)) | {today.year, sel.year})
         years = [y for y in years if y <= today.year + 1]
 
         # the year: so far (this year) or whole; and the same part of last year
-        upto = [x for x in year if x.first <= cur] if sel.year == today.year else year
-        ytd = ow.Summary(upto or year[:1])
-        ytd_ly = ow.Summary(last_year[:len(upto)] if sel.year == today.year else last_year)
+        upto = [x for x in statement if x.first <= cur] if sel.year == today.year else statement
+        ytd = ow.Summary(upto or statement[:1])
+        ytd_ly = ow.Summary(statement_ly[:len(upto)] if sel.year == today.year else statement_ly)
         cmp_y = comparable(date(sel.year - 1, 1, 1)) and ytd_ly.has_data and ytd.has_data
-        booked = ow.Summary([x for x in year if x.first > cur]) if sel.year >= today.year else None
+        booked = ow.Summary([x for x in statement if x.first > cur]) if sel.year >= today.year else None
 
         # every year side by side
         per_year = []
         for y in years:
-            ms = (year if y == sel.year else last_year if y == sel.year - 1
-                  else ow.months(S.db, units, date(y, 1, 1), 12, all_terms, by_check_in=False))
+            ms = statement if y == sel.year else statement_ly if y == sel.year - 1 else booked_in(date(y, 1, 1))
             done = [x for x in ms if x.first <= cur]
             sm = ow.Summary(ms)
             per_year.append({"y": y, "net": sm.net, "gross": sm.gross, "occ": ow.Summary(done or ms[:1]).occupancy,
@@ -269,23 +274,24 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         if not butas and cities(aps):
             for cname in cities(aps):
                 cu = units_for(aps, f"m:{cname}")
-                ms = ow.months(S.db, cu, date(sel.year, 1, 1), 12, all_terms, by_check_in=False)
+                ms = booked_in(date(sel.year, 1, 1), cu)
                 sm = ow.Summary([x for x in ms if x.first <= cur] if sel.year == today.year else ms)
                 by_city.append({"city": cname, "key": f"m:{cname}", "n": len(cu), "net": sm.net, "occ": sm.occupancy,
                                 "adr": sm.adr, "revpar": sm.revpar / max(len(cu), 1), "gross": sm.gross})
             top_c = max([abs(r["net"]) for r in by_city] + [1.0])
             for r in by_city:
                 r["w"] = round(abs(r["net"]) / top_c * 100, 1)
-        ahead = [x for x in ow.months(S.db, units, ow.next_month(cur), 12, all_terms, by_check_in=False)
+        ahead = [x for x in booked_in(ow.next_month(cur))
                  if abs(x.net) >= 0.5 or x.nights]
         fees = sorted({all_terms.get(lid, ow.Terms()).fee_pct for lid in units}) or [ow.DEFAULT_FEE_PCT]
         fee_text = (f"{fees[0]:g} %" if len(fees) == 1 else "pagal butą")
 
-        flow = [("Svečiai sumokėjo", m.gross, "in"),
-                ("Kanalų komisiniai (Airbnb, Booking.com)", -m.channel_fees, "out"),
+        flow = [("Užsakymo pajamos", m.gross - m.extra, "in"),
+                *([("Papildomos pajamos", m.extra, "in"), ("Visos pajamos", m.gross, "in")] if m.extra else []),
+                ("Sumokėta platformai (Airbnb, Booking.com)", -m.channel_fees, "out"),
                 (f"Valymas · {m.cleanings} {plural(m.cleanings, 'rezervacija', 'rezervacijos', 'rezervacijų')}", -m.cleaning, "out"),
                 (f"Administravimas · {fee_text}", -m.admin_fee, "out"),
-                ("Kitos išlaidos", -m.expenses, "out")]
+                ("Išlaidos", -m.expenses, "out")]
         scale = max(m.gross, abs(m.net), 1.0)
         flow_rows = [{"label": l, "v": v, "kind": k, "w": round(abs(v) / scale * 100, 1)} for l, v, k in flow
                      if k == "in" or abs(v) >= 0.005]
@@ -325,6 +331,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                     net_chart=net_chart, occ_chart=occ_chart, ly_ok=ly_ok, channels=channels, pays=pays, ahead=ahead,
                     fee_text=fee_text, years=years, per_year=per_year, by_city=by_city, month_rows=month_rows, month_rows_n=month_rows_n, best=best,
                     expenses=ow.expenses(S.db, set(units), sel, ow.next_month(sel)), CATEGORIES=ow.CATEGORIES,
+                    typed=ow.sheet_expenses(S.db, p["id"], units, sel, ow.next_month(sel)),
                     prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today, cur=cur,
                     ytd_label=("Šie metai iki šiol" if sel.year == today.year else f"{sel.year} metai"),
                     synced=S.meta("owner_money_sync"))
@@ -464,15 +471,19 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                                      AND check_in < ? ORDER BY check_in""",
                                  (*canon, sel.isoformat(), ow.next_month(sel).isoformat())).fetchall()
             skipped = ow.cancelled_cleanings(S.db, (r["id"] for r in found))
+            spent: dict[str, float] = defaultdict(float)
+            for x in ow.sheet_expenses(S.db, p["id"], units, sel, ow.next_month(sel)):
+                spent[x["row_id"]] += x["amount"]
             for r in found:
                 f = ow.stay_figures(r, all_terms.get(canon[r["listing_id"]], ow.Terms()), r["id"] in skipped)
                 ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
-                rows.append({**f, "ci": ci, "co": co, "nights": max((co - ci).days, 1),
+                mine = spent[f"g:{r['id']}"]     # typed beside this stay in the Google Sheet
+                rows.append({**f, "net": f["net"] - mine, "spent": mine, "ci": ci, "co": co, "nights": max((co - ci).days, 1),
                              "channel": ow.channel_name(r["channel"]), "apt": h.prop_name(canon[r["listing_id"]]),
                              "future": ci > today, "now": ci <= today < co,
                              "pay": r["pay"] if "pay" in r.keys() else "", "no_cleaning": r["id"] in skipped,
                              **stay_details(r)})
-        tot = {k: sum(x[k] for x in rows) for k in ("gross", "income", "cleaning", "fee", "net", "nights")}
+        tot = {k: sum(x[k] for x in rows) for k in ("gross", "extra", "income", "cleaning", "fee", "net", "nights")}
         return page("owner_stays.html", request, p, preview, "rezervacijos", aps=aps, butas=butas, remember=remember,
                     sel=sel, rows=rows, tot=tot, PAY_KINDS=ow.PAY_KINDS, prev=ow.add_months(sel, -1), next=ow.add_months(sel, 1), today=today)
 
@@ -600,7 +611,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         for o in people:
             aps = apartments(o["id"])
             units = {a["id"]: S.expand({a["id"]}) for a in aps}
-            m = ow.months(S.db, units, cur, 1, all_terms)[0]
+            m = ow.months(S.db, units, cur, 1, all_terms, person_id=o["id"])[0]
             rows.append({"o": o, "aps": aps, "m": m, "pin": ctx.decrypt_pin(o["pin_enc"])})
         owned = ow.owners_of(S.db)
         free = [l for l in S.listings() if l["listing_id"] not in owned]

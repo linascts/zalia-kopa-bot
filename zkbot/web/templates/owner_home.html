@@ -44,21 +44,22 @@
   <div class="fl {{ r.kind }}"><div class="fl-top"><span>{{ r.label }}</span><b>{{ eur(r.v) }}</b></div><div class="fl-bar"><i style="--w:{{ r.w }}%"></i></div></div>
   {% endfor %}
   <div class="fl net"><div class="fl-top"><span>Jums lieka</span><b>{{ eur(m.net) }}</b></div><div class="fl-bar"><i style="--w:{{ [100 * (m.net|abs) / ([m.gross, m.net|abs, 1]|max), 100]|min }}%"></i></div></div>
-  {% if expenses %}
-  <details class="own-exp"><summary>Kitų išlaidų sąrašas ({{ expenses|length }})</summary>
-    <div class="own-exp-list">{% for e in expenses %}<div class="row"><span>{{ e.description or CATEGORIES.get(e.category, "Kita") }}<small>{{ e.day[5:].replace('-', '.') }} · {{ CATEGORIES.get(e.category, "Kita") }}{% if n_sel > 1 %} · {% for a in aps if a.id == e.listing_id %}{{ a.name|short }}{% endfor %}{% endif %}</small></span><b>{{ eur(e.amount) }}</b></div>{% endfor %}</div>
+  {% if expenses or typed %}
+  <details class="own-exp"><summary>Išlaidų sąrašas ({{ expenses|length + typed|length }})</summary>
+    <div class="own-exp-list">{% for e in expenses %}<div class="row"><span>{{ e.description or CATEGORIES.get(e.category, "Kita") }}<small>{{ e.day[5:].replace('-', '.') }} · {{ CATEGORIES.get(e.category, "Kita") }}{% if n_sel > 1 %} · {% for a in aps if a.id == e.listing_id %}{{ a.name|short }}{% endfor %}{% endif %}</small></span><b>{{ eur(e.amount) }}</b></div>{% endfor %}
+    {% for e in typed %}<div class="row"><span>{{ e.note or e.kind }}<small>{{ e.kind }} · iš lentelės{% if n_sel > 1 %} · {% for a in aps if a.id == e.listing_id %}{{ a.name|short }}{% endfor %}{% endif %}</small></span><b>{{ eur(e.amount) }}</b></div>{% endfor %}</div>
   </details>
   {% endif %}
 </section>
 
 <h2 class="lbl">{{ sel.year }} metai</h2>
 <section class="card own-chartcard rise" data-swipe-year data-prev="{{ u('/savininkas', men='%d-%02d'|format(sel.year - 1, sel.month)) }}" data-next="{{ u('/savininkas', men='%d-%02d'|format(sel.year + 1, sel.month)) if sel.year < today.year + 1 else '' }}">
-  <div class="own-chart-head"><span>Uždirbta kas mėnesį · pagal naktis</span><b>{{ eur0(ytd.net) }}</b></div>
+  <div class="own-chart-head"><span>Uždirbta kas mėnesį · pagal naktis</span></div>
   {% with ch=net_chart, aria="Jums lieka kiekvieną " ~ sel.year ~ " m. mėnesį", peak_text=eur0(e.net) %}{% include "_own_bars.html" %}{% endwith %}
   <p class="own-legend"><i class="sw"></i><span>{{ sel.year }}</span>{% if ly_ok %}<i class="sw ghost"></i><span>{{ sel.year - 1 }}</span>{% endif %}<i class="sw muted"></i><span>Jau užsakyta</span></p>
   <div class="own-ysum">
     <div><span>{{ ytd_label }}</span><b>{{ eur(ytd.net) }}</b>{% if d_ytd is not none %}{{ delta(d_ytd) }}{% endif %}</div>
-    <div><span>Svečiai sumokėjo</span><b>{{ eur0(ytd.gross) }}</b></div>
+    <div><span>Visos pajamos</span><b>{{ eur0(ytd.gross) }}</b></div>
     <div><span>Užimtumas</span><b>{{ pct(ytd.occupancy) }}</b></div>
     <div><span>Vid. nakties kaina</span><b>{{ eur0(ytd.adr) }}</b></div>
     {% if booked and booked.has_data %}<div class="wide"><span>Dar užsakyta iki metų galo</span><b>{{ eur0(booked.net) }}</b></div>{% endif %}
@@ -79,7 +80,7 @@
   <a class="yr{% if r.y == sel.year %} on{% endif %}" href="{{ u('/savininkas', men='%d-%02d'|format(r.y, sel.month)) }}">
     <div class="yr-top"><b>{{ r.y }}</b><span>{% if r.future %}užsakyta{% elif r.part %}iki šiol + užsakyta{% elif not r.full %}nuo duomenų pradžios{% endif %}</span><strong>{{ eur0(r.net) }}</strong></div>
     <div class="yr-bar"><i style="--w:{{ r.w }}%"></i></div>
-    <div class="yr-sub">Užimtumas {{ pct(r.occ) }} · {{ r.nights }} nakv. · svečiai sumokėjo {{ eur0(r.gross) }}</div>
+    <div class="yr-sub">Užimtumas {{ pct(r.occ) }} · {{ r.nights }} nakv. · visos pajamos {{ eur0(r.gross) }}</div>
   </a>
   {% endfor %}
 </section>
@@ -130,11 +131,13 @@
       <b class="om-net{% if x.net < 0 %} neg{% endif %}">{{ eur0(x.net) }}</b>
     </summary>
     <div class="om-body">
-      <div class="row"><span>Svečiai sumokėjo</span><b>{{ eur(x.gross) }}</b></div>
-      <div class="row"><span>Kanalų komisiniai</span><b>{{ eur(-x.channel_fees) }}</b></div>
+      <div class="row"><span>Užsakymo pajamos</span><b>{{ eur(x.gross - x.extra) }}</b></div>
+      {% if x.extra %}<div class="row"><span>Papildomos pajamos</span><b>{{ eur(x.extra) }}</b></div>
+      <div class="row"><span>Visos pajamos</span><b>{{ eur(x.gross) }}</b></div>{% endif %}
+      <div class="row"><span>Sumokėta platformai</span><b>{{ eur(-x.channel_fees) }}</b></div>
       <div class="row"><span>Valymas ({{ x.cleanings }})</span><b>{{ eur(-x.cleaning) }}</b></div>
       <div class="row"><span>Administravimas</span><b>{{ eur(-x.admin_fee) }}</b></div>
-      <div class="row"><span>Kitos išlaidos</span><b>{{ eur(-x.expenses) }}</b></div>
+      <div class="row"><span>Išlaidos</span><b>{{ eur(-x.expenses) }}</b></div>
       <div class="row tot"><span>Jums lieka</span><b>{{ eur(x.net) }}</b></div>
       {{ carry(x) }}
       <a class="om-open" href="{{ u('/savininkas', men=x.first.strftime('%Y-%m')) }}">Atidaryti {{ MONTHS_NOM[x.first.month - 1]|lower }} ›</a>
@@ -155,11 +158,11 @@
 {{ month_list(month_rows_n) }}</section>
 
 <details class="card own-how"><summary>Kaip skaičiuojama</summary>
-  <p><b>Svečiai sumokėjo</b>: nakvynės ir valymo mokestis be turizmo ir kitų mokesčių valstybei.</p>
-  <p><b>Kanalų komisiniai</b>: tai, ką pasilieka Airbnb, Booking.com ir kiti kanalai.</p>
+  <p><b>Užsakymo pajamos</b>: nakvynės ir valymo mokestis be turizmo ir kitų mokesčių valstybei. <b>Papildomos pajamos</b>: vėlyvas išvykimas, ankstyvas atvykimas, augintinis ir kitos paslaugos. <b>Visos pajamos</b>: jų suma.</p>
+  <p><b>Sumokėta platformai</b>: tai, ką pasilieka Airbnb, Booking.com ir kiti kanalai. Nuo to, ką svečias sumokėjo mums tiesiogiai, platforma nieko neima.</p>
   <p><b>Valymas</b>: kiekvienos rezervacijos valymas pagal sutartą kainą (arba svečio sumokėtas valymo mokestis).</p>
-  <p><b>Administravimas ({{ fee_text }})</b>: nuo sumos, kurią sumokėjo svečiai (prieš kanalų komisinius).</p>
-  <p><b>Kitos išlaidos</b>: priemonės, inventorius, smulkus remontas; kiekviena išlaida matoma sąraše.</p>
-  <p><b>Apskaita</b> („Jums lieka“, mėnesių apskaita): visa rezervacijos suma, valymas ir administravimas apskaitomi atvykimo mėnesį. <b>Analitika</b> (grafikai, užimtumas, nakties kaina, palyginimai, ateities mėnesiai): suma paskirstoma pagal naktis, todėl ilga rezervacija dalijama per visus mėnesius, kuriais svečias gyvena. Palyginimas su praėjusiais metais rodomas tik tada, kai turime to laikotarpio duomenis. Duomenys iš Guesty{% if synced %}, atnaujinta {{ synced }}{% endif %}.</p>
+  <p><b>Administravimas ({{ fee_text }})</b>: nuo visų pajamų (prieš platformų mokesčius).</p>
+  <p><b>Išlaidos</b>: priemonės, inventorius, smulkus remontas ir tai, kas įrašyta jūsų Google lentelėje (elektra, vanduo ir kt.); kiekviena išlaida matoma sąraše. Iš lentelės jos ateina kas kelias valandas.</p>
+  <p><b>Apskaita</b> („Jums lieka“, mėnesių apskaita, metų sumos, ateities mėnesiai; taip pat ir Google lentelėje): visa rezervacijos suma, valymas ir administravimas apskaitomi atvykimo mėnesį. <b>Analitika</b> (mėnesių grafikas, „Uždirbta per šio mėnesio naktis“): suma paskirstoma pagal naktis, todėl ilga rezervacija dalijama per visus mėnesius, kuriais svečias gyvena. Palyginimas su praėjusiais metais rodomas tik tada, kai turime to laikotarpio duomenis. Duomenys iš Guesty{% if synced %}, atnaujinta {{ synced }}{% endif %}.</p>
 </details>
 {% endblock %}

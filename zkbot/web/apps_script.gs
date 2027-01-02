@@ -6,7 +6,7 @@
  * KEY yra slaptas raktas: be jo scenarijus nieko nedaro. Niekam jo nesiųskite.
  */
 const KEY = '__KEY__';
-const VERSION = 5;
+const VERSION = 6;
 const TAG = 'zkbot';
 
 /** Paleiskite vieną kartą redaktoriuje („Run“), kad Google paprašytų leidimų. */
@@ -82,6 +82,8 @@ function open_(q) {
   q.tabs.forEach((t) => {
     if (!mine[t.key]) mine[t.key] = newTab_(book, t, q);
     else q.migrate.forEach((m) => migrate_(mine[t.key], m));
+    const has = mine[t.key].getMaxColumns(); // Google starts a tab with 26
+    if (has < q.cols) mine[t.key].insertColumnsAfter(has, q.cols - has);
     lock_(mine[t.key], q);
     const rows = read_(mine[t.key], book.getSpreadsheetTimeZone(), q.cols);
     tabs[t.key] = { rows: rows, digest: digest_(rows) };

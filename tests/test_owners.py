@@ -412,7 +412,7 @@ def test_owner_with_apartments_in_two_cities_picks_a_city_and_compares_them(env)
     kaunas = c.get(f"/savininkas?kaip={pid}&men=2026-12&butas=m:Kaunas").text
     assert "Kaunas · 2" in kaunas and "Pagal miestą" not in kaunas
     # only Kaunas' money: 300 + 200 paid, Vilnius' 150 left out
-    assert "500,00" in kaunas.split("Svečiai sumokėjo")[1][:200]
+    assert "500,00" in kaunas.split("Užsakymo pajamos")[1][:200]
     # the calendar opens the city's first apartment
     cal = c.get(f"/savininkas/kalendorius?kaip={pid}&butas=m:Vilnius").text
     assert 'name="butas" value="L2"' in cal
