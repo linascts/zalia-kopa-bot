@@ -343,7 +343,10 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
     if str(r.get("source") or "").lower() in ("owner", "owner-guest"):
         return None  # the owner's own stays earn nothing; they are shown in the calendar instead
     # Guesty breaks the commission down with its tax only for newer reservations: an older one can have 0 there
-    channel_fee = _num(m.get("hostServiceFeeIncTax")) or _num(m.get("hostServiceFee"))
+    fees = _num(m.get("hostServiceFeeIncTax")), _num(m.get("hostServiceFee"))
+    if "booking" in str(r.get("source") or (r.get("integration") or {}).get("platform") or "").lower():
+        fees = fees[::-1]   # before VAT: `owners.channel_fee` adds it, together with what Guesty leaves out
+    channel_fee = fees[0] or fees[1]
     acc = m.get("fareAccommodationAdjusted")
     if acc in (None, ""):
         acc = m.get("fareAccommodation")

@@ -84,10 +84,10 @@ def test_a_file_per_year_and_a_tab_per_apartment(filled):
     assert g.kinds(rows) == "hrxrnt-rnt"
     assert rows[0][3:9] == ["Pajamos (prieš OTA)", "Sumokėta platformai", "Administravimas (15 %)", "Valymo kaina",
                              "Išlaidos", "Liko"]
-    # 209 paid by the guest, 23 of it the commission: 15 % of 209, the fixed cleaning
-    assert rows[1][:9] == [sh.serial(date(2027, 1, 14)), sh.serial(date(2027, 1, 16)), 6, 209, 23, 31.35, 50, "=SUM(O2:W2)",
+    # 209 paid by the guest, 23 of it the commission (Booking.com adds its payment fee and VAT): 15 % of 209, the fixed cleaning
+    assert rows[1][:9] == [sh.serial(date(2027, 1, 14)), sh.serial(date(2027, 1, 16)), 6, 209, 31.38, 31.35, 50, "=SUM(O2:W2)",
                            "=D2-E2-F2-G2-H2"]
-    assert rows[1][9:11] == ["Platforma: 186,00\xa0€", "Booking.com"] and rows[1][24] == "g:R1"
+    assert rows[1][9:11] == ["Platforma: 177,62\xa0€", "Booking.com"] and rows[1][24] == "g:R1"
     assert rows[2][7] == "=SUM(O3:W3)" and rows[2][20] == 3 and rows[2][11] == " =kempinėlės"          # never a formula
     assert rows[3][9].startswith("Bankiniu pavedimu 12-20: 300")       # January's, though it ends in February
     assert rows[4][0] == "Sausio išlaidos" and rows[4][7:9] == ["=SUM(O5:W5)", "=D5-E5-F5-G5-H5"]
@@ -214,7 +214,7 @@ def test_the_first_sheets_get_the_new_column_and_keep_what_people_wrote(filled):
     sh.sync(store, g, NOW)
     rows = g.files[f"F{pid}-2027"]["L1"]
     assert g.kinds(rows)[:7] == "hrmxrnt"
-    assert rows[1][4] == 23 and rows[1][7] == "=SUM(O2:W2)" and rows[1][11] == "šuo"
+    assert rows[1][4] == 31.38 and rows[1][7] == "=SUM(O2:W2)" and rows[1][11] == "šuo"
     assert rows[2][7] == 5 and rows[2][11] == "ranka" and rows[6][11] == "Atsiskaityta"
     # columns somebody moved are never overwritten
     with pytest.raises(sh.SheetsError):
@@ -312,7 +312,11 @@ def test_a_platforms_payment_says_what_it_had_to_pass_on():
 
     assert text("airbnb2", 161.82, 35.91, ("kortele", 161.82, "2026-12-21")) == "Platforma 12-21: 161,82 €"
     assert text("airbnb2", 93.37, 20.73, ("kortele", 89.77, "2026-12-20")) == "Platforma 12-20: 93,37 € (gauta 89,77 €)"
-    assert text("Booking.com", 3056.20, 366.74) == "Platforma: 2 689,46 €"
+    assert text("Booking.com", 3056.20, 366.74) == "Platforma: 2 560,67 €"
+    r = dict(rec("R", "L1", "2026-12-12", "2026-12-21", 987, taxes=36, channel_fee=114.12, channel="Booking.com"), pay="", details="")
+    assert sh.payments_text(r).replace("\xa0", " ") == "Platforma: 832,19 € (su miesto mokesčiu 36,00 €)"
+    r = {**r, "payout": 200, "taxes": 0, "channel_fee": 0, "guess_pct": 12}
+    assert sh.payments_text(r).replace("\xa0", " ") == "Platforma: 167,57 € (komisinis apytikslis, 12 %)"
     # a guest who paid us, not the platform
     assert text("Booking.com", 100, 12, ("grynais", 100, "2026-12-20")) == "Grynaisiais 12-20: 100,00 €"
     assert text("manual", 100, 0, ("kortele", 100, "2026-12-20")) == "Kortele 12-20: 100,00 €"

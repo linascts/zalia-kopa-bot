@@ -11,7 +11,7 @@ Everything else is ours:
 How a month is worked out (the same for every page and the export):
 
   Gross             = what guests paid for the stay, VAT included, without the city tax
-  Channel fees      = Airbnb / Booking.com commission (Guesty's host service fee)
+  Channel fees      = what Airbnb / Booking.com keep, their VAT included (see `channel_fee`)
   Income            = what the channel leaves us, taxes excluded         (= Gross - Channel fees)
   Cleaning          = fixed price per cleaning if set, else the guest's cleaning fee
   Administration    = fee % of Gross: before the channels take their commission
@@ -29,8 +29,15 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from statistics import median
 
 DEFAULT_FEE_PCT = 15.0
+
+# Booking.com keeps its commission, a fee for taking the guest's payment (on all the guest paid, the city
+# tax too), and VAT on both. Guesty has only the commission, before VAT. Worked out from two real payouts
+# (258.71 of 306 and 832.19 of 987), exact to the cent.
+BOOKING_PAYMENT_PCT = 1.4
+BOOKING_VAT_PCT = 21
 
 CATEGORIES = {
     "priemones": "Priemonės ir inventorius",
@@ -113,6 +120,8 @@ def setup(db: sqlite3.Connection) -> None:
         db.execute("ALTER TABLE owner_money ADD COLUMN guests INTEGER NOT NULL DEFAULT 0")
     if "notes" not in money_cols:     # Guesty's reservation notes (NULL: not read yet)
         db.execute("ALTER TABLE owner_money ADD COLUMN notes TEXT")
+    if "guess_pct" not in money_cols:  # the commission's % when Guesty has none for a Booking.com stay (0: no guess)
+        db.execute("ALTER TABLE owner_money ADD COLUMN guess_pct REAL NOT NULL DEFAULT 0")
     cols = {r[1] for r in db.execute("PRAGMA table_info(owner_bookings)")}
     for name in ("guesty_id", "guesty_error"):   # the owner reservation created in Guesty on approval
         if name not in cols:
@@ -170,9 +179,32 @@ def sync_money(store, fetch_money, today: date, now: datetime) -> int:
         b = min(hi, a + timedelta(days=120))
         n += save_money(store.db, fetch_money(a.isoformat(), b.isoformat()), a, b, now)
         a = b + timedelta(days=1)
+    guess_commissions(store)
     store.set_meta("owner_money_backfill", BACKFILL)
     store.set_meta("owner_money_sync", now.strftime("%Y-%m-%d %H:%M"))
     return n
+
+
+def guess_commissions(store) -> None:
+    """For Booking.com stays that Guesty has no commission for: the apartment's usual %, the median of its
+    five stays nearest in time (of all apartments' stays, when it has none)."""
+    db, alias = store.db, store.alias_map()
+    known, missing = [], []
+    for r in db.execute("SELECT * FROM owner_money").fetchall():
+        gross = r["payout"] - r["taxes"]
+        if channel_name(r["channel"]) != "Booking.com" or gross <= 0:
+            continue
+        day, lid = date.fromisoformat(r["check_in"]).toordinal(), alias.get(r["listing_id"], r["listing_id"])
+        if r["channel_fee"] > 0:
+            known.append((lid, day, r["channel_fee"] / gross * 100))
+        else:
+            missing.append((r["id"], lid, day))
+    db.execute("UPDATE owner_money SET guess_pct=0 WHERE guess_pct != 0")
+    for rid, lid, day in missing:
+        near = sorted((abs(d - day), pct) for x, d, pct in known if x == lid)[:5] or [(0, pct) for _, _, pct in known]
+        if near:
+            db.execute("UPDATE owner_money SET guess_pct=? WHERE id=?", (round(median(p for _, p in near), 2), rid))
+    db.commit()
 
 
 # ---- owners and terms ---------------------------------------------------------------------
@@ -397,12 +429,27 @@ def cancelled_cleanings(db: sqlite3.Connection, ids) -> set[str]:
     return out
 
 
+def guessed(r) -> float:
+    """The commission's % we had to guess for this stay, or 0 when Guesty has the commission."""
+    return 0.0 if r["channel_fee"] else (r["guess_pct"] if "guess_pct" in r.keys() else 0.0)
+
+
+def channel_fee(r) -> float:
+    """What the channel keeps of a stay. Airbnb's fee in Guesty is whole; Booking.com's lacks a part."""
+    if channel_name(r["channel"]) != "Booking.com":
+        return r["channel_fee"]
+    commission = r["channel_fee"] or round((r["payout"] - r["taxes"]) * guessed(r) / 100, 2)
+    if not commission:
+        return 0.0
+    return round((commission + round(r["payout"] * BOOKING_PAYMENT_PCT / 100, 2)) * (1 + BOOKING_VAT_PCT / 100), 2)
+
+
 def stay_income(r) -> tuple[float, float]:
     """(gross, income) of a stay, taxes excluded. Guesty's payout means two things: Airbnb's is what is
     left after the commission, while Booking.com's still holds it (Booking.com takes it separately)."""
     paid = r["payout"] - r["taxes"]
     if channel_name(r["channel"]) == "Booking.com":
-        return paid, paid - r["channel_fee"]
+        return paid, paid - channel_fee(r)
     return paid + r["channel_fee"], paid
 
 
@@ -411,7 +458,7 @@ def stay_figures(r, t: "Terms", no_cleaning: bool = False) -> dict:
     gross, income = stay_income(r)
     cleaning = 0.0 if no_cleaning else t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
     fee = max(t.fee_pct / 100 * gross, 0.0)
-    return {"gross": gross, "channel_fee": r["channel_fee"], "income": income, "cleaning": cleaning, "fee": fee,
+    return {"gross": gross, "channel_fee": channel_fee(r), "income": income, "cleaning": cleaning, "fee": fee,
             "net": income - cleaning - fee}
 
 
@@ -468,7 +515,7 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
     def money(m: Month, r, t: Terms, share: float, nights: int, gross: float, income: float) -> None:
         m.sold_nights += nights
         m.gross += gross * share
-        m.channel_fees += r["channel_fee"] * share
+        m.channel_fees += channel_fee(r) * share
         m.income += income * share
         m.accommodation += r["accommodation"] * share
         ch = channel_name(r["channel"])

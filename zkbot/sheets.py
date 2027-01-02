@@ -166,7 +166,8 @@ def plain(s: str) -> str:
 
 def payments_text(r) -> str:
     """How the stay was paid. Money that came through a channel: what the channel had to pass on (the
-    price less its commission), and what Guesty says came, if that is something else."""
+    price less what it keeps; Booking.com passes on the city tax too), and what Guesty says came, if that
+    is something else."""
     try:
         payments = [p for p in json.loads(r["details"] or "{}").get("payments") or [] if isinstance(p, dict)]
     except (ValueError, AttributeError):
@@ -175,8 +176,14 @@ def payments_text(r) -> str:
     if channel.startswith(PLATFORM_CHANNELS) and not any(p.get("kind") in ("pavedimas", "grynais") for p in payments):
         due, came = ow.stay_income(r)[1], sum(p.get("amount") or 0 for p in payments)
         day = f" {payments[-1]['date'][5:]}" if payments and payments[-1].get("date") else ""
+        booking = ow.channel_name(r["channel"]) == "Booking.com"
+        city_tax = r["taxes"] if booking and r["taxes"] >= 0.01 else 0.0
+        due += city_tax
+        notes = ([f"su miesto mokesčiu {ow.eur(city_tax)}"] if city_tax else []) + (
+            [f"komisinis apytikslis, {ow.guessed(r):.4g} %".replace(".", ",")] if booking and ow.guessed(r) else [])
         differs = payments and abs(came - due) >= 0.01
-        return f"Platforma{day}: {ow.eur(due)}" + (f" (gauta {ow.eur(came)})" if differs else "")
+        return f"Platforma{day}: {ow.eur(due)}" + (f" ({'; '.join(notes)})" if notes else "") + (
+            f" (gauta {ow.eur(came)})" if differs else "")
     parts = []
     for p in payments:
         day = f" {p['date'][5:]}" if p.get("date") else ""
