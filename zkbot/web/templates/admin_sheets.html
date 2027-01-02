@@ -8,6 +8,7 @@
   {% else %}{{ klaida }}{% endif %}</div>{% endif %}
 {% if ok %}<div class="panel" style="border:2px solid var(--green)"><b>{{ {"prijungta": "Prijungta.", "pildoma": "Pradėta pildyti.", "prieiga": "Prieiga išsaugota."}.get(ok, "Išsaugota.") }}</b> <span class="note">Lentelės atsinaujins per kelias minutes, tada perkraukite šį puslapį.</span></div>{% endif %}
 {% if error and url %}<div class="panel" style="border:2px solid var(--red)"><b>Ne viskas užpildyta.</b> <span class="note">{{ error }}</span></div>{% endif %}
+{% if notes_error and url %}<div class="panel"><b>Ne visos mokėjimų pastabos gautos iš Guesty.</b> <span class="note">{{ notes_error }}</span></div>{% endif %}
 
 {% if old_script and url %}
 <div class="panel" style="border:2px solid var(--orange)"><h2>Atnaujinkite scenarijų</h2>

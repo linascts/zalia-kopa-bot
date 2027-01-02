@@ -234,6 +234,15 @@ class GuestyClient:
             notes = {}
         return [{**r, "notes": notes.get(r["id"])} for r in out]
 
+    def payment_notes(self, reservation_id: str) -> list[dict[str, Any]]:
+        """A stay's payments that carry a note: [{amount, date, note}]. The reports search has the payments
+        without their notes, so this asks for one reservation at a time."""
+        body = self.get("/payments", {"reservationId": reservation_id})
+        return [{"amount": _num(p.get("amount")), "date": str(p.get("paidAt") or p.get("shouldBePaidAt") or "")[:10],
+                 "note": note}
+                for p in (body.get("payments") or [] if isinstance(body, dict) else [])
+                if isinstance(p, dict) and _paid(p) and (note := " ".join(str(p.get("note") or "").split())[:200])]
+
     def reservation_money(self, start: str, end: str) -> list[dict[str, Any]]:
         """Money of the stays checking out in [start, end] (local dates), for the owners' pages.
 
@@ -384,7 +393,7 @@ def _paid(p: dict[str, Any]) -> bool:
 
 def money_details(r: dict[str, Any]) -> dict[str, Any]:
     """The invoice lines (accommodation, cleaning, late check-out, pet, taxes...) and the payments
-    (how, how much, when, and the note on it) of a reservation, as Guesty has them; for the owner's stay list."""
+    (how, how much, when; their notes come from `payment_notes`) of a reservation, as Guesty has them; for the owner's stay list."""
     m = r.get("money") or {}
     items = []
     for it in m.get("invoiceItems") or []:
@@ -400,8 +409,7 @@ def money_details(r: dict[str, Any]) -> dict[str, Any]:
     for p in m.get("payments") or []:
         if isinstance(p, dict) and _paid(p) and abs(_num(p.get("amount"))) >= 0.005:
             payments.append({"kind": _pay_kind(p), "amount": _num(p.get("amount")),
-                             "date": str(p.get("paidAt") or p.get("shouldBePaidAt") or "")[:10],
-                             "note": " ".join(str(p.get("note") or "").split())[:200]})
+                             "date": str(p.get("paidAt") or p.get("shouldBePaidAt") or "")[:10]})
     return {"items": items, "payments": payments}
 
 

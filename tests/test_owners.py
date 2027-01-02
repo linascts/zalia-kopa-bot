@@ -461,7 +461,7 @@ def test_stay_invoice_lines_and_payments():
     d = money_details(r)
     assert [i["title"] for i in d["items"]] == ["Accommodation fare", "Late check-out", "Pet fee", "City tax"]
     assert d["items"][3]["tax"] and not d["items"][1]["tax"]
-    assert d["payments"] == [{"kind": "pavedimas", "amount": 321.0, "date": "2026-11-02", "note": ""}]
+    assert d["payments"] == [{"kind": "pavedimas", "amount": 321.0, "date": "2026-11-02"}]
 
 
 def test_owner_stays_show_payment_and_extras(env):
@@ -591,11 +591,39 @@ def test_a_missing_booking_commission_is_guessed_from_the_apartments_other_stays
     assert ow.guessed(store.db.execute("SELECT * FROM owner_money WHERE id='A0'").fetchone()) == 0
 
 
-def test_the_note_on_a_payment_is_kept():
-    r = money_record({"_id": "R", "listingId": "L1", "checkInDateLocalized": "2026-12-03", "checkOutDateLocalized": "2026-12-09",
-                      "money": {"payments": [{"paymentMethod": {"method": "BANK_TRANSFER"}, "amount": 35, "status": "SUCCEEDED",
-                                              "paidAt": "2026-12-09T10:00:00Z", "note": " vėlyvas\n išvykimas "}]}})
-    assert r["details"]["payments"][0]["note"] == "vėlyvas išvykimas"
+def test_notes_on_payments_are_read_one_stay_at_a_time(env, tmp_path):
+    c, store, _ = env
+    def handler(req):
+        if req.url.path == "/oauth2/token":
+            return httpx.Response(200, json={"access_token": "T", "expires_in": 86400})
+        assert req.url.path == "/v1/payments" and req.url.params["reservationId"] == "R1"
+        return httpx.Response(200, json={"payments": [
+            {"amount": 50, "status": "SUCCEEDED", "paidAt": "2026-10-20T10:00:00Z", "note": " antra\n dalis "},
+            {"amount": 50, "status": "SUCCEEDED", "paidAt": "2026-10-10T10:00:00Z", "note": "avansas"},
+            {"amount": 9, "status": "CANCELLED", "note": "ne"}, {"amount": 7, "status": "SUCCEEDED"}]})
+    got = make(tmp_path, handler, Clock()).payment_notes("R1")
+    assert [(n["date"], n["note"]) for n in got] == [("2026-10-20", "antra dalis"), ("2026-10-10", "avansas")]
+
+    def stay(rid, *kinds):
+        return dict(rec(rid, "L1", "2026-10-20", "2026-10-22", 100, channel="manual"), details={"items": [], "payments": [
+            {"kind": k, "amount": 50, "date": d} for k, d in zip(kinds, ("2026-10-10", "2026-10-20"))]})
+    stays, asked = [stay("R1", "pavedimas", "grynais"), stay("R2", "kortele")], []
+    def ask(rid):
+        asked.append(rid)
+        return got
+    run = lambda ask: ow.sync_money(store, lambda lo, hi: [r for r in stays if lo <= r["check_out"] <= hi], date(2026, 12, 1), NOW, ask)
+    notes = lambda: [p["note"] for p in ow.payments(store.db.execute("SELECT * FROM owner_money WHERE id='R1'").fetchone())]
+    run(ask)
+    assert asked == ["R1"] and notes() == ["avansas", "antra dalis"]
+    run(ask)      # an old stay whose payments are the same is not asked again, and keeps its notes
+    assert asked == ["R1"] and notes() == ["avansas", "antra dalis"]
+    stays[0]["details"]["payments"].pop()
+    def broken(rid):
+        raise RuntimeError("404")
+    run(broken)   # Guesty's refusal holds nothing up
+    assert notes() == ["avansas"] and store.meta("payment_notes_error") == "404"
+    run(ask)
+    assert asked == ["R1", "R1"] and store.meta("payment_notes_error") == ""
 
 
 def test_booking_takes_nothing_from_what_the_guest_paid_us():

@@ -125,7 +125,7 @@ class Scheduler(threading.Thread):
         self.next_money = time.monotonic() + MONEY_SYNC_EVERY
         try:
             from .. import owners
-            n = owners.sync_money(store, fetch_money, now.date(), now)
+            n = owners.sync_money(store, fetch_money, now.date(), now, getattr(self.fetch, "payment_notes", None))
             store.set_meta("owner_money_error", "")
             log.info("Owner money: %d reservations", n)
         except Exception as e:

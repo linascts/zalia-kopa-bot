@@ -76,6 +76,11 @@ def setup(db: sqlite3.Connection) -> None:
             updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS owner_money_out ON owner_money (check_out);
+        CREATE TABLE IF NOT EXISTS owner_payment_notes (   -- the notes on a stay's payments, read one stay at a time
+            id TEXT PRIMARY KEY,                       -- the reservation
+            payments TEXT NOT NULL,                    -- its payments when the notes were read
+            notes TEXT NOT NULL                        -- [{amount, date, note}], JSON
+        );
         CREATE TABLE IF NOT EXISTS property_owners (
             listing_id TEXT NOT NULL,                  -- the apartment's (canonical) listing
             person_id INTEGER NOT NULL,
@@ -171,7 +176,7 @@ def money_window(store, today: date) -> tuple[date, date]:
     return today - timedelta(days=MONEY_BACKFILL_DAYS if first else MONEY_PAST_DAYS), today + timedelta(days=MONEY_FUTURE_DAYS)
 
 
-def sync_money(store, fetch_money, today: date, now: datetime) -> int:
+def sync_money(store, fetch_money, today: date, now: datetime, fetch_notes=None) -> int:
     lo, hi = money_window(store, today)
     # One request range per ~4 months keeps each search small.
     n, a = 0, lo
@@ -180,9 +185,46 @@ def sync_money(store, fetch_money, today: date, now: datetime) -> int:
         n += save_money(store.db, fetch_money(a.isoformat(), b.isoformat()), a, b, now)
         a = b + timedelta(days=1)
     guess_commissions(store)
+    payment_notes(store, fetch_notes, today)
     store.set_meta("owner_money_backfill", BACKFILL)
     store.set_meta("owner_money_sync", now.strftime("%Y-%m-%d %H:%M"))
     return n
+
+
+NOTES_AT_ONCE = 200         # requests in one refresh; the rest waits for the next one
+NOTES_AGAIN_DAYS = 14       # a note can still be written this long after the check-out
+
+
+def payment_notes(store, fetch_notes, today: date) -> None:
+    """Puts Guesty's notes on the payments the team entered (bank transfer, cash). Guesty gives them one
+    stay at a time, so a finished stay is asked again only when its payments change."""
+    db, asked, failed, error = store.db, 0, 0, ""
+    known = {r["id"]: r for r in db.execute("SELECT * FROM owner_payment_notes").fetchall()}
+    for r in db.execute("SELECT * FROM owner_money WHERE details != '' ORDER BY check_in DESC").fetchall():
+        if not any(p.get("kind") in ("pavedimas", "grynais") for p in payments(r)):
+            continue
+        sig = json.dumps([[p.get("kind"), p.get("amount"), p.get("date")] for p in payments(r)])
+        have = known.get(r["id"])
+        notes = json.loads(have["notes"]) if have else []
+        fresh = have and have["payments"] == sig and r["check_out"] < (today - timedelta(days=NOTES_AGAIN_DAYS)).isoformat()
+        if fetch_notes and not fresh and asked < NOTES_AT_ONCE and failed < 3:
+            asked += 1
+            try:
+                notes = fetch_notes(r["id"])
+                db.execute("INSERT OR REPLACE INTO owner_payment_notes VALUES (?,?,?)",
+                           (r["id"], sig, json.dumps(notes, ensure_ascii=False)))
+            except Exception as e:   # the money is there without them
+                failed, error = failed + 1, str(e)[:200]
+        details, left = json.loads(r["details"]), list(notes)
+        for p in details["payments"]:
+            same = [n for n in left if abs(n["amount"] - (p.get("amount") or 0)) < 0.005]
+            n = next((n for n in same if n["date"] == p.get("date")), same[0] if same else None)
+            p["note"] = n["note"] if n else ""
+            if n:
+                left.remove(n)
+        db.execute("UPDATE owner_money SET details=? WHERE id=?", (json.dumps(details, ensure_ascii=False), r["id"]))
+        db.commit()
+    store.set_meta("payment_notes_error", error)
 
 
 def guess_commissions(store) -> None:
