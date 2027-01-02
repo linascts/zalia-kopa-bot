@@ -163,7 +163,7 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
 MONEY_PAST_DAYS = 70        # regular refresh: changes after check-out (refunds, adjustments)
 MONEY_FUTURE_DAYS = 400     # and everything already booked
 MONEY_BACKFILL_DAYS = 760   # the first time: two years back, for last-year comparisons
-BACKFILL = "3"              # raise it to have those two years read again, after a change in what is stored
+BACKFILL = "4"              # raise it to have those two years read again, after a change in what is stored
 
 
 def money_window(store, today: date) -> tuple[date, date]:
@@ -191,7 +191,7 @@ def guess_commissions(store) -> None:
     db, alias = store.db, store.alias_map()
     known, missing = [], []
     for r in db.execute("SELECT * FROM owner_money").fetchall():
-        gross = r["payout"] - r["taxes"]
+        gross = r["payout"] - r["taxes"] - paid_to_us(r)
         if channel_name(r["channel"]) != "Booking.com" or gross <= 0:
             continue
         day, lid = date.fromisoformat(r["check_in"]).toordinal(), alias.get(r["listing_id"], r["listing_id"])
@@ -434,14 +434,29 @@ def guessed(r) -> float:
     return 0.0 if r["channel_fee"] else (r["guess_pct"] if "guess_pct" in r.keys() else 0.0)
 
 
+def payments(r) -> list[dict]:
+    """The stay's payments, as `guesty.money_details` stored them."""
+    try:
+        found = json.loads((r["details"] if "details" in r.keys() else "") or "{}").get("payments") or []
+    except (ValueError, AttributeError, TypeError):
+        return []
+    return [p for p in found if isinstance(p, dict)]
+
+
+def paid_to_us(r) -> float:
+    """What the guest paid past the channel (by bank transfer or in cash), such as an extra service."""
+    return sum(p.get("amount") or 0 for p in payments(r) if p.get("kind") in ("pavedimas", "grynais"))
+
+
 def channel_fee(r) -> float:
     """What the channel keeps of a stay. Airbnb's fee in Guesty is whole; Booking.com's lacks a part."""
     if channel_name(r["channel"]) != "Booking.com":
         return r["channel_fee"]
-    commission = r["channel_fee"] or round((r["payout"] - r["taxes"]) * guessed(r) / 100, 2)
+    through = max(r["payout"] - paid_to_us(r), 0.0)   # Booking.com takes nothing from what it did not handle
+    commission = r["channel_fee"] or round(max(through - r["taxes"], 0.0) * guessed(r) / 100, 2)
     if not commission:
         return 0.0
-    return round((commission + round(r["payout"] * BOOKING_PAYMENT_PCT / 100, 2)) * (1 + BOOKING_VAT_PCT / 100), 2)
+    return round((commission + round(through * BOOKING_PAYMENT_PCT / 100, 2)) * (1 + BOOKING_VAT_PCT / 100), 2)
 
 
 def stay_income(r) -> tuple[float, float]:

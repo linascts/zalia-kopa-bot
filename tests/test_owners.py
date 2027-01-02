@@ -461,7 +461,7 @@ def test_stay_invoice_lines_and_payments():
     d = money_details(r)
     assert [i["title"] for i in d["items"]] == ["Accommodation fare", "Late check-out", "Pet fee", "City tax"]
     assert d["items"][3]["tax"] and not d["items"][1]["tax"]
-    assert d["payments"] == [{"kind": "pavedimas", "amount": 321.0, "date": "2026-11-02"}]
+    assert d["payments"] == [{"kind": "pavedimas", "amount": 321.0, "date": "2026-11-02", "note": ""}]
 
 
 def test_owner_stays_show_payment_and_extras(env):
@@ -589,3 +589,16 @@ def test_a_missing_booking_commission_is_guessed_from_the_apartments_other_stays
     stays[3]["channel_fee"] = 30
     ow.sync_money(store, lambda lo, hi: [r for r in stays if lo <= r["check_out"] <= hi], NOW.date(), NOW)
     assert ow.guessed(store.db.execute("SELECT * FROM owner_money WHERE id='A0'").fetchone()) == 0
+
+
+def test_the_note_on_a_payment_is_kept():
+    r = money_record({"_id": "R", "listingId": "L1", "checkInDateLocalized": "2026-12-03", "checkOutDateLocalized": "2026-12-09",
+                      "money": {"payments": [{"paymentMethod": {"method": "BANK_TRANSFER"}, "amount": 35, "status": "SUCCEEDED",
+                                              "paidAt": "2026-12-09T10:00:00Z", "note": " vėlyvas\n išvykimas "}]}})
+    assert r["details"]["payments"][0]["note"] == "vėlyvas išvykimas"
+
+
+def test_booking_takes_nothing_from_what_the_guest_paid_us():
+    r = dict(rec("R", "L1", "2026-12-03", "2026-12-09", 235, channel_fee=24, channel="Booking.com"),
+             details=ow.json.dumps({"payments": [{"kind": "pavedimas", "amount": 35, "date": "2026-12-09"}]}))
+    assert ow.channel_fee(r) == 32.43 and round(ow.stay_income(r)[1], 2) == 202.57

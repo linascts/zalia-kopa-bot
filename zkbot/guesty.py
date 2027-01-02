@@ -384,7 +384,7 @@ def _paid(p: dict[str, Any]) -> bool:
 
 def money_details(r: dict[str, Any]) -> dict[str, Any]:
     """The invoice lines (accommodation, cleaning, late check-out, pet, taxes...) and the payments
-    (how, how much, when) of a reservation, as Guesty has them; for the owner's stay list."""
+    (how, how much, when, and the note on it) of a reservation, as Guesty has them; for the owner's stay list."""
     m = r.get("money") or {}
     items = []
     for it in m.get("invoiceItems") or []:
@@ -400,7 +400,8 @@ def money_details(r: dict[str, Any]) -> dict[str, Any]:
     for p in m.get("payments") or []:
         if isinstance(p, dict) and _paid(p) and abs(_num(p.get("amount"))) >= 0.005:
             payments.append({"kind": _pay_kind(p), "amount": _num(p.get("amount")),
-                             "date": str(p.get("paidAt") or p.get("shouldBePaidAt") or "")[:10]})
+                             "date": str(p.get("paidAt") or p.get("shouldBePaidAt") or "")[:10],
+                             "note": " ".join(str(p.get("note") or "").split())[:200]})
     return {"items": items, "payments": payments}
 
 
