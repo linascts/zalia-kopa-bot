@@ -33,6 +33,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
 
+from . import cleanings as cl
+
 DEFAULT_FEE_PCT = 15.0
 
 # Booking.com keeps its commission, a fee for taking the guest's payment (on all the guest paid, the city
@@ -476,23 +478,6 @@ class Month:
             self.pays[k] = self.pays.get(k, 0.0) + v
 
 
-def cancelled_cleanings(db: sqlite3.Connection, ids) -> set[str]:
-    """Reservations whose cleaning was called off (the admin cancelled the job, e.g. the guest
-    stayed on under a new direct booking): the owner isn't charged a cleaning for them."""
-    ids = list(ids)
-    out: set[str] = set()
-    for i in range(0, len(ids), 500):
-        part = ids[i:i + 500]
-        marks = ",".join("?" * len(part))
-        for sql in (f"SELECT reservation_id FROM jobs WHERE status='atsaukta' AND reservation_id IN ({marks})",
-                    f"SELECT reservation_id FROM job_overrides WHERE kind='skip' AND reservation_id IN ({marks})"):
-            try:
-                out.update(r[0] for r in db.execute(sql, part))
-            except sqlite3.OperationalError:   # table not there (owners-only database)
-                pass
-    return out
-
-
 def guessed(r) -> float:
     """The commission's % we had to guess for this stay, or 0 when Guesty has the commission."""
     return 0.0 if r["channel_fee"] else (r["guess_pct"] if "guess_pct" in r.keys() else 0.0)
@@ -556,10 +541,15 @@ def stay_income(r) -> tuple[float, float]:
     return paid + r["channel_fee"], paid
 
 
-def stay_figures(r, t: "Terms", no_cleaning: bool = False) -> dict:
-    """One reservation's money, worked out the same way as the months."""
+def agreed_cleaning(r, t: "Terms") -> float:
+    """The price of a cleaning agreed with the owner, else what the guest paid for it."""
+    return t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
+
+
+def stay_figures(r, t: "Terms", cleaning: float | None = None) -> dict:
+    """One reservation's money, worked out the same way as the months. `cleaning`: see `cleanings.charges`."""
     gross, income = stay_income(r)
-    cleaning = 0.0 if no_cleaning else t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
+    cleaning = agreed_cleaning(r, t) if cleaning is None else cleaning
     fee = max(t.fee_pct / 100 * gross, 0.0)
     return {"gross": gross, "extra": extra_income(r), "channel_fee": channel_fee(r), "income": income, "cleaning": cleaning, "fee": fee,
             "net": income - cleaning - fee}
@@ -614,7 +604,7 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
     marks = ",".join("?" * len(canon))
     rows = db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_out > ? AND check_in < ?""",
                       (*canon, lo.isoformat(), hi.isoformat())).fetchall()
-    no_cleaning = cancelled_cleanings(db, (r["id"] for r in rows))
+    charged = cl.charges(db, rows, lambda r: agreed_cleaning(r, all_terms.get(canon[r["listing_id"]], Terms())))
     by_first = {m.first: m for m in out}
 
     def money(m: Month, r, t: Terms, share: float, nights: int, gross: float, income: float) -> None:
@@ -636,7 +626,6 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
         ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
         nights = max((co - ci).days, 1)
         gross, income = stay_income(r)
-        cleaning = t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
         # occupied nights in each month (and, when spreading, the money with them)
         d = max(ci, lo)
         while d < min(co, hi):
@@ -658,9 +647,9 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
             if by_check_in:
                 money(m, r, t, 1.0, nights, gross, income)
             m.stays += 1
-            if r["id"] not in no_cleaning:
+            if not charged[r["id"]].state:
                 m.cleanings += 1
-                m.cleaning += cleaning
+                m.cleaning += charged[r["id"]].amount
     # expenses
     for r in db.execute(f"""SELECT listing_id, day, amount FROM owner_expenses WHERE listing_id IN ({marks})
                             AND day >= ? AND day < ?""", (*canon, lo.isoformat(), hi.isoformat())):

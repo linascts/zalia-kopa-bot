@@ -503,7 +503,7 @@ def test_cancelled_cleaning_is_not_charged_to_the_owner(env):
     m = ow.months(store.db, {"L1": {"L1"}}, date(2026, 11, 1), 1)[0]
     assert m.cleanings == 1 and m.cleaning == 35 and m.stays == 2
     page = c.get(f"/savininkas/rezervacijos?kaip={pid}&men=2026-11").text
-    assert page.count("(nebuvo, atšauktas)") == 1
+    assert page.count("(nereikėjo)") == 1
 
 
 def test_booking_payout_still_holds_the_commission():

@@ -1,0 +1,43 @@
+{# The money of one cleaning: price, extras, and adding one. Needs clean (see cleanings.Cleaning), pay_url, me_admin. #}
+<div class="card panel paybox" id="atlygis">
+  {% if pay_locked %}<p class="pay-warn" role="alert">Nepakeista: už šį valymą jau atsiskaityta. Pirmiausia atšaukite atsiskaitymą valytojos ataskaitoje.</p>{% endif %}
+  <div class="pay-l"><span>Valymo kaina{% if clean.own_price is not none %} <small>(tik šiam valymui)</small>{% endif %}</span>
+    <b>{% if clean.base is not none %}{{ cl_money(clean.base) }}{% else %}nenurodyta{% endif %}</b></div>
+  {% for x in clean.extras %}
+  <div class="pay-l"><span>{{ cl_name(x) }}{% if me_admin and x.created_by %} <small>· įrašė valytoja</small>{% endif %}</span><b>+ {{ cl_money(x.amount) }}
+    {% if me_admin or (not clean.payments and x.created_by == c.id) %}<form method="post" action="{{ pay_url }}/priedas/{{ x.id }}/istrinti" onsubmit="return confirm('Ištrinti šį priedą?')"><button class="pay-x" aria-label="Ištrinti priedą">✕</button></form>{% endif %}</b></div>
+  {% endfor %}
+  {% if clean.extras %}<div class="pay-l tot"><span>Iš viso</span><b>{{ cl_money(clean.pay) }}</b></div>{% endif %}
+  {% if clean.settled %}<div class="pay-ok">✓ Atsiskaityta</div>
+  {% elif clean.payments %}<div class="pay-l"><span>Atsiskaityta {{ cl_money(clean.paid) }}</span><b>liko {{ cl_money(clean.due) }}</b></div>{% endif %}
+  <details class="pay-add"><summary>＋ Pridėti priedą</summary>
+    <form method="post" action="{{ pay_url }}/priedas">
+      <div class="pay-chips" role="radiogroup" aria-label="Už ką">{% for k, l in CL_EXTRAS.items() %}<label><input type="radio" name="reason" value="{{ k }}" {% if loop.first %}checked{% endif %}><span>{{ l }}</span></label>{% endfor %}</div>
+      <div class="pay-two"><label>Suma, €<input type="text" name="amount" inputmode="decimal" required placeholder="10" maxlength="8"></label>
+      <label>Pastaba (nebūtina)<input type="text" name="note" maxlength="120" placeholder="pvz., laukiau 1 val."></label></div>
+      <button class="pay-btn">Pridėti</button>
+      <p class="pay-hint">{% if me_admin %}Priedas priskaičiuojamas valytojai ir matomas savininko lentelėje.{% else %}„Didesnė valymo kaina“: kiek eurų daugiau nei įprastai. Priedą matys administratorius ir buto savininkas.{% endif %}</p>
+    </form></details>
+  {% if me_admin %}
+  <details class="pay-add"{% if clean.base is none %} open{% endif %}><summary>Kita šio valymo kaina</summary>
+    <form method="post" action="{{ pay_url }}/kaina" class="pay-two">
+      <label>Kaina, €<input type="text" name="price" inputmode="decimal" maxlength="8" value="{{ '%g'|format(clean.own_price) if clean.own_price is not none else '' }}" placeholder="{{ '%g'|format(clean.base) if clean.base is not none else '' }}"></label>
+      <button class="pay-btn">Išsaugoti</button></form>
+    <p class="pay-hint">Galioja tik šiam valymui: tiek gaus valytoja ir tiek matys savininkas. Tuščia: įprasta kaina.</p></details>
+  {% endif %}
+</div>
+<style>
+.paybox .pay-l{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.paybox .pay-l span{color:var(--soft)}.paybox .pay-l b{white-space:nowrap;display:flex;align-items:center;gap:4px}.paybox .tot span{color:inherit;font-weight:700}
+.paybox form{margin:0}.pay-x{border:0;background:none;color:var(--red);font:inherit;min-width:44px;min-height:44px;cursor:pointer}
+.pay-ok{color:var(--green2);font-weight:700;padding-top:10px}.pay-warn{color:var(--red);font-weight:700;margin:0 0 8px}
+.pay-add summary{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--green2);cursor:pointer}
+.pay-chips{display:flex;flex-wrap:wrap;gap:8px}.pay-chips input{position:absolute;opacity:0;width:1px;height:1px}
+.pay-chips span{display:flex;align-items:center;min-height:44px;padding:0 14px;border-radius:99px;border:2px solid var(--line);cursor:pointer}
+.pay-chips input:checked+span{border-color:var(--green2);font-weight:700;box-shadow:inset 0 0 0 1px var(--green2)}
+.pay-chips input:focus-visible+span{outline:3px solid var(--orange);outline-offset:2px}
+.pay-two{display:grid;grid-template-columns:110px 1fr;gap:10px;align-items:end;margin:12px 0}.pay-two label{display:block;font-size:15px;color:var(--soft)}
+.pay-two input{width:100%;min-height:50px;font:inherit;font-size:18px;padding:0 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
+.pay-btn{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--green);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.pay-hint{color:var(--soft);font-size:15px;margin:8px 0 4px}
+</style>

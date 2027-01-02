@@ -19,12 +19,17 @@
     <div class="mstats">
       <div><b>{{ tot.n }}</b><span>{% if tot.n == 1 %}valymas{% elif tot.n % 10 == 0 or 11 <= tot.n % 100 <= 19 %}valymų{% else %}valymai{% endif %}</span></div>
       <div><b>{{ tot.hours|round(1) }}</b><span>val.</span></div>
-      {% if tot.pay is not none %}<div><b>{{ "%.0f"|format(tot.pay) if tot.pay == tot.pay|round else "%.2f"|format(tot.pay) }} €</b><span>uždirbta</span></div>{% endif %}
+      {% if tot.pay is not none %}<div><b>{{ "%.0f"|format(tot.pay) if tot.pay == tot.pay|round else "%.2f"|format(tot.pay) }} €</b><span>uždirbta</span></div>
+      <div><b>{{ cl_money(tot.paid) }}</b><span>atsiskaityta</span></div>
+      <div><b>{{ cl_money(tot.due) }}</b><span>dar gausite</span></div>{% endif %}
     </div>
     {% if rows %}<details class="mlist"><summary>Rodyti valymus ({{ rows|length }})</summary>
-      {% for r in rows %}<div class="row"><span>{{ r.day.strftime("%m-%d") }} · {{ r.listing_name|short }}</span>
-        <b>{% if r.hours is not none %}{{ r.started.strftime("%H:%M") }}–{{ r.finished.strftime("%H:%M") }}{% else %}—{% endif %}{% if r.pay is not none %} · {{ "%.0f"|format(r.pay) if r.pay == r.pay|round else "%.2f"|format(r.pay) }} €{% endif %}</b></div>{% endfor %}
+      {% for r in rows %}<div class="row"><span><a href="/darbas/{{ r.reservation_id }}">{{ r.day.strftime("%m-%d") }} · {{ r.listing_name|short }}</a>{% if r.extras %}<br><small class="muted">su priedais: {{ r.extra_text }}</small>{% endif %}</span>
+        <b>{% if r.hours is not none %}{{ r.started.strftime("%H:%M") }}–{{ r.finished.strftime("%H:%M") }}{% else %}—{% endif %}{% if r.pay is not none %} · {{ "%.0f"|format(r.pay) if r.pay == r.pay|round else "%.2f"|format(r.pay) }} €{% if r.settled %} ✓{% endif %}{% endif %}</b></div>{% endfor %}
+      <p class="muted small">✓ už valymą atsiskaityta. Mėnuo skaičiuojamas pagal išvykimo datą.</p>
     </details>{% else %}<p class="muted">Šį mėnesį baigtų valymų dar nėra.</p>{% endif %}
+    {% for p in pays %}<div class="row"><span>Sumokėta {{ p.day }}{% if p.note %} · {{ p.note }}{% endif %}</span><b>{{ cl_money(p.amount) }}</b></div>{% endfor %}
+    {% for m, v in other %}<div class="row"><span><a href="/profilis?men={{ m.strftime('%Y-%m') }}#menuo">Neatsiskaityta: {{ MONTHS_NOM[m.month - 1]|lower }} {{ m.year }}</a></span><b>{{ cl_money(v) }}</b></div>{% endfor %}
   </section>
 
   {% endif %}

@@ -13,10 +13,14 @@
   <div class="stat"><b>{% if tot.pay is not none %}{{ "%.2f"|format(tot.pay) }} €{% else %}—{% endif %}</b><span>iš viso mokėti</span></div>
 </div>
 <div class="panel scroll"><h2>Pagal valytoją</h2>
-  <table><thead><tr><th>Valytoja</th><th>Valymai</th><th>Valandos</th><th>Suma</th></tr></thead>
-  <tbody>{% for name, cid, t in summary %}<tr><td><a href="/admin/valytojos/{{ cid }}#ikainiai">{{ name }}</a></td><td>{{ t.n }}</td><td>{{ t.hours }}</td>
-    <td>{% if t.pay is not none %}<b>{{ "%.2f"|format(t.pay) }} €</b>{% else %}<span class="note">įkainis nenurodytas</span>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="4">Šį mėnesį baigtų valymų nėra.</td></tr>{% endfor %}</tbody></table></div>
+  <table><thead><tr><th>Valytoja</th><th>Valymai</th><th>Valandos</th><th>Suma</th><th>Atsiskaityta</th><th>Liko</th><th></th></tr></thead>
+  <tbody>{% for name, cid, t in summary %}<tr><td><a href="/admin/ataskaitos/{{ cid }}?men={{ month.strftime('%Y-%m') }}">{{ name }}</a></td><td>{{ t.n }}</td><td>{{ t.hours }}</td>
+    <td>{% if t.pay is not none %}<b>{{ "%.2f"|format(t.pay) }} €</b>{% else %}<a class="note" href="/admin/valytojos/{{ cid }}#ikainiai">įkainis nenurodytas</a>{% endif %}</td><td>{{ "%.2f"|format(t.paid) }} €</td><td><b>{{ "%.2f"|format(t.due) }} €</b></td>
+    <td><a class="btn" href="/admin/ataskaitos/{{ cid }}?men={{ month.strftime('%Y-%m') }}">Atsiskaityti</a></td></tr>
+  {% else %}<tr><td colspan="7">Šį mėnesį baigtų valymų nėra.</td></tr>{% endfor %}</tbody></table></div>
+{% if debts %}<h2 class="lbl">Skolingi iš viso</h2><div class="card panel">{% for name, cid, v in debts %}<div class="debt"><a href="/admin/ataskaitos/{{ cid }}?men={{ month.strftime('%Y-%m') }}">{{ name }}</a><b>{{ cl_money(v) }}</b></div>{% endfor %}<p class="muted note">Visų mėnesių neatsiskaityti valymai.</p></div>
+<style>.debt{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}</style>{% endif %}
+{% include "_unmarked.html" %}
 {% if task_rows %}
 <div class="panel scroll"><h2>Užduotys (meistrai)</h2>
   <table><thead><tr><th>Kas</th><th>Atlikta</th><th>Laikas</th><th>Medžiagos</th></tr></thead>
@@ -28,6 +32,6 @@
   <table><thead><tr><th>Data</th><th>Valytoja</th><th>Objektas</th><th>Pradėjo</th><th>Baigė</th><th>Val.</th><th>Suma</th></tr></thead>
   <tbody>{% for r in rows %}<tr><td class="t">{{ r.day.strftime("%m-%d") }}</td><td>{{ r.cleaner }}</td><td>{{ short(r.listing_name) }}</td>
     <td>{{ r.started.strftime("%H:%M") if r.started else "—" }}</td><td>{{ r.finished.strftime("%H:%M") if r.finished else "—" }}</td>
-    <td>{{ r.hours if r.hours is not none else "—" }}</td><td>{{ "%.2f €"|format(r.pay) if r.pay is not none else "—" }}</td></tr>{% endfor %}</tbody></table></div>
+    <td>{{ r.hours if r.hours is not none else "—" }}</td><td><a href="/admin/darbas/{{ r.reservation_id }}">{{ "%.2f €"|format(r.pay) if r.pay is not none else "—" }}</a>{% if r.extras %} <span class="note">({{ r.extra_text }})</span>{% endif %}{% if r.settled %} ✓{% endif %}</td></tr>{% endfor %}</tbody></table></div>
 {% endif %}
 {% endblock %}

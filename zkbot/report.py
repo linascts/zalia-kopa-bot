@@ -1,7 +1,6 @@
-"""Month reports: each cleaner's finished cleanings, hours (Pradedu → Baigiau) and pay.
+"""Month reports: each cleaner's finished cleanings, hours (Pradedu → Baigiau) and pay, by check-out day.
 
-Pay per cleaning = the cleaner's rate for that apartment, else her general per-cleaning
-rate; plus hours × her hourly rate. Either rate may be empty (then it adds nothing).
+How the pay is worked out: see `cleanings`.
 """
 
 from __future__ import annotations
@@ -9,11 +8,10 @@ from __future__ import annotations
 import io
 import sqlite3
 import zipfile
-from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 from xml.sax.saxutils import escape
 
-MAX_HOURS = 12  # longer than this is a forgotten "Baigiau", not real work
+from . import cleanings as cl
 
 
 def setup(db: sqlite3.Connection) -> None:
@@ -24,26 +22,6 @@ def setup(db: sqlite3.Connection) -> None:
             rate REAL NOT NULL,
             PRIMARY KEY (cleaner_id, listing_id)
         );""")
-
-
-@dataclass
-class Row:
-    reservation_id: str
-    cleaner_id: int
-    cleaner: str
-    day: date
-    listing_id: str
-    listing_name: str
-    started: datetime | None
-    finished: datetime | None
-    pay: float | None
-
-    @property
-    def hours(self) -> float | None:
-        if not (self.started and self.finished):
-            return None
-        h = (self.finished - self.started).total_seconds() / 3600
-        return round(h, 2) if 0 < h <= MAX_HOURS else None
 
 
 def month_bounds(ym: str | None, today: date) -> tuple[date, date]:
@@ -69,50 +47,29 @@ def set_rates(db: sqlite3.Connection, cleaner_id: int, per_listing: dict[str, fl
     db.commit()
 
 
-def month_rows(db: sqlite3.Connection, first: date, nxt: date, cleaner_id: int | None = None,
-               canonical=lambda l: l) -> list[Row]:
-    q = """SELECT j.reservation_id, j.cleaner_id, c.name, c.rate_job, c.rate_hour, j.listing_id, j.listing_name,
-                  j.window_start, j.started_at, j.finished_at
-           FROM jobs j JOIN cleaners c ON c.id = j.cleaner_id
-           WHERE j.status='baigta' AND j.window_start >= ? AND j.window_start < ?"""
-    args: list = [first.isoformat(), nxt.isoformat()]
-    if cleaner_id is not None:
-        q += " AND j.cleaner_id=?"
-        args.append(cleaner_id)
-    out, cache = [], {}
-    for r in db.execute(q + " ORDER BY c.name, j.window_start", args):
-        cid = r["cleaner_id"]
-        if cid not in cache:
-            cache[cid] = rates(db, cid)
-        row = Row(r["reservation_id"], cid, r["name"], datetime.fromisoformat(r["window_start"]).date(),
-                  r["listing_id"], r["listing_name"],
-                  datetime.fromisoformat(r["started_at"]) if r["started_at"] else None,
-                  datetime.fromisoformat(r["finished_at"]) if r["finished_at"] else None, None)
-        per = cache[cid].get(canonical(r["listing_id"]), r["rate_job"])
-        pay = None
-        if per is not None:
-            pay = per
-        if r["rate_hour"] is not None and row.hours is not None:
-            pay = (pay or 0) + r["rate_hour"] * row.hours
-        row.pay = round(pay, 2) if pay is not None else None
-        out.append(row)
-    return out
+def month_rows(db: sqlite3.Connection, first: date, nxt: date, cleaner_id: int | None = None) -> list[cl.Cleaning]:
+    return cl.finished(db, first, nxt, cleaner_id)
 
 
-def totals(rows: list[Row]) -> dict:
+def totals(rows: list[cl.Cleaning]) -> dict:
     pays = [r.pay for r in rows if r.pay is not None]
     return {"n": len(rows), "hours": round(sum(r.hours or 0 for r in rows), 1),
-            "pay": round(sum(pays), 2) if pays else None}
+            "pay": round(sum(pays), 2) if pays else None, "extra": round(sum(r.extra for r in rows), 2),
+            "paid": round(sum(r.paid for r in rows), 2), "due": round(sum(r.due for r in rows), 2),
+            "unpriced": sum(r.base is None for r in rows)}
 
 
-def xlsx(rows: list[Row], short=lambda n: n) -> bytes:
+def xlsx(rows: list[cl.Cleaning], short=lambda n: n) -> bytes:
     """A minimal one-sheet .xlsx (no extra dependency)."""
-    head = ["Valytoja", "Data", "Objektas", "Pradėjo", "Baigė", "Valandos", "Suma €"]
+    head = ["Valytoja", "Išvykimo data", "Objektas", "Pradėjo", "Baigė", "Valandos", "Kaina €", "Priedai €", "Už ką priedai",
+            "Suma €", "Atsiskaityta €", "Liko €"]
     data = [[r.cleaner, r.day.isoformat(), short(r.listing_name),
              r.started.strftime("%H:%M") if r.started else "", r.finished.strftime("%H:%M") if r.finished else "",
-             r.hours if r.hours is not None else "", r.pay if r.pay is not None else ""] for r in rows]
+             r.hours if r.hours is not None else "", r.base if r.base is not None else "", r.extra or "", r.extra_text,
+             r.pay if r.pay is not None else "", r.paid or "", r.due] for r in rows]
     t = totals(rows)
-    data.append(["Iš viso", "", f"{t['n']} valym.", "", "", t["hours"], t["pay"] if t["pay"] is not None else ""])
+    data.append(["Iš viso", "", f"{t['n']} valym.", "", "", t["hours"], "", t["extra"] or "", "",
+                 t["pay"] if t["pay"] is not None else "", t["paid"] or "", t["due"]])
 
     def cell(ref, v, style=0):
         s = f' s="{style}"' if style else ""
@@ -120,12 +77,12 @@ def xlsx(rows: list[Row], short=lambda n: n) -> bytes:
             return f'<c r="{ref}"{s}><v>{v}</v></c>'
         return f'<c r="{ref}" t="inlineStr"{s}><is><t xml:space="preserve">{escape(str(v))}</t></is></c>'
 
-    cols = "ABCDEFG"
+    cols = "ABCDEFGHIJKL"
     rows_xml = []
     for i, vals in enumerate([head] + data, start=1):
         bold = 1 if i == 1 or i == len(data) + 1 else 0
         rows_xml.append(f'<row r="{i}">' + "".join(cell(f"{cols[j]}{i}", v, bold) for j, v in enumerate(vals)) + "</row>")
-    widths = [18, 12, 28, 9, 9, 10, 10]
+    widths = [18, 14, 28, 9, 9, 10, 10, 10, 34, 10, 14, 10]
     sheet = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
              '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
              '<cols>' + "".join(f'<col min="{i+1}" max="{i+1}" width="{w}" customWidth="1"/>' for i, w in enumerate(widths)) +

@@ -21,8 +21,9 @@
     {% if r.extra %}<span>Papildomos pajamos</span><b>{{ eur(r.extra) }}</b>
     <span>Visos pajamos</span><b>{{ eur(r.gross) }}</b>{% endif %}
     <span>Sumokėta platformai</span><b>{{ eur(-r.channel_fee) }}</b>
-    <span>Valymas{% if r.no_cleaning %} <span class="muted">(nebuvo, atšauktas)</span>{% endif %}</span><b>{{ eur(-r.cleaning) }}</b>
+    <span>Valymas{% if r.clean.state == 'nereikia' %} <span class="muted">(nereikėjo)</span>{% elif r.clean.state %} <span class="muted">(dar neišvalyta)</span>{% endif %}</span><b>{% if r.clean.state == 'laukia' %}–{% else %}{{ eur(-r.cleaning) }}{% endif %}</b>
     <span>Administravimas</span><b>{{ eur(-r.fee) }}</b>
+    {% if r.clean.note and r.clean.state != 'nereikia' %}<span class="muted small" style="grid-column:1/-1">{{ r.clean.note }}</span>{% endif %}
     {% if r.spent %}<span>Išlaidos</span><b>{{ eur(-r.spent) }}</b>{% endif %}
     <span class="os-net">Jums</span><b class="os-net">{{ eur(r.net) }}</b>
   </div>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ who.name }} · Ataskaita{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/adminm.css?v={{ v }}">{% endblock %}
+{% block bodyclass %}has-tabs adm{% endblock %}
+{% block body %}
+<div class="top">
+  <a class="back" href="/admin/ataskaitos?men={{ month.strftime('%Y-%m') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg> Ataskaitos</a>
+  <div class="hi">{{ who.name }}</div><div class="date">Valymai ir atsiskaitymas</div>
+</div>
+<main>{% include "_pay_report.html" %}</main>
+{% include "_admin_tabs.html" %}
+{% endblock %}

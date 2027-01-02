@@ -34,6 +34,7 @@ from . import icons
 from . import owner_views
 from types import SimpleNamespace
 from .. import report
+from .. import cleanings
 from .. import sheets
 from .. import timeoff
 from .. import guide as guides
@@ -176,7 +177,8 @@ def create_app(ctx: Ctx) -> FastAPI:
     env.globals.update(CHECKLIST=CHECKLIST, PROBLEMS=PROBLEMS, region_of=region_of, lt_date=lt_date,
                        WEEKDAYS=WEEKDAYS, guests_text=guests_text, nights_text=cal.nights_text,
                        when_text=cal.when_text, CHANNELS=cal.CHANNELS, rel_day=rel_day, MONTHS=MONTHS,
-                       MONTHS_NOM=MONTHS_NOM)
+                       MONTHS_NOM=MONTHS_NOM, CL_EXTRAS=cleanings.EXTRAS, cl_money=cleanings.money,
+                       cl_name=cleanings.extra_name)
     S = ctx.store
 
     # Apartment cover photos (from Guesty) for cards and the calendar; refreshed every minute.
@@ -518,11 +520,13 @@ def create_app(ctx: Ctx) -> FastAPI:
             "SELECT l.name, l.city, p.listing_id FROM property_cleaners p JOIN listings l ON l.listing_id=p.listing_id "
             "WHERE p.cleaner_id=? ORDER BY l.city, l.name", (c["id"],)))
         first, nxt = report.month_bounds(men, ctx.now().date())
-        rows = report.month_rows(S.db, first, nxt, c["id"], S.canonical)
+        rows = report.month_rows(S.db, first, nxt, c["id"])
         prev_m = (first.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
         next_m = nxt.strftime("%Y-%m") if nxt <= ctx.now().date() else None
         return render("profile.html", c=c, props=props, devices=len(S.subs_for(c["id"])), tab="profilis",
                       month=first, rows=rows, tot=report.totals(rows), prev_m=prev_m, next_m=next_m,
+                      pays=cleanings.payments(S.db, c["id"], [r.reservation_id for r in rows]),
+                      other=[(m, v) for m, v in cleanings.owed(cleanings.finished(S.db, cleaner_id=c["id"])) if m != first],
                       offs=timeoff.upcoming(S.db, ctx.now().date(), c["id"]), REASONS=timeoff.REASONS,
                       today=ctx.now().date(), off_saved=request.query_params.get("nedirba", ""))
 
@@ -897,6 +901,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         return render("job.html", c=c, job=job, inv_lid=lid,
                       visits=[(x, tk.plan_text(x)) for x in tasks_for_job(job)],
                       inv_short=sum(1 for i in inv.items(S.db, lid) if i.needs), checks=S.checks(rid), photos=S.photos(rid), today=ctx.now().date(),
+                      clean=cleanings.get(S.db, rid), pay_url=f"/darbas/{rid}", me_admin=False,
+                      stays_on=cleanings.guest_stays(S, job),
                       taken=bool(perimta), address=S.addresses().get(job.listing_id),
                       access=prop["access_info"] if prop else None,
                       out_stay=S.get_stay(job.reservation_id), in_stay=S.get_stay(job.next_reservation_id))
@@ -906,8 +912,61 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not c:
             return RedirectResponse("/prisijungti", status_code=303)
         own_job(c, rid)
-        S.set_status(rid, status, c["id"])
+        if not cleanings.get(S.db, rid).payments:   # settled: nothing about it changes any more
+            S.set_status(rid, status, c["id"])
         return c
+
+    def extra_from_form(rid: str, form, by: int | None) -> tuple[str, float] | None:
+        """Save an extra; returns (what it's for, amount), or None when the amount makes no sense."""
+        amount = money(str(form.get("amount") or ""))
+        if not amount or amount > cleanings.MAX_EXTRA:
+            return None
+        reason, note = str(form.get("reason") or "kita"), str(form.get("note") or "")
+        cleanings.add_extra(S.db, rid, reason, amount, note, by, ctx.now())
+        what = cleanings.extra_name(cleanings.get(S.db, rid).extras[-1])
+        S.log(rid, by, f"priedas {cleanings.money(amount)}: {what}")
+        return what, amount
+
+    @app.post("/darbas/{rid}/priedas")
+    async def extra_add(request: Request, rid: str):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        job = own_job(c, rid)
+        if job.status == "atsaukta":
+            raise HTTPException(404)
+        saved = extra_from_form(rid, await request.form(), c["id"])
+        if saved:
+            notify_now(None, f"Priedas už valymą: {cleanings.money(saved[1])}",
+                       f"{_short(job.listing_name)}, {job.window_start:%m-%d} · {c['name']}\n{saved[0]}",
+                       f"/admin/darbas/{rid}", f"extra-{rid}")
+        return RedirectResponse(f"/darbas/{rid}#atlygis", status_code=303)
+
+    @app.post("/darbas/{rid}/priedas/{xid}/istrinti")
+    def extra_delete(request: Request, rid: str, xid: int):
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        own_job(c, rid)
+        clean = cleanings.get(S.db, rid)
+        if not clean.payments and any(x["id"] == xid and x["created_by"] == c["id"] for x in clean.extras):
+            cleanings.delete_extra(S.db, rid, xid)
+            S.log(rid, c["id"], "priedas ištrintas")
+        return RedirectResponse(f"/darbas/{rid}#atlygis", status_code=303)
+
+    @app.post("/darbas/{rid}/nereikejo")
+    def not_needed(request: Request, rid: str, priezastis: str = Form("lieka")):
+        """The cleaner found out that no cleaning is needed; the administrator hears about it and can undo it."""
+        c = cleaner_or_redirect(request)
+        if not c:
+            return RedirectResponse("/prisijungti", status_code=303)
+        job = own_job(c, rid)
+        if job.status in ("baigta", "atsaukta"):
+            raise HTTPException(404)
+        skip_cleaning(job, priezastis, "", c["id"])
+        notify_now(None, "Valyti nereikėjo", f"{_short(job.listing_name)}, {job.window_start:%m-%d} · {c['name']}\n{job.note}",
+                   f"/admin/darbas/{rid}", f"skip-{rid}")
+        return render("done.html", title="Valyti nereikėjo", text="Pažymėta. Administratorius gavo pranešimą.")
 
     @app.post("/darbas/{rid}/pradedu")
     def start(request: Request, rid: str):
@@ -1760,6 +1819,8 @@ def create_app(ctx: Ctx) -> FastAPI:
                       move_day=(job.window_start.date() + timedelta(days=1)).isoformat(),
                       today=ctx.now().date(), times=[f"{h:02d}:{m}" for h in range(7, 23) for m in ("00", "30")],
                       next_in=job.window_end if job.next_reservation_id else None,
+                      clean=cleanings.get(S.db, rid), pay_url=f"/admin/darbas/{rid}", me_admin=True,
+                      pay_locked=bool(request.query_params.get("uzrakinta")), stays_on=cleanings.guest_stays(S, job),
                       bad_move=bool(request.query_params.get("klaida")), done=request.query_params.get("ok", ""),
                       day_marks=day_marks_json(job.listing_id))
 
@@ -1800,21 +1861,61 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse(f"/admin/darbas/{rid}?ok=perkelta", status_code=303)
 
     @app.post("/admin/darbas/{rid}/nereikia")
-    def admin_skip(request: Request, rid: str, priezastis: str = Form("nereikia"), pastaba: str = Form("")):
+    def admin_skip(request: Request, rid: str, priezastis: str = Form("nereikia"), pastaba: str = Form(""),
+                   back: str = Form("")):
         admin_guard(request)
         job = S.get(rid)
         ov = overrides.get(S.db, rid)
-        if not job or job.status == "baigta" or (job.status == "atsaukta" and not ov):
+        if not job or (job.status == "atsaukta" and not ov):
             raise HTTPException(404)
+        if cleanings.get(S.db, rid).payments:
+            return pay_locked(rid)
+        skip_cleaning(job, priezastis, pastaba, None)
+        return RedirectResponse(back if back.startswith("/admin") else f"/admin/darbas/{rid}?ok=nereikia", status_code=303)
+
+    def pay_locked(rid: str) -> RedirectResponse:
+        return RedirectResponse(f"/admin/darbas/{rid}?uzrakinta=1#atlygis", status_code=303)
+
+    def skip_cleaning(job: Job, reason: str, note: str, by: int | None) -> None:
+        """Mark a cleaning as not needed; `by` is the cleaner who says so (None: an administrator)."""
+        rid, ov = job.reservation_id, overrides.get(S.db, job.reservation_id)
         orig = (ov.orig_start, ov.orig_end) if ov else (job.window_start, job.window_end)
-        reason = priezastis if priezastis in overrides.REASONS else "kita"
         overrides.save(S.db, rid, "skip", orig_start=orig[0], orig_end=orig[1], now=ctx.now(),
-                       reason=reason, note=pastaba[:300])
+                       reason=reason if reason in overrides.REASONS else "kita", note=note[:300])
+        past = job.status == "baigta" or job.window_start.date() < ctx.now().date()
         job.status, job.note = "atsaukta", overrides.get(S.db, rid).reason_text
-        tell_cleaner(job, "atsauktas")
+        if by is None and not past:
+            tell_cleaner(job, "atsauktas")
+        else:   # she said it herself, or the day is over: no news to her
+            job.change_kind, job.acked_at = "atsauktas", ctx.now()
         S.upsert(job)
-        S.log(rid, None, f"valymo nereikia: {job.note}")
-        return RedirectResponse(f"/admin/darbas/{rid}?ok=nereikia", status_code=303)
+        S.log(rid, by, f"valymo nereikia: {job.note}")
+
+    @app.post("/admin/darbas/{rid}/priedas")
+    async def admin_extra_add(request: Request, rid: str):
+        admin_guard(request)
+        if not S.get(rid):
+            raise HTTPException(404)
+        extra_from_form(rid, await request.form(), None)
+        return RedirectResponse(f"/admin/darbas/{rid}#atlygis", status_code=303)
+
+    @app.post("/admin/darbas/{rid}/priedas/{xid}/istrinti")
+    def admin_extra_delete(request: Request, rid: str, xid: int):
+        admin_guard(request)
+        cleanings.delete_extra(S.db, rid, xid)
+        S.log(rid, None, "priedas ištrintas")
+        return RedirectResponse(f"/admin/darbas/{rid}#atlygis", status_code=303)
+
+    @app.post("/admin/darbas/{rid}/kaina")
+    def admin_clean_price(request: Request, rid: str, price: str = Form("")):
+        admin_guard(request)
+        if not S.get(rid):
+            raise HTTPException(404)
+        value = money(price)
+        if value is not None or not price.strip():
+            cleanings.set_price(S.db, rid, value)
+            S.log(rid, None, f"valymo kaina: {cleanings.money(value) if value is not None else 'įprasta'}")
+        return RedirectResponse(f"/admin/darbas/{rid}#atlygis", status_code=303)
 
     @app.post("/admin/darbas/{rid}/grazinti")
     def admin_restore(request: Request, rid: str):
@@ -1839,6 +1940,8 @@ def create_app(ctx: Ctx) -> FastAPI:
         if not job:
             raise HTTPException(404)
         new = int(cleaner_id) if cleaner_id else None
+        if new != job.cleaner_id and cleanings.get(S.db, rid).payments:
+            return pay_locked(rid)
         if new != job.cleaner_id:
             job.cleaner_id = new
             job.acked_at, job.notify_count, job.last_notified_at, job.admin_alerted = None, 0, None, False
@@ -1852,11 +1955,14 @@ def create_app(ctx: Ctx) -> FastAPI:
         return RedirectResponse(back if back.startswith("/admin") else "/admin", status_code=303)
 
     @app.post("/admin/darbas/{rid}/busena")
-    def admin_status(request: Request, rid: str, status: str = Form(...)):
+    def admin_status(request: Request, rid: str, status: str = Form(...), back: str = Form("")):
         admin_guard(request)
+        clean = cleanings.get(S.db, rid)
+        if clean and clean.payments and status != "baigta":
+            return pay_locked(rid)
         if status in ("naujas", "priimta", "vyksta", "baigta", "problema"):
             S.set_status(rid, status)
-        return RedirectResponse(f"/admin/darbas/{rid}", status_code=303)
+        return RedirectResponse(back if back.startswith("/admin") else f"/admin/darbas/{rid}", status_code=303)
 
     @app.get("/admin/valytojos")
     def admin_cleaners(request: Request, naujas_pin: str = "", kam: str = "", istrinta: str = ""):
@@ -2192,7 +2298,13 @@ def create_app(ctx: Ctx) -> FastAPI:
     def admin_reports(request: Request, men: str = ""):
         admin_guard(request)
         first, nxt = report.month_bounds(men, ctx.now().date())
-        rows = report.month_rows(S.db, first, nxt, None, S.canonical)
+        rows = report.month_rows(S.db, first, nxt)
+        unmarked = cleanings.unmarked(S.db, ctx.now().date(), first, nxt)
+        debts: dict[int, float] = defaultdict(float)   # of all months
+        for r in cleanings.finished(S.db):
+            debts[r.cleaner_id] += r.due
+        names = {c["id"]: c["name"] for c in S.cleaners(include_inactive=True, include_deleted=True)}
+        debts = [(names.get(cid, "?"), cid, round(v, 2)) for cid, v in debts.items() if abs(v) >= 0.005]
         per: dict[int, list] = {}
         for r in rows:
             per.setdefault(r.cleaner_id, []).append(r)
@@ -2206,11 +2318,11 @@ def create_app(ctx: Ctx) -> FastAPI:
             days: dict = {}
             for r in sorted(rows, key=lambda r: (r.day, r.started or datetime.min.replace(tzinfo=TZ)), reverse=True):
                 days.setdefault(r.day, []).append(r)
-            return render("admin_reports_m.html", atab="daugiau", task_rows=trows, month=first, summary=summary,
+            return render("admin_reports_m.html", atab="daugiau", unmarked=unmarked, debts=sorted(debts), task_rows=trows, month=first, summary=summary,
                           days=list(days.items()), tot=report.totals(rows), today=ctx.now().date(),
                           prev_m=(first - timedelta(days=1)).strftime("%Y-%m"),
                           next_m=nxt.strftime("%Y-%m") if nxt <= ctx.now().date() else None)
-        return render("admin_reports.html", page="reports", task_rows=trows, month=first, summary=summary, rows=rows,
+        return render("admin_reports.html", page="reports", unmarked=unmarked, debts=sorted(debts), task_rows=trows, month=first, summary=summary, rows=rows,
                       tot=report.totals(rows), short=_short,
                       prev_m=(first - timedelta(days=1)).strftime("%Y-%m"), next_m=nxt.strftime("%Y-%m"))
 
@@ -2218,9 +2330,53 @@ def create_app(ctx: Ctx) -> FastAPI:
     def admin_reports_xlsx(request: Request, men: str = ""):
         admin_guard(request)
         first, nxt = report.month_bounds(men, ctx.now().date())
-        data = report.xlsx(report.month_rows(S.db, first, nxt, None, S.canonical), _short)
+        data = report.xlsx(report.month_rows(S.db, first, nxt), _short)
         return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         headers={"Content-Disposition": f'attachment; filename="valymai-{first:%Y-%m}.xlsx"'})
+
+    @app.get("/admin/ataskaitos/{cid}")
+    def admin_pay(request: Request, cid: int, men: str = "", m: str = ""):
+        """One cleaner's month: each cleaning with its price and extras, and what is settled."""
+        admin_guard(request)
+        who = S.cleaner(cid)
+        if not who:
+            raise HTTPException(404)
+        first, nxt = report.month_bounds(men, ctx.now().date())
+        rows = sorted(report.month_rows(S.db, first, nxt, cid), key=lambda r: (r.day, r.listing_name))
+        return render("admin_pay_m.html" if phone(request) else "admin_pay.html", atab="daugiau", page="reports", who=who,
+                      month=first, rows=rows, tot=report.totals(rows), today=ctx.now().date(), msg=m,
+                      other=[(x, v) for x, v in cleanings.owed(cleanings.finished(S.db, cleaner_id=cid)) if x != first],
+                      pays=cleanings.payments(S.db, cid, [r.reservation_id for r in rows]),
+                      prev_m=(first - timedelta(days=1)).strftime("%Y-%m"), next_m=nxt.strftime("%Y-%m"))
+
+    @app.post("/admin/ataskaitos/{cid}/atsiskaityta")
+    async def admin_settle(request: Request, cid: int):
+        admin_guard(request)
+        if not S.cleaner(cid):
+            raise HTTPException(404)
+        form = await request.form()
+        first, _ = report.month_bounds(str(form.get("men") or ""), ctx.now().date())
+        back = lambda m: RedirectResponse(f"/admin/ataskaitos/{cid}?men={first:%Y-%m}&m={m}", status_code=303)
+        try:
+            expected = {rid: float(v) for rid, _, v in (str(x).rpartition("|") for x in form.getlist("v"))}
+            day = date.fromisoformat(str(form.get("day") or ""))
+        except ValueError:
+            raise HTTPException(400)
+        if not expected:
+            return back("nieko")
+        total = cleanings.settle(S.db, cid, expected, day, str(form.get("note") or ""), admin_person(request), ctx.now())
+        if total is None:
+            return back("pasikeite")
+        notify_now(cid, f"Atsiskaityta: {cleanings.money(total)}", f"Už {len(expected)} valym., sumokėta {day:%m-%d}.",
+                   f"/profilis?men={first:%Y-%m}#menuo", f"paid-{cid}")
+        return back("ok")
+
+    @app.post("/admin/ataskaitos/{cid}/atsaukti/{pid}")
+    def admin_unsettle(request: Request, cid: int, pid: int, men: str = Form("")):
+        admin_guard(request)
+        cleanings.cancel_payment(S.db, cid, pid, ctx.now())
+        first, _ = report.month_bounds(men, ctx.now().date())
+        return RedirectResponse(f"/admin/ataskaitos/{cid}?men={first:%Y-%m}&m=atsaukta", status_code=303)
 
     # ---- time off (admin) -------------------------------------------------------------------
     @app.get("/admin/nedirba")

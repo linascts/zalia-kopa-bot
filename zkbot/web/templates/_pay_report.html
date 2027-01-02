@@ -1,0 +1,78 @@
+{# One cleaner's month: what each cleaning pays, what is settled, and settling it. #}
+<nav class="pr-nav" aria-label="Mėnuo">
+  <a href="/admin/ataskaitos/{{ who.id }}?men={{ prev_m }}" aria-label="Ankstesnis mėnuo">‹</a>
+  <b>{{ MONTHS_NOM[month.month - 1] }} {{ month.year }}</b>
+  <a href="/admin/ataskaitos/{{ who.id }}?men={{ next_m }}" aria-label="Kitas mėnuo">›</a>
+</nav>
+{% if msg == 'ok' %}<p class="pr-msg ok" role="status">✓ Pažymėta: atsiskaityta. Valytoja tai mato savo profilyje.</p>
+{% elif msg == 'atsaukta' %}<p class="pr-msg" role="status">Atsiskaitymas atšauktas, valymai vėl neapmokėti.</p>
+{% elif msg == 'pasikeite' %}<p class="pr-msg bad" role="alert">Nepažymėta: sumos tuo metu pasikeitė. Peržiūrėkite ir bandykite dar kartą.</p>
+{% elif msg == 'nieko' %}<p class="pr-msg bad" role="alert">Nepažymėtas nė vienas valymas.</p>{% endif %}
+<div class="pr-tiles">
+  <div><b>{{ tot.n }}</b><span>valymų</span></div>
+  <div><b>{{ cl_money(tot.pay or 0) }}</b><span>uždirbta</span></div>
+  <div><b>{{ cl_money(tot.paid) }}</b><span>atsiskaityta</span></div>
+  <div class="main"><b>{{ cl_money(tot.due) }}</b><span>liko sumokėti</span></div>
+</div>
+{% if other %}<p class="pr-msg">Neatsiskaityta ir už kitus mėnesius:
+  {% for m, v in other %}<a href="/admin/ataskaitos/{{ who.id }}?men={{ m.strftime('%Y-%m') }}">{{ MONTHS_NOM[m.month - 1]|lower }} {{ m.year }} ({{ cl_money(v) }})</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% if tot.unpriced %}<p class="pr-msg bad">{{ tot.unpriced }} valym. be kainos. Nustatykite <a href="/admin/valytojos/{{ who.id }}#ikainiai">valytojos įkainį</a> arba valymo kainą savininko sąlygose.</p>{% endif %}
+{% if rows %}
+<form method="post" action="/admin/ataskaitos/{{ who.id }}/atsiskaityta" id="pr-form" onsubmit="return confirm('Pažymėti, kad sumokėta ' + document.getElementById('pr-sum').textContent + '?')">
+  <input type="hidden" name="men" value="{{ month.strftime('%Y-%m') }}">
+  <div class="pr-list">
+  {% for r in rows %}
+    {% set open = r.pay is not none and r.due|abs >= 0.005 %}
+    <div class="pr-row{% if r.settled %} paid{% endif %}">
+      <label>{% if open %}<input type="checkbox" name="v" value="{{ r.reservation_id }}|{{ '%.2f'|format(r.due) }}" data-due="{{ '%.2f'|format(r.due) }}" checked aria-label="Atsiskaityti už {{ r.listing_name|short }} {{ r.day.strftime('%m-%d') }}">{% else %}<i>{% if r.settled %}✓{% endif %}</i>{% endif %}
+        <span class="pr-main"><b>{{ r.day.strftime('%m-%d') }} · {{ r.listing_name|short }}</b>
+          <small>{% if r.base is none %}kaina nenurodyta{% else %}{{ cl_money(r.base) }}{% endif %}{% for x in r.extras %} + {{ cl_money(x.amount) }} {{ cl_name(x) }}{% endfor %}{% if r.cleaned != r.day %} · valyta {{ r.cleaned.strftime('%m-%d') }}{% endif %}</small></span></label>
+      <a href="/admin/darbas/{{ r.reservation_id }}" class="pr-sum"><b>{% if r.pay is none %}–{% else %}{{ cl_money(r.pay) }}{% endif %}</b><small>{% if r.settled %}atsiskaityta{% elif r.payments %}liko {{ cl_money(r.due) }}{% else %}keisti ›{% endif %}</small></a>
+    </div>
+  {% endfor %}
+  </div>
+  {% if tot.due|abs >= 0.005 %}
+  <div class="pr-pay">
+    <div class="pr-two"><label>Kada sumokėta<input type="date" name="day" value="{{ today.isoformat() }}" required></label>
+      <label>Pastaba<input type="text" name="note" maxlength="120" placeholder="pvz., pavedimu"></label></div>
+    <button>Atsiskaityta: <span id="pr-sum">{{ cl_money(tot.due) }}</span></button>
+    <p class="muted note">Nuimkite varneles nuo valymų, už kuriuos dar nemokėjote.</p>
+  </div>{% endif %}
+</form>
+{% else %}<p class="pr-msg">Šį mėnesį baigtų valymų nėra.</p>{% endif %}
+{% if pays %}
+<h2 class="lbl">Atsiskaitymai</h2>
+<div class="pr-list">{% for p in pays %}<div class="pr-row"><span class="pr-main"><b>{{ p.day }} · {{ cl_money(p.amount) }}</b><small>{{ p.n }} valym.{% if p.note %} · {{ p.note }}{% endif %}</small></span>
+  <form method="post" action="/admin/ataskaitos/{{ who.id }}/atsaukti/{{ p.id }}" onsubmit="return confirm('Atšaukti šį atsiskaitymą? Valymai vėl bus neapmokėti.')"><input type="hidden" name="men" value="{{ month.strftime('%Y-%m') }}"><button class="pr-undo">Atšaukti</button></form></div>{% endfor %}</div>
+{% endif %}
+<p class="muted note">Mėnuo skaičiuojamas pagal išvykimo datą.</p>
+<style>
+.pr-nav{display:flex;align-items:center;justify-content:space-between;max-width:420px;margin:0 auto 12px}.pr-nav b{font-size:21px}
+.pr-nav a{min-width:48px;min-height:48px;display:grid;place-items:center;border-radius:50%;background:var(--paper);font-size:26px;text-decoration:none;color:inherit}
+.pr-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.pr-tiles div{background:var(--paper);border-radius:14px;padding:12px;display:grid}.pr-tiles b{font-size:23px;line-height:1.2;font-variant-numeric:tabular-nums}
+.pr-tiles span{color:var(--soft);font-size:14px}.pr-tiles .main{background:var(--green);color:#fff}.pr-tiles .main span{color:rgba(255,255,255,.85)}
+.pr-msg{background:var(--paper);border-radius:12px;padding:12px 14px;margin:0 0 12px}.pr-msg.ok{color:var(--green2);font-weight:700}.pr-msg.bad{color:var(--red)}
+.pr-list{background:var(--paper);border-radius:14px;overflow:hidden;margin-bottom:12px}
+.pr-row{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line)}.pr-row:last-child{border:0}
+.pr-row label{flex:1;display:flex;align-items:center;gap:12px;min-height:48px;cursor:pointer;margin:0;font-weight:400}.pr-row input{width:24px;height:24px;flex:none;accent-color:var(--green2)}
+.pr-row i{width:24px;flex:none;text-align:center;font-style:normal;color:var(--green2);font-weight:700}.pr-row.paid{opacity:.72}
+.pr-main{flex:1;display:grid;line-height:1.3}.pr-main small,.pr-sum small{color:var(--soft);font-size:14px}
+.pr-sum{display:grid;justify-items:end;text-decoration:none;color:inherit;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pr-pay{background:var(--paper);border-radius:14px;padding:14px;margin-bottom:16px}.pr-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.pr-two label{display:block;font-size:15px;color:var(--soft)}.pr-two input{width:100%;min-height:50px;font:inherit;font-size:17px;padding:0 12px;border:2px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
+.pr-pay>button{width:100%;min-height:54px;border:0;border-radius:14px;background:var(--green);color:#fff;font:inherit;font-size:19px;font-weight:700;cursor:pointer}.pr-pay>button:disabled{opacity:.5}
+.pr-undo{border:0;background:none;color:var(--red);font:inherit;min-height:44px;cursor:pointer}
+</style>
+<script>
+(function () {
+  var f = document.getElementById('pr-form'), out = document.getElementById('pr-sum');
+  if (!f || !out) return;
+  f.addEventListener('change', function () {
+    var c = 0, n = 0;
+    f.querySelectorAll('[data-due]').forEach(function (i) { if (i.checked) { n++; c += Math.round(i.dataset.due * 100); } });
+    out.textContent = (c / 100).toFixed(2).replace('.', ',').replace(/,00$/, '') + ' €';
+    f.querySelector('.pr-pay > button').disabled = !n;
+  });
+})();
+</script>

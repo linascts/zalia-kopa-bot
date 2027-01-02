@@ -18,6 +18,7 @@ from datetime import datetime
 REASONS = {
     "neatvyko": "Svečias neatvyko",
     "savininkas": "Savininkas išvalė pats",
+    "lieka": "Svečias lieka pagal kitą rezervaciją",
     "nereikia": "Valymas nereikalingas",
     "kita": "Kita",
 }

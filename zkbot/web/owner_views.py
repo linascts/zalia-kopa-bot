@@ -24,6 +24,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from .. import cleanings as cl
 from .. import owners as ow
 from .. import sheets
 from .. import tasks as tk
@@ -289,7 +290,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
         flow = [("Užsakymo pajamos", m.gross - m.extra, "in"),
                 *([("Papildomos pajamos", m.extra, "in"), ("Visos pajamos", m.gross, "in")] if m.extra else []),
                 ("Sumokėta platformai (Airbnb, Booking.com)", -m.channel_fees, "out"),
-                (f"Valymas · {m.cleanings} {plural(m.cleanings, 'rezervacija', 'rezervacijos', 'rezervacijų')}", -m.cleaning, "out"),
+                (f"Valymas · {m.cleanings} {plural(m.cleanings, 'valymas', 'valymai', 'valymų')}", -m.cleaning, "out"),
                 (f"Administravimas · {fee_text}", -m.admin_fee, "out"),
                 ("Išlaidos", -m.expenses, "out")]
         scale = max(m.gross, abs(m.net), 1.0)
@@ -470,18 +471,18 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
             found = S.db.execute(f"""SELECT * FROM owner_money WHERE listing_id IN ({marks}) AND check_in >= ?
                                      AND check_in < ? ORDER BY check_in""",
                                  (*canon, sel.isoformat(), ow.next_month(sel).isoformat())).fetchall()
-            skipped = ow.cancelled_cleanings(S.db, (r["id"] for r in found))
+            charged = cl.charges(S.db, found, lambda r: ow.agreed_cleaning(r, all_terms.get(canon[r["listing_id"]], ow.Terms())))
             spent: dict[str, float] = defaultdict(float)
             for x in ow.sheet_expenses(S.db, p["id"], units, sel, ow.next_month(sel)):
                 spent[x["row_id"]] += x["amount"]
             for r in found:
-                f = ow.stay_figures(r, all_terms.get(canon[r["listing_id"]], ow.Terms()), r["id"] in skipped)
+                f = ow.stay_figures(r, all_terms.get(canon[r["listing_id"]], ow.Terms()), charged[r["id"]].amount)
                 ci, co = date.fromisoformat(r["check_in"]), date.fromisoformat(r["check_out"])
                 mine = spent[f"g:{r['id']}"]     # typed beside this stay in the Google Sheet
                 rows.append({**f, "net": f["net"] - mine, "spent": mine, "ci": ci, "co": co, "nights": max((co - ci).days, 1),
                              "channel": ow.channel_name(r["channel"]), "apt": h.prop_name(canon[r["listing_id"]]),
                              "future": ci > today, "now": ci <= today < co,
-                             "pay": r["pay"] if "pay" in r.keys() else "", "no_cleaning": r["id"] in skipped,
+                             "pay": r["pay"] if "pay" in r.keys() else "", "clean": charged[r["id"]],
                              **stay_details(r)})
         tot = {k: sum(x[k] for x in rows) for k in ("gross", "extra", "income", "cleaning", "fee", "net", "nights")}
         return page("owner_stays.html", request, p, preview, "rezervacijos", aps=aps, butas=butas, remember=remember,

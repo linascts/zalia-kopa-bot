@@ -7,6 +7,7 @@
 {% set STATUS = {'naujas': 'Laukia', 'priimta': 'Laukia', 'vyksta': 'Valoma', 'problema': 'Problema', 'baigta': 'Baigta', 'atsaukta': 'Atšaukta'} %}
 {% set step = {'naujas': 0, 'priimta': 0, 'vyksta': 1, 'problema': 1, 'baigta': 2, 'atsaukta': 0}[job.status] %}
 {% set editable = job.status != 'baigta' and (job.status != 'atsaukta' or ov) %}
+{% set can_skip = (editable or (job.status == 'baigta' and not clean.payments)) and (not ov or ov.kind != 'skip') %}
 {% set back_url = "/admin/darbas/" ~ job.reservation_id %}
 <div class="top">
   <a class="back" href="/admin?d={{ job.window_start.date().isoformat() }}">
@@ -52,8 +53,8 @@
   <div class="acts">
     {% if editable %}
     <button type="button" class="act" data-msheet="sh-move">{{ icon("calendar") }}<span>Perkelti</span></button>
-    {% if not ov or ov.kind != 'skip' %}<button type="button" class="act" data-msheet="sh-skip">{{ icon("x") }}<span>Nereikia</span></button>{% endif %}
     {% endif %}
+    {% if can_skip %}<button type="button" class="act" data-msheet="sh-skip">{{ icon("x") }}<span>Nereikia</span></button>{% endif %}
     {% if job.status != 'atsaukta' %}<button type="button" class="act" data-msheet="sh-status">{{ icon("check") }}<span>Būsena</span></button>{% endif %}
     <a class="act" href="/admin/uzduotys?nauja=1&amp;objektas={{ job.listing_id|urlencode }}&amp;is_rid={{ job.reservation_id|urlencode }}&amp;saltinis={{ ('Valytoja ' ~ (cleaner_name or '') ~ (', problema' if job.status == 'problema' else ''))|urlencode }}&amp;title={{ (job.note or '')[:110]|urlencode }}#nauja">{{ icon("wrench") }}<span>Meistrui</span></a>
     <a class="act" href="/admin/pokalbiai/{{ job.reservation_id }}">{{ icon("chat") }}<span>Rašyti</span>{% if cl_unread %}<i class="act-n">{{ cl_unread }}</i>{% endif %}</a>
@@ -62,6 +63,10 @@
   {% for x in visits %}
   <a class="visit-box" href="/admin/uzduotys/{{ x.id }}">{{ icon("wrench") }}<span><b>Meistras {{ x.plan_from.strftime('%H:%M') }}</b>{% if x.who %} ({{ x.who }}){% endif %}<br>{{ x.title }}</span></a>
   {% endfor %}
+
+  {% if stays_on %}<div class="banner panel"><b>Panašu, kad tas pats svečias lieka</b> iki {{ stays_on.strftime('%m-%d') }} pagal kitą rezervaciją.
+    <form method="post" action="/admin/darbas/{{ job.reservation_id }}/nereikia" style="margin-top:8px"><input type="hidden" name="priezastis" value="lieka"><button class="big light">Valyti nereikia</button></form></div>{% endif %}
+  {% if job.status != 'atsaukta' %}<div class="lbl">Valymo kaina ir priedai</div>{% include "_pay.html" %}{% endif %}
 
   {% include "_stays.html" %}
 
@@ -126,7 +131,8 @@
   </form>
 </div></div>
 
-{% if not ov or ov.kind != 'skip' %}
+{% endif %}
+{% if can_skip %}
 <div class="sheet" id="sh-skip" role="dialog" aria-label="Valymo nereikia"><a class="sheet-bg" href="#" data-close></a><div class="sheet-card">
   <a class="sheet-x" href="#" data-close aria-label="Uždaryti">{{ icon("x") }}</a>
   <h3>Valymo nereikia</h3>
@@ -139,6 +145,5 @@
     <p class="hint">Valytoja gaus pranešimą. Galėsite grąžinti kaip Guesty.</p>
   </form>
 </div></div>
-{% endif %}
 {% endif %}
 {% endblock %}

@@ -22,6 +22,8 @@
   <div class="visit-box">{{ icon(x.icon) }}<span><b>Atvyks meistras {{ ptxt.split(' ', 2)[2] }}</b>{% if x.who %} ({{ x.who }}){% endif %}<br>{{ x.title }}</span>
     {% if x.assignee_id %}<a class="btn-visit" href="/uzduotys/{{ x.id }}#pokalbis">{{ icon("chat") }} Rašyti meistrui</a>{% endif %}</div>
   {% endfor %}
+  {% if stays_on %}<div class="banner panel"><b>Panašu, kad tas pats svečias lieka</b> iki {{ stays_on.strftime('%m-%d') }} pagal kitą rezervaciją.
+    <form method="post" action="/darbas/{{ job.reservation_id }}/nereikejo" style="margin-top:8px"><input type="hidden" name="priezastis" value="lieka"><button class="big light">Valyti nereikia</button></form></div>{% endif %}
   {% include "_stays.html" %}
 
   {% if access %}
@@ -37,6 +39,8 @@
     <div class="ok-line" style="font-size:22px">Baigta ✓</div>
   {% endif %}
 
+  {% if job.status != 'atsaukta' %}<div class="lbl">Atlygis</div>{% include "_pay.html" %}{% endif %}
+
   <a class="big light inv-link" href="/butas/{{ inv_lid }}"><span>{{ icon("book") }} Buto atmintinė</span><span>›</span></a>
   <a class="big light inv-link" href="/inventorius/{{ inv_lid }}"><span>{{ icon("package") }} Inventorius</span>{% if inv_short %}<span class="inv-chip">{{ inv_short }} trūksta</span>{% else %}<span>›</span>{% endif %}</a>
 
@@ -51,6 +55,7 @@
   {% include "_chat.html" %}
 
   {% if job.note %}<div class="card" style="margin-top:14px"><b>Pastaba:</b> {{ job.note }}</div>{% endif %}
-  {% if job.status != 'baigta' %}<a class="big sec" href="/darbas/{{ job.reservation_id }}/problema">{{ icon("alert") }} Yra problema</a>{% endif %}
+  {% if job.status not in ('baigta', 'atsaukta') %}<a class="big sec" href="/darbas/{{ job.reservation_id }}/problema">{{ icon("alert") }} Yra problema</a>
+  {% if not stays_on %}<form method="post" action="/darbas/{{ job.reservation_id }}/nereikejo" onsubmit="return confirm('Valyti nereikia, nes svečias lieka?')"><input type="hidden" name="priezastis" value="lieka"><button class="big sec">Svečias lieka, valyti nereikia</button></form>{% endif %}{% endif %}
 </main>
 {% endblock %}

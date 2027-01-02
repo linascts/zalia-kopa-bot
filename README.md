@@ -52,3 +52,9 @@ if a column is inserted).
 ```bash
 pytest
 ```
+
+## Cleaning prices and paying the cleaners
+
+`zkbot/cleanings.py`: a cleaning is charged to the owner once it is marked "Baigta" (check-outs from `FROM` on),
+with the extras entered on it, or what the cleaner costs if that is more than the agreed price. *Ataskaitos →
+a cleaner* marks exactly which cleanings are settled. Months go by the check-out day.

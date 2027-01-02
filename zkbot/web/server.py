@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 from fastapi.responses import RedirectResponse
 
-from .. import events, notifs, sheets, webpush
+from .. import cleanings, events, notifs, sheets, webpush
 from ..config import Settings
 from ..guesty import GuestyClient
 from ..notify import TZ, collect, digest_pushes
@@ -177,6 +177,7 @@ class Scheduler(threading.Thread):
                 sr = sync_stays(store, snap.stays, checkout_from=snap.checkout_from, checkout_to=snap.checkout_to,
                                 checkin_from=snap.checkin_from, checkin_to=snap.checkin_to,
                                 notify_from=today, notify_to=today + timedelta(days=NOTIFY_STAYS_DAYS))
+                cleanings.tell_about_staying_guests(store, now)
                 log.info("Stays: %d new, %d changed, %d cancelled", len(sr.new), len(sr.changed), len(sr.cancelled))
             if wide:
                 self.next_wide = time.monotonic() + WIDE_SYNC_EVERY
