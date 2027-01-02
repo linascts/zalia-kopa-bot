@@ -654,3 +654,6 @@ def test_vat_and_city_tax_that_booking_sent_as_fees_are_not_income():
     # a word that only looks like it
     m = record(("Accommodation", "AF", 80, False), ("Electricity", "AFE", 12, False))
     assert (m["taxes"], extra(m)) == (0, 12)
+    # Guesty's tax total has both, and 23.97 - 15.97 is a hair under 8 for a computer
+    m = record(("Accommodation", "AF", 68.03, False), ("City tax", "AFE", 8, False), ("VAT", "VAT", 15.97, True), taxes=23.97)
+    assert 23.97 - 15.97 < 8 and (m["taxes"], extra(m)) == (8, 0)

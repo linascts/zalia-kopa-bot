@@ -346,7 +346,7 @@ def misfiled_city_tax(m: dict[str, Any], taxes: float) -> float:
     When VAT was worked out on it as well, the guest's 2 € a night stand there as 1.65 € plus VAT."""
     lines = [it for it in m.get("invoiceItems") or [] if isinstance(it, dict)]
     city = sum(_num(it.get("amount")) for it in lines if _line_kind(it) == "tax" and not _counted_tax(it))
-    if city <= 0 or taxes >= city:
+    if city <= 0 or taxes > city - 0.05:   # counted already
         return 0.0
     vat = included_vat(m)
     rest = sum(_num(it.get("amount")) for it in lines if _line_kind(it) != "vat")
@@ -385,7 +385,7 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
     acc = m.get("fareAccommodationAdjusted")
     if acc in (None, ""):
         acc = m.get("fareAccommodation")
-    taxes = max(_num(m.get("totalTaxes")) - included_vat(m), 0.0)
+    taxes = round(max(_num(m.get("totalTaxes")) - included_vat(m), 0.0), 2)
     taxes = round(taxes + misfiled_city_tax(m, taxes), 2)
     return {
         "id": str(rid), "listing_id": str(lid), "check_in": ci, "check_out": co,
