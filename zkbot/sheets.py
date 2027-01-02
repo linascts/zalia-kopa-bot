@@ -45,7 +45,7 @@ log = logging.getLogger("zkbot.sheets")
 
 SCRIPT_VERSION = 5      # must match VERSION in web/apps_script.gs
 OLDEST_SCRIPT = 3       # still fills the sheets right; an older one would write the columns wrong
-LAYOUT = 5              # raise it to have every file written again after a change of layout
+LAYOUT = 6              # raise it to have every file written again after a change of layout
 ROOT_NAME = "Žalia Kopa – savininkų lentelės"
 URL_RE = re.compile(r"https://script\.google\.com/(a/macros/[\w.-]+|macros)/s/[\w-]+/exec")
 MONTHS = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis",
@@ -56,15 +56,16 @@ MONTHS_OF = ["Sausio", "Vasario", "Kovo", "Balandžio", "Gegužės", "Birželio"
 SPLIT = ["Elektra", "Dujos", "Vanduo", "Šiukšlės", "Internetas + TV", "Administravimo", "Papildymai ir priemonės",
          "Guesty", "Kitos išlaidos"]
 COLS = 25
-SPENT, LEFT, COMMENT, FREE, ROW_ID = 7, 8, 11, 13, 24     # columns H, I, L, N and Y
+CUT, SPENT, LEFT, COMMENT, FREE, ROW_ID = 4, 7, 8, 11, 13, 24     # columns E, H, I, L, N and Y
 KIND, WHAT = 14, 23             # columns O (the first kind of expenses) and X
 OPEN = "N2:X"           # where editors may write
-LOCK = "Pildo programėlė (5)"   # change it to have the locks, widths and hidden column set again
+LOCK = "Pildo programėlė (6)"   # change it to have the locks, widths and hidden column set again
 EUR = '#,##0.00 "€"'
 FORMATS = ["", "", "0", *[EUR] * 6, "@", "@", "@", "yyyy-mm-dd hh:mm", "@", *[EUR] * 9, "@", "@"]   # A and B: see `date_format`
-WIDTHS = [130, 90, 65, 85, 85, 118, 70, 75, 85, 175, 90, 200, 118, 180, 70, 70, 70, 70, 85, 112, 88, 70, 75, 170, 60]
+WIDTHS = [130, 90, 65, 85, 85, 118, 70, 75, 85, 270, 90, 200, 118, 180, 70, 70, 70, 70, 85, 112, 88, 70, 75, 170, 60]
 WRAP = [10, 11, 12, 14, 24]          # long text goes on a new line
 WHITE, ASK, WRONG = "#ffffff", "#fffbea", "#ea9999"   # ASK: people write here; WRONG: not a number
+GUESS = "#d9d9d9"       # the channel's cut, where its commission had to be guessed
 LOOK = {   # background colours by kind of row, see `layout`
     "h": ["#d9d9d9"] * 4 + ["#ea9999", "#93c47d", "#ffe599", "#f6b26b", "#9fc5e8", "#b6d7a8"] + ["#d9d9d9"] * 3 + ["#fff2cc"] + ["#f6b26b"] * 10 + ["#d9d9d9"],
     "r": [WHITE] * 4 + ["#f4cccc", "#d9ead3", "#fff2cc", "#fce5cd", WHITE, "#eef6ea"] + [WHITE] * 3 + [ASK] * 11 + [WHITE],
@@ -165,30 +166,26 @@ def plain(s: str) -> str:
 
 
 def payments_text(r) -> str:
-    """How the stay was paid. Money that came through a channel: what the channel had to pass on (the
-    price less what it keeps; Booking.com passes on the city tax too), and what Guesty says came, if that
-    is something else."""
-    try:
-        payments = [p for p in json.loads(r["details"] or "{}").get("payments") or [] if isinstance(p, dict)]
-    except (ValueError, AttributeError):
-        payments = []
-    channel = (r["channel"] or "").lower().replace(".", "").replace(" ", "")
-    if channel.startswith(PLATFORM_CHANNELS) and not any(p.get("kind") in ("pavedimas", "grynais") for p in payments):
-        due, came = ow.stay_income(r)[1], sum(p.get("amount") or 0 for p in payments)
-        day = f" {payments[-1]['date'][5:]}" if payments and payments[-1].get("date") else ""
-        booking = ow.channel_name(r["channel"]) == "Booking.com"
-        city_tax = r["taxes"] if booking and r["taxes"] >= 0.01 else 0.0
-        due += city_tax
-        notes = ([f"su miesto mokesčiu {ow.eur(city_tax)}"] if city_tax else []) + (
-            [f"komisinis apytikslis, {ow.guessed(r):.4g} %".replace(".", ",")] if booking and ow.guessed(r) else [])
-        differs = payments and abs(came - due) >= 0.01
-        return f"Platforma{day}: {ow.eur(due)}" + (f" ({'; '.join(notes)})" if notes else "") + (
-            f" (gauta {ow.eur(came)})" if differs else "")
-    parts = []
-    for p in payments:
+    """How the stay was paid, a line for each payment with its note from Guesty. Money that came through a
+    channel: what the channel had to pass on (the price less what it keeps; Booking.com passes on the city
+    tax too), and under it what Guesty says came, if that is something else."""
+    def line(what: str, p: dict, amount: float) -> str:
         day = f" {p['date'][5:]}" if p.get("date") else ""
-        parts.append(f"{ow.PAY_KINDS.get(p.get('kind') or '', 'Kita')}{day}: {ow.eur(p.get('amount') or 0)}")
-    return "; ".join(parts) or (ow.PAY_KINDS["platforma"] if r["pay"] == "platforma" else "Guesty neįrašyta")
+        return f"{what}{day}: {ow.eur(amount)}" + (f" – {p['note']}" if p.get("note") else "")
+
+    paid, lines = ow.payments(r), []
+    channel = (r["channel"] or "").lower().replace(".", "").replace(" ", "")
+    if channel.startswith(PLATFORM_CHANNELS):
+        ours = [p for p in paid if p.get("kind") in ("pavedimas", "grynais")]
+        theirs = [p for p in paid if p not in ours]
+        due = ow.stay_income(r)[1] - ow.paid_to_us(r) + (r["taxes"] if ow.channel_name(r["channel"]) == "Booking.com" else 0)
+        if theirs and abs(sum(p.get("amount") or 0 for p in theirs) - due) < 0.01:
+            lines = [line("Platforma", p, p.get("amount") or 0) for p in theirs]
+        elif theirs or due >= 0.01:
+            lines = [line("Platforma", {}, due), *(line("Gauta", p, p.get("amount") or 0) for p in theirs)]
+        paid = ours
+    lines += [line(ow.PAY_KINDS.get(p.get("kind") or "", "Kita"), p, p.get("amount") or 0) for p in paid]
+    return "\n".join(lines) or (ow.PAY_KINDS["platforma"] if r["pay"] == "platforma" else "Guesty neįrašyta")
 
 
 def date_format(day: float) -> str:
@@ -231,7 +228,7 @@ def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms
     for r in stays:
         f = ow.stay_figures(r, t, r["id"] in skipped)
         ci = date.fromisoformat(r["check_in"])
-        out.append({"id": f"g:{r['id']}", "day": ci, "cells": [
+        out.append({"id": f"g:{r['id']}", "day": ci, "guess": bool(f["channel_fee"] and ow.guessed(r)), "cells": [
             serial(ci), serial(date.fromisoformat(r["check_out"])), r["guests"] or r["stay_guests"] or "",
             round(f["gross"], 2), round(f["channel_fee"], 2), round(f["fee"], 2), round(f["cleaning"], 2), None, None,
             payments_text(r), ow.channel_name(r["channel"]), plain(r["notes"] or ""),
@@ -398,6 +395,10 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes
                for k, row in zip(kinds, values)]
     colors = [[WRONG if k in ("r", "m", "n") and KIND <= i < WHAT and v != "" and not is_number(v) else color
                for i, (v, color) in enumerate(zip(row, LOOK[k]))] for k, row in zip(kinds, values)]
+    guesses = {r["id"] for r in rows if r.get("guess")}
+    for row, look in zip(values, colors):
+        if row[ROW_ID] in guesses:
+            look[CUT] = GUESS
     return {"values": values, "formats": formats, "colors": colors,
             "bold": [k in ("h", "t") for k in kinds]}
 

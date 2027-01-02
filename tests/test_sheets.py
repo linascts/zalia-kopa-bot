@@ -311,12 +311,18 @@ def test_a_platforms_payment_says_what_it_had_to_pass_on():
         return sh.payments_text(r).replace("\xa0", " ")
 
     assert text("airbnb2", 161.82, 35.91, ("kortele", 161.82, "2026-12-21")) == "Platforma 12-21: 161,82 €"
-    assert text("airbnb2", 93.37, 20.73, ("kortele", 89.77, "2026-12-20")) == "Platforma 12-20: 93,37 € (gauta 89,77 €)"
+    assert text("airbnb2", 93.37, 20.73, ("kortele", 89.77, "2026-12-20")) == "Platforma: 93,37 €\nGauta 12-20: 89,77 €"
     assert text("Booking.com", 3056.20, 366.74) == "Platforma: 2 560,67 €"
     r = dict(rec("R", "L1", "2026-12-12", "2026-12-21", 987, taxes=36, channel_fee=114.12, channel="Booking.com"), pay="", details="")
-    assert sh.payments_text(r).replace("\xa0", " ") == "Platforma: 832,19 € (su miesto mokesčiu 36,00 €)"
+    assert sh.payments_text(r).replace("\xa0", " ") == "Platforma: 832,19 €"
     r = {**r, "payout": 200, "taxes": 0, "channel_fee": 0, "guess_pct": 12}
-    assert sh.payments_text(r).replace("\xa0", " ") == "Platforma: 167,57 € (komisinis apytikslis, 12 %)"
+    assert sh.payments_text(r).replace("\xa0", " ") == "Platforma: 167,57 €"
+    # an extra service paid to us, with the note from Guesty: a line of its own
+    extra = [{"kind": "pavedimas", "amount": 35, "date": "2026-12-22", "note": "vėlyvas išvykimas"},
+             {"kind": "grynais", "amount": 10, "date": "", "note": ""}]
+    r = {**r, "payout": 245, "channel_fee": 24, "details": sh.json.dumps({"payments": extra})}
+    assert sh.payments_text(r).replace("\xa0", " ").split("\n") == [
+        "Platforma: 167,57 €", "Bankiniu pavedimu 12-22: 35,00 € – vėlyvas išvykimas", "Grynaisiais: 10,00 €"]
     # a guest who paid us, not the platform
     assert text("Booking.com", 100, 12, ("grynais", 100, "2026-12-20")) == "Grynaisiais 12-20: 100,00 €"
     assert text("manual", 100, 0, ("kortele", 100, "2026-12-20")) == "Kortele 12-20: 100,00 €"
@@ -344,3 +350,13 @@ def test_the_previous_script_still_fills_and_the_new_one_writes_again(filled):
     assert sh.sync(store, g, NOW) == 0
     g.version = sh.SCRIPT_VERSION   # pasted: the names and the order are put right
     assert sh.sync(store, g, NOW) == 2 and store.meta("sheets_old_script") == ""
+
+
+def test_a_guessed_commission_is_grey(filled):
+    c, store, pid, g = filled
+    store.db.execute("UPDATE owner_money SET channel_fee=0, guess_pct=12 WHERE id='R1'")
+    sh.sync(store, g, NOW)
+    rows = sh.apartment_rows(store.db, {"L1"}, 2027, ow.Terms())
+    got = sh.layout(rows, 2027, ow.Terms(), [])
+    grey = [v[sh.ROW_ID] for v, look in zip(got["values"], got["colors"]) if look[sh.CUT] == sh.GUESS]
+    assert grey == ["g:R1"]
