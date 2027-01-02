@@ -24,15 +24,18 @@
 
   <div class="lbl">Valytojos</div>
   {% for name, cid, t in summary %}
-  <a class="card person rep" href="/admin/valytojos/{{ cid }}#ikainiai">
+  <a class="card person rep" href="/admin/ataskaitos/{{ cid }}?men={{ month.strftime('%Y-%m') }}">
     <span class="av lg">{{ name[:1] }}</span>
     <span class="person-main"><b>{{ name }}</b><span class="person-meta">{{ t.n }} valym. · {{ t.hours }} val.</span></span>
-    <span class="rep-sum">{% if t.pay is not none %}<b>{{ "%.2f"|format(t.pay) }} €</b>{% else %}<small class="warn-t">įkainis<br>nenurodytas</small>{% endif %}</span>
+    <span class="rep-sum">{% if t.pay is not none %}<b>{{ cl_money(t.pay) }}</b><small>{% if t.due|abs < 0.005 %}✓ atsiskaityta{% else %}liko {{ cl_money(t.due) }}{% endif %}</small>{% else %}<small class="warn-t">įkainis<br>nenurodytas</small>{% endif %}</span>
   </a>
   {% else %}
   <div class="card empty-chat">{{ icon("note") }}<p>Šį mėnesį baigtų valymų nėra.</p></div>
   {% endfor %}
 
+{% if debts %}<h2 class="lbl">Skolingi iš viso</h2><div class="card panel">{% for name, cid, v in debts %}<div class="debt"><a href="/admin/ataskaitos/{{ cid }}?men={{ month.strftime('%Y-%m') }}">{{ name }}</a><b>{{ cl_money(v) }}</b></div>{% endfor %}<p class="muted note">Visų mėnesių neatsiskaityti valymai.</p></div>
+<style>.debt{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line)}</style>{% endif %}
+{% include "_unmarked.html" %}
   {% if task_rows %}
   <div class="lbl">Meistrai</div>
   {% for r in task_rows %}
@@ -52,14 +55,14 @@
     {% for r in rs %}
     <a class="rep-row" href="/admin/darbas/{{ r.reservation_id }}">
       <span class="rep-main"><b>{{ r.listing_name|short }}</b><small>{{ r.cleaner }} · {% if r.started %}{{ r.started.strftime('%H:%M') }}–{{ r.finished.strftime('%H:%M') if r.finished else '?' }}{% else %}laikas nepažymėtas{% endif %}</small></span>
-      <span class="rep-r">{% if r.pay is not none %}<b>{{ "%.2f"|format(r.pay) }} €</b>{% endif %}{% if r.hours is not none %}<small>{{ r.hours }} val.</small>{% endif %}</span>
+      <span class="rep-r">{% if r.pay is not none %}<b>{{ cl_money(r.pay) }}</b>{% endif %}<small>{% if r.extras %}su priedais{% endif %}{% if r.settled %} ✓{% endif %}</small></span>
     </a>
     {% endfor %}{% endfor %}
   </div>
   {% endif %}
 
   <a class="big light dl" href="/admin/ataskaitos.xlsx?men={{ month.strftime('%Y-%m') }}">{{ icon("note") }} Atsisiųsti Excel</a>
-  <p class="hint" style="text-align:center">Įkainiai nustatomi kiekvienos valytojos puslapyje (Komanda).</p>
+  <p class="hint" style="text-align:center">Įkainiai nustatomi kiekvienos valytojos puslapyje (Komanda). Jei nenurodyti, imama su savininku sutarta valymo kaina.</p>
 </main>
 {% include "_admin_tabs.html" %}
 {% endblock %}

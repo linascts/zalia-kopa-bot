@@ -39,6 +39,9 @@
     <button class="btn danger big">Pažymėti: valymo nereikia</button>
   </form>{% endif %}
 </div>{% endif %}
+{% if stays_on %}<div class="banner panel"><b>Panašu, kad tas pats svečias lieka</b> iki {{ stays_on.strftime('%m-%d') }} pagal kitą rezervaciją.
+    <form method="post" action="/admin/darbas/{{ job.reservation_id }}/nereikia" style="margin-top:8px"><input type="hidden" name="priezastis" value="lieka"><button class="btn primary">Valyti nereikia</button></form></div>{% endif %}
+{% if job.status != 'atsaukta' %}<h2 class="lbl">Valymo kaina ir priedai</h2>{% include "_pay.html" %}{% endif %}
 <div class="bar"><a class="btn primary" href="/admin/uzduotys?nauja=1&amp;objektas={{ job.listing_id|urlencode }}&amp;is_rid={{ job.reservation_id|urlencode }}&amp;saltinis={{ ('Valytoja ' ~ (cleaner_name or '') ~ (', problema' if job.status == 'problema' else ''))|urlencode }}&amp;title={{ (job.note or '')[:110]|urlencode }}#nauja">{{ icon("pencil") }} Sukurti užduotį meistrui</a>
   <span class="note">Pvz. iš valytojos pranešimo ar pokalbio – butas, tekstas ir nuotraukos bus užpildyti.</span></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 16px">{% include "_stays.html" %}</div>

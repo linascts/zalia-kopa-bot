@@ -1,0 +1,5 @@
+{% extends "admin_base.html" %}{% block main %}
+<p><a class="btn" href="/admin/ataskaitos?men={{ month.strftime('%Y-%m') }}">◀ Ataskaitos</a></p>
+<h1>{{ who.name }}: valymai ir atsiskaitymas</h1>
+{% include "_pay_report.html" %}
+{% endblock %}

@@ -37,6 +37,7 @@ from datetime import date, datetime
 
 import httpx
 
+from . import cleanings as cl
 from . import owners as ow
 from . import units as un
 from .guesty import PLATFORM_CHANNELS
@@ -225,14 +226,15 @@ def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms
     stays = db.execute(f"""SELECT m.*, s.guests AS stay_guests FROM owner_money m LEFT JOIN stays s ON s.id = m.id
                            WHERE m.listing_id IN ({marks}) AND m.check_in >= ? AND m.check_in < ?""",
                        (*ids, *span)).fetchall()
-    skipped = ow.cancelled_cleanings(db, (r["id"] for r in stays))
+    charged = cl.charges(db, stays, lambda r: ow.agreed_cleaning(r, t))
     for r in stays:
-        f = ow.stay_figures(r, t, r["id"] in skipped)
+        ch = charged[r["id"]]
+        f = ow.stay_figures(r, t, ch.amount)
         ci = date.fromisoformat(r["check_in"])
         out.append({"id": f"g:{r['id']}", "day": ci, "guess": bool(f["channel_fee"] and ow.guessed(r)), "cells": [
             serial(ci), serial(date.fromisoformat(r["check_out"])), r["guests"] or r["stay_guests"] or "",
-            round(f["gross"] - f["extra"], 2), f["extra"] or "", None, round(f["channel_fee"], 2), round(f["fee"], 2), round(f["cleaning"], 2), None, None,
-            payments_text(r), ow.channel_name(r["channel"]), plain(r["notes"] or ""),
+            round(f["gross"] - f["extra"], 2), f["extra"] or "", None, round(f["channel_fee"], 2), round(f["fee"], 2), "" if ch.state == "laukia" else round(f["cleaning"], 2), None, None,
+            payments_text(r), ow.channel_name(r["channel"]), plain("\n".join(x for x in ((r["notes"] or "").strip(), ch.note) if x)),
             serial(datetime.fromisoformat(r["updated_at"])), "", *[""] * 10]})
     for r in db.execute(f"""SELECT * FROM owner_expenses WHERE listing_id IN ({marks}) AND day >= ? AND day < ?""",
                         (*ids, *span)):

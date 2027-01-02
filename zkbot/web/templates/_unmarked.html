@@ -1,0 +1,12 @@
+{# Past cleanings nobody marked: the owner is not charged for them and the cleaner is not paid. #}
+{% if unmarked %}
+<h2 class="lbl">Nepažymėti kaip išvalyti ({{ unmarked|length }})</h2>
+<div class="card panel um">
+  <p class="muted note" style="margin-top:0">Kol nepažymėta, valymas neįskaičiuojamas nei valytojai, nei savininkui.</p>
+  {% for r in unmarked %}<div class="um-row"><a href="/admin/darbas/{{ r.reservation_id }}"><b>{{ r.day.strftime('%m-%d') }} · {{ r.listing_name|short }}</b><small>{{ r.cleaner or 'valytoja nepriskirta' }}</small></a>
+    {% if r.cleaner_id and r.status != 'baigta' %}<form method="post" action="/admin/darbas/{{ r.reservation_id }}/busena"><input type="hidden" name="status" value="baigta"><input type="hidden" name="back" value="/admin/ataskaitos?men={{ month.strftime('%Y-%m') }}"><button class="um-b">Išvalyta</button></form>{% endif %}
+    {% if r.status != 'baigta' %}<form method="post" action="/admin/darbas/{{ r.reservation_id }}/nereikia"><input type="hidden" name="priezastis" value="nereikia"><input type="hidden" name="back" value="/admin/ataskaitos?men={{ month.strftime('%Y-%m') }}"><button class="um-b alt">Nereikėjo</button></form>{% endif %}</div>{% endfor %}
+</div>
+<style>.um-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.um-row a{flex:1;display:grid;text-decoration:none;color:inherit;line-height:1.3}.um-row small{color:var(--soft)}
+.um-row form{margin:0}.um-b{min-height:44px;padding:0 12px;border-radius:10px;border:2px solid var(--green2);background:var(--green);color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer}.um-b.alt{background:none;color:inherit;border-color:var(--line)}</style>
+{% endif %}

@@ -44,4 +44,5 @@ def test_month_pay_rates_and_excel(env):
     login(c, "4821")
     prof = c.get("/profilis?men=2026-12").text
     assert "Mano mėnuo" in prof and "40 €" in prof and "11:00–13:30" in prof
-    assert "40 €" not in c.get("/profilis?men=2026-11").text
+    before = c.get("/profilis?men=2026-11").text
+    assert "uždirbta" not in before and "Neatsiskaityta: gruodis 2026" in before
