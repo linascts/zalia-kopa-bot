@@ -509,7 +509,7 @@ def test_booking_payout_still_holds_the_commission():
     # price and 12 % commission of a real stay; the city tax is an example
     f = ow.stay_figures(rec("R", "L1", "2026-12-20", "2027-01-31", 3098.20, channel_fee=366.74, taxes=42,
                             channel="Booking.com"), ow.Terms(15, 30))
-    assert [round(f[k], 2) for k in ("gross", "channel_fee", "fee", "net")] == [3056.20, 366.74, 458.43, 2201.03]
+    assert [round(f[k], 2) for k in ("gross", "channel_fee", "fee", "net")] == [3056.20, 496.23, 458.43, 2071.54]
     # Airbnb pays out what is left after its commission
     f = ow.stay_figures(rec("R", "L1", "2026-12-20", "2026-12-22", 161.82, channel_fee=35.91), ow.Terms(15, 30))
     assert round(f["gross"], 2) == 197.73 and round(f["income"], 2) == 161.82
@@ -549,7 +549,7 @@ def test_vat_in_the_price_is_income_and_the_city_tax_is_not():
 
     city = {"title": "City tax", "type": "CITY_TAX", "amount": 16, "isTax": True}
     f = stay({"title": "VAT", "type": "TAX", "amount": 50.33, "isTax": True}, city)
-    assert [round(f[k], 2) for k in ("gross", "channel_fee", "fee", "net")] == [290, 34.8, 43.5, 171.7]
+    assert [round(f[k], 2) for k in ("gross", "channel_fee", "fee", "net")] == [290, 47.29, 43.5, 159.21]
     assert round(stay({"title": "Taxes", "normalType": "VAT", "amount": 50.33, "isTax": True}, city)["gross"], 2) == 290
     assert round(stay({"title": "PVM 21 %", "amount": 50.33, "isTax": True}, city)["gross"], 2) == 290
     assert round(stay({"title": "Private transfer", "amount": 0}, city)["gross"], 2) == 239.67
@@ -561,6 +561,31 @@ def test_commission_of_an_older_reservation_without_its_tax_breakdown():
                              "checkOutDateLocalized": "2026-12-01", "source": "Booking.com",
                              "money": {"hostPayout": 200, **money}})["channel_fee"]
     assert fee(hostServiceFeeIncTax=0, hostServiceFee=24) == 24
-    assert fee(hostServiceFeeIncTax=29.04, hostServiceFee=24) == 29.04
+    assert fee(hostServiceFeeIncTax=29.04, hostServiceFee=24) == 24
+    assert fee(hostServiceFeeIncTax=29.04) == 29.04
     assert fee(hostServiceFee=24) == 24
     assert fee(hostServiceFeeIncTax=0, hostServiceFee=0) == 0
+
+
+def test_booking_keeps_its_payment_fee_and_vat_too():
+    # two real payouts: 258.71 and 832.19 reached the bank, the city tax among them
+    for payout, taxes, commission, came in ((306, 16, 34.8, 258.71), (987, 36, 114.12, 832.19)):
+        r = rec("R", "L1", "2026-12-12", "2026-12-21", payout, taxes=taxes, channel_fee=commission, channel="Booking.com")
+        assert round(payout - ow.channel_fee(r), 2) == came
+    assert ow.channel_fee(rec("R", "L1", "2026-12-12", "2026-12-21", 100, channel_fee=18, channel="airbnb2")) == 18
+
+
+def test_a_missing_booking_commission_is_guessed_from_the_apartments_other_stays(env):
+    c, store, _ = env
+    def b(rid, lid, day, fee):
+        return rec(rid, lid, f"2026-11-{day:02}", f"2026-11-{day + 1:02}", 200, channel_fee=fee, channel="Booking.com")
+    stays = [b("A1", "L1", 1, 24), b("A2", "L1", 3, 24), b("A3", "L1", 5, 30), b("A0", "L1", 7, 0),
+             b("B1", "L2", 1, 0), rec("C", "L1", "2026-11-09", "2026-11-10", 200, channel="airbnb2")]
+    ow.sync_money(store, lambda lo, hi: [r for r in stays if lo <= r["check_out"] <= hi], NOW.date(), NOW)
+    got = {r["id"]: r for r in store.db.execute("SELECT * FROM owner_money")}
+    assert {k: ow.guessed(r) for k, r in got.items()} == {"A1": 0, "A2": 0, "A3": 0, "A0": 12, "B1": 12, "C": 0}
+    assert ow.channel_fee(got["A0"]) == ow.channel_fee(got["A1"]) == 32.43 and ow.channel_fee(got["C"]) == 0
+    # once Guesty has it, the guess is gone
+    stays[3]["channel_fee"] = 30
+    ow.sync_money(store, lambda lo, hi: [r for r in stays if lo <= r["check_out"] <= hi], NOW.date(), NOW)
+    assert ow.guessed(store.db.execute("SELECT * FROM owner_money WHERE id='A0'").fetchone()) == 0
