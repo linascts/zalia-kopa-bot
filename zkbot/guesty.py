@@ -404,6 +404,7 @@ def money_details(r: dict[str, Any]) -> dict[str, Any]:
             continue
         typ = str(it.get("normalType") or it.get("type") or "")
         items.append({"title": str(it.get("title") or it.get("name") or typ or "Kita")[:60], "amount": amount,
+                      "type": typ.upper()[:20],
                       "tax": bool(it.get("isTax")) or "TAX" in typ.upper()})
     payments = []
     for p in m.get("payments") or []:

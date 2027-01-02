@@ -2,17 +2,17 @@
 
 The app fills them from the same numbers the owners' pages use (see `owners`):
 
-  A arrival | B departure | C guests | D income before the channel's commission | E that commission |
-  F administration | G cleaning | H expenses (the sum of O to W) | I what is left | J payments |
-  K channel | L comments | M when Guesty was last read | N free notes | O to W expenses by kind, see `SPLIT` |
-  X what the other expenses were | Y (hidden) row ID
+  A arrival | B departure | C guests | D the order's income | E extra income (late check-out, pet...) |
+  F all income (D + E) | G what the channel keeps | H administration | I cleaning | J expenses (the sum of
+  Q to Y) | K what is left | L payments | M channel | N comments | O when Guesty was last read |
+  P free notes | Q to Y expenses by kind, see `SPLIT` | Z what the other expenses were | AA (hidden) row ID
 
 A stay belongs to the month (and year) of its check-in, like the owner's statement. Under each
-month there is a row with its totals. Column L starts with Guesty's reservation notes; what people
-write there is kept. So are whole rows added by hand (they have no ID in column Y). Everything else
+month there is a row with its totals. Column N starts with Guesty's reservation notes; what people
+write there is kept. So are whole rows added by hand (they have no ID in column AA). Everything else
 is overwritten.
 
-Columns N to X belong to people, the owner too: the app only moves what is there along with its row.
+Columns P to Z belong to people, the owner too: the app only moves what is there along with its row.
 Each month has a row for what is paid by the month (electricity, internet...). When a reservation is
 cancelled, what people wrote in its row moves to that one. The expenses entered in the app have rows
 of their own, which the app fills whole. Everything else is locked, so somebody the file is shared with as an editor can write only there.
@@ -43,34 +43,34 @@ from .guesty import PLATFORM_CHANNELS
 
 log = logging.getLogger("zkbot.sheets")
 
-SCRIPT_VERSION = 5      # must match VERSION in web/apps_script.gs
-OLDEST_SCRIPT = 3       # still fills the sheets right; an older one would write the columns wrong
-LAYOUT = 6              # raise it to have every file written again after a change of layout
+SCRIPT_VERSION = 6      # must match VERSION in web/apps_script.gs
+OLDEST_SCRIPT = 3       # still fills the sheets there are (before 6 it cannot make a new tab); an older one would write the columns wrong
+LAYOUT = 7              # raise it to have every file written again after a change of layout
 ROOT_NAME = "Žalia Kopa – savininkų lentelės"
 URL_RE = re.compile(r"https://script\.google\.com/(a/macros/[\w.-]+|macros)/s/[\w-]+/exec")
 MONTHS = ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis", "Liepa", "Rugpjūtis", "Rugsėjis",
           "Spalis", "Lapkritis", "Gruodis"]
 MONTHS_OF = ["Sausio", "Vasario", "Kovo", "Balandžio", "Gegužės", "Birželio", "Liepos", "Rugpjūčio", "Rugsėjo",
              "Spalio", "Lapkričio", "Gruodžio"]
-# The kinds of expenses people enter (columns O to W); what the last one was goes in column X.
+# The kinds of expenses people enter (columns Q to Y); what the last one was goes in column Z.
 SPLIT = ["Elektra", "Dujos", "Vanduo", "Šiukšlės", "Internetas + TV", "Administravimo", "Papildymai ir priemonės",
          "Guesty", "Kitos išlaidos"]
-COLS = 25
-CUT, SPENT, LEFT, COMMENT, FREE, ROW_ID = 4, 7, 8, 11, 13, 24     # columns E, H, I, L, N and Y
-KIND, WHAT = 14, 23             # columns O (the first kind of expenses) and X
-OPEN = "N2:X"           # where editors may write
-LOCK = "Pildo programėlė (6)"   # change it to have the locks, widths and hidden column set again
+COLS = 27
+ALL, CUT, SPENT, LEFT, COMMENT, FREE, ROW_ID = 5, 6, 9, 10, 13, 15, 26     # columns F, G, J, K, N, P and AA
+KIND, WHAT = 16, 25             # columns Q (the first kind of expenses) and Z
+OPEN = "P2:Z"           # where editors may write
+LOCK = "Pildo programėlė (7)"   # change it to have the locks, widths and hidden column set again
 EUR = '#,##0.00 "€"'
-FORMATS = ["", "", "0", *[EUR] * 6, "@", "@", "@", "yyyy-mm-dd hh:mm", "@", *[EUR] * 9, "@", "@"]   # A and B: see `date_format`
-WIDTHS = [130, 90, 65, 85, 85, 118, 70, 75, 85, 270, 90, 200, 118, 180, 70, 70, 70, 70, 85, 112, 88, 70, 75, 170, 60]
-WRAP = [10, 11, 12, 14, 24]          # long text goes on a new line
+FORMATS = ["", "", "0", *[EUR] * 8, "@", "@", "@", "yyyy-mm-dd hh:mm", "@", *[EUR] * 9, "@", "@"]   # A and B: see `date_format`
+WIDTHS = [130, 90, 65, 85, 90, 85, 85, 118, 70, 75, 85, 270, 90, 200, 118, 180, 70, 70, 70, 70, 85, 112, 88, 70, 75, 170, 60]
+WRAP = [12, 13, 14, 16, 26]          # long text goes on a new line
 WHITE, ASK, WRONG = "#ffffff", "#fffbea", "#ea9999"   # ASK: people write here; WRONG: not a number
 GUESS = "#d9d9d9"       # the channel's cut, where its commission had to be guessed
 LOOK = {   # background colours by kind of row, see `layout`
-    "h": ["#d9d9d9"] * 4 + ["#ea9999", "#93c47d", "#ffe599", "#f6b26b", "#9fc5e8", "#b6d7a8"] + ["#d9d9d9"] * 3 + ["#fff2cc"] + ["#f6b26b"] * 10 + ["#d9d9d9"],
-    "r": [WHITE] * 4 + ["#f4cccc", "#d9ead3", "#fff2cc", "#fce5cd", WHITE, "#eef6ea"] + [WHITE] * 3 + [ASK] * 11 + [WHITE],
-    "x": [WHITE] * 7 + ["#fce5cd"] + [WHITE] * 17,
-    "n": ["#f3f3f3"] * 7 + ["#fce5cd", "#f3f3f3"] + ["#f3f3f3"] * 4 + ["#fff2cc"] * 11 + [WHITE],
+    "h": ["#d9d9d9"] * 6 + ["#ea9999", "#93c47d", "#ffe599", "#f6b26b", "#9fc5e8", "#b6d7a8"] + ["#d9d9d9"] * 3 + ["#fff2cc"] + ["#f6b26b"] * 10 + ["#d9d9d9"],
+    "r": [WHITE] * 6 + ["#f4cccc", "#d9ead3", "#fff2cc", "#fce5cd", WHITE, "#eef6ea"] + [WHITE] * 3 + [ASK] * 11 + [WHITE],
+    "x": [WHITE] * 9 + ["#fce5cd"] + [WHITE] * 17,
+    "n": ["#f3f3f3"] * 9 + ["#fce5cd", "#f3f3f3"] + ["#f3f3f3"] * 4 + ["#fff2cc"] * 11 + [WHITE],
     "m": ["#f3f3f3"] * COLS,
     "t": ["#cfe2f3"] * COLS,
     "": [WHITE] * COLS,
@@ -78,7 +78,8 @@ LOOK = {   # background colours by kind of row, see `layout`
 # Tabs made before a column was added: where such a tab has its "ID" heading in column `col`, the
 # script inserts a column, so comments and everything people added move along with their columns.
 MIGRATE = [{"col": 13, "value": "ID", "before": 5}, {"col": 14, "value": "ID", "before": 14},
-           *({"col": c, "value": "ID", "before": c} for c in range(15, 25))]
+           *({"col": c, "value": "ID", "before": c} for c in range(15, 25)),
+           {"col": 25, "value": "ID", "before": 5}, {"col": 26, "value": "ID", "before": 5}]
 ACCESS = {"": "Nerodyti savininkui",
           "link": "Rodyti: atidaro kiekvienas, kas turi nuorodą (tik peržiūra)",
           "drive": "Rodyti: prieigą savininkui suteikiu pats Google Drive (Editor gali rašyti tik išlaidas ir pastabas)"}
@@ -217,7 +218,7 @@ def is_date(v) -> bool:
 
 
 def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms) -> list[dict]:
-    """The year's rows of one apartment: {id, day, cells A..X, with None for H and I (formulas)}."""
+    """The year's rows of one apartment: {id, day, cells A..Z, with None for F, J and K (formulas)}."""
     marks = ",".join("?" * len(ids))
     span = (f"{year}-01-01", f"{year + 1}-01-01")
     out = []
@@ -230,7 +231,7 @@ def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms
         ci = date.fromisoformat(r["check_in"])
         out.append({"id": f"g:{r['id']}", "day": ci, "guess": bool(f["channel_fee"] and ow.guessed(r)), "cells": [
             serial(ci), serial(date.fromisoformat(r["check_out"])), r["guests"] or r["stay_guests"] or "",
-            round(f["gross"], 2), round(f["channel_fee"], 2), round(f["fee"], 2), round(f["cleaning"], 2), None, None,
+            round(f["gross"] - f["extra"], 2), f["extra"] or "", None, round(f["channel_fee"], 2), round(f["fee"], 2), round(f["cleaning"], 2), None, None,
             payments_text(r), ow.channel_name(r["channel"]), plain(r["notes"] or ""),
             serial(datetime.fromisoformat(r["updated_at"])), "", *[""] * 10]})
     for r in db.execute(f"""SELECT * FROM owner_expenses WHERE listing_id IN ({marks}) AND day >= ? AND day < ?""",
@@ -239,13 +240,14 @@ def apartment_rows(db: sqlite3.Connection, ids: set[str], year: int, t: ow.Terms
         split: list = [""] * 10
         split[SPLIT.index("Papildymai ir priemonės" if r["category"] == "priemones" else "Kitos išlaidos")] = round(r["amount"], 2)
         out.append({"id": f"e:{r['id']}", "day": day, "cells": [
-            serial(day), "", "", "", "", "", "", None, None, "", "",
+            serial(day), *[""] * 8, None, None, "", "",
             plain(r["description"] or ow.CATEGORIES.get(r["category"], "Kita")), "", "", *split]})
     return sorted(out, key=lambda x: (x["day"], x["id"]))
 
 
 def header(t: ow.Terms) -> list[str]:
-    return ["Atvykimo data", "Išvykimo data", "Žmonių skaičius", "Pajamos (prieš OTA)", "Sumokėta platformai",
+    return ["Atvykimo data", "Išvykimo data", "Žmonių skaičius", "Užsakymo pajamos", "Papildomos pajamos",
+            "Visos pajamos", "Sumokėta platformai",
             f"Administravimas ({t.fee_pct:g} %)".replace(".", ","), "Valymo kaina", "Išlaidos", "Liko", "Apmokėjimai",
             "Užsakymo kanalas", "Komentarai", "Atnaujinta (iš Guesty)", "Laisvos pastabos", *SPLIT,
             "Kitų išlaidų komentarai", "ID"]
@@ -297,7 +299,8 @@ def comment(note: str, before: str, cell) -> object:
 
 def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes: dict[str, str] | None = None,
            shown: list[int] | None = None) -> dict:
-    """The whole tab: {values, formats, colors, bold}. `existing` is what the tab holds now: comments
+    """The whole tab: {values, formats, colors, bold}, and `typed`, the expenses people entered:
+    [(row ID, month, kind, what it was, amount)]. `existing` is what the tab holds now: comments
     and rows written by people are carried over. `notes`: see `sheet_notes`; `shown`: see `months_shown`."""
     if (not any(len(r) > ROW_ID and r[ROW_ID] for r in existing)
             and any(re.match(r"[getm]:", str(c)) for r in existing for c in r)):
@@ -305,7 +308,7 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes
     comments: dict[str, object] = {}
     free: dict[str, object] = {}
     months: dict[int, list[tuple]] = {}
-    split: dict[str, list] = {}       # row ID: what people entered in columns O to X
+    split: dict[str, list] = {}       # row ID: what people entered in columns Q to Z
     for m in shown or []:
         months.setdefault(m, [])
     for r in rows:
@@ -344,6 +347,8 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes
                 month = min(int(rid[2:]) + 1, 12)   # what stands below a total belongs to the next month
             continue
         cells[LEFT] = None
+        if is_number(cells[ALL]) and cells[ALL] and cells[3] in ("", None) and cells[4] in ("", None):
+            cells[3] = cells[ALL]                # a person gave only the sum
         cells[KIND:WHAT] = map(amount, cells[KIND:WHAT])
         if above.startswith("t:") and all(c in ("", None) for c in cells[:FREE]):   # on an empty line
             free[above] = joined(free[above], cells[FREE])
@@ -358,17 +363,20 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes
                 cells[SPENT] = None
             months.setdefault(month_of(at, month), []).append((at if is_date(at) else 1e9, {"id": "", "cells": cells[:ROW_ID]}))
     values: list[list] = [header(t)]
+    typed: list[tuple] = []
     kinds = ["h"]   # h header, r stay, x expense, m by hand, n the month's expenses, t total, '' blank
     for m in sorted(months):
         first = len(values) + 1
-        own = {"id": f"m:{m}", "cells": [f"{MONTHS_OF[m - 1]} išlaidos", *[""] * 6, None, None, *[""] * 15]}
+        own = {"id": f"m:{m}", "cells": [f"{MONTHS_OF[m - 1]} išlaidos", *[""] * 8, None, None, *[""] * 15]}
         for _, r in [*sorted(months[m], key=lambda x: x[0]), (0, own)]:
             n = len(values) + 1
             spent = r["cells"][SPENT] is None
             c = [plain(v) if isinstance(v, str) else "" if v is None else v for v in r["cells"]]
-            c[LEFT] = f"=D{n}-E{n}-F{n}-G{n}-H{n}"
+            c[LEFT] = f"=F{n}-G{n}-H{n}-I{n}-J{n}"
+            if r["id"][:1] in ("g", ""):
+                c[ALL] = f"=D{n}+E{n}"
             if spent:
-                c[SPENT] = f"=SUM(O{n}:W{n})"
+                c[SPENT] = f"=SUM(Q{n}:Y{n})"
             if r["id"] in split and not r["id"].startswith("e:"):
                 c[KIND:ROW_ID] = split[r["id"]]
             if r["id"] in free:
@@ -378,13 +386,18 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes
                 if r["id"].startswith("g:"):
                     k = comment(c[COMMENT], (notes or {}).get(r["id"], ""), k)
                 c[COMMENT] = plain(k) if isinstance(k, str) else k
+            if not r["id"].startswith("e:"):     # those are the app's own
+                typed += [(r["id"], m, SPLIT[i], str(c[WHAT]).strip() if i == len(SPLIT) - 1 else "", v)
+                          for i, v in enumerate(c[KIND:WHAT]) if is_number(v) and v]
+                if is_number(c[SPENT]) and c[SPENT]:
+                    typed.append((r["id"], m, SPLIT[-1], str(c[COMMENT]).strip(), c[SPENT]))
             values.append(c + [r["id"]])
             kinds.append({"g": "r", "e": "x", "m": "n"}.get(r["id"][:1], "m"))
         last, tid = len(values), f"t:{m}"
         k = comments.get(tid, "")
-        values.append([f"{MONTHS[m - 1]} iš viso", "", "", *(f"=SUM({c}{first}:{c}{last})" for c in "DEFGHI"), "", "",
+        values.append([f"{MONTHS[m - 1]} iš viso", "", "", *(f"=SUM({c}{first}:{c}{last})" for c in "DEFGHIJK"), "", "",
                        plain(k) if isinstance(k, str) else k, "", kept(free.get(tid, "")),
-                       *(f"=SUM({c}{first}:{c}{last})" for c in "OPQRSTUVW"), "", tid])
+                       *(f"=SUM({c}{first}:{c}{last})" for c in "QRSTUVWXY"), "", tid])
         kinds.append("t")
         values.append([""] * COLS)
         kinds.append("")
@@ -400,7 +413,7 @@ def layout(rows: list[dict], year: int, t: ow.Terms, existing: list[list], notes
         if row[ROW_ID] in guesses:
             look[CUT] = GUESS
     return {"values": values, "formats": formats, "colors": colors,
-            "bold": [k in ("h", "t") for k in kinds]}
+            "bold": [k in ("h", "t") for k in kinds], "typed": typed}
 
 
 # ---- filling them -------------------------------------------------------------------------
@@ -519,10 +532,14 @@ def _write(store, call: Script, p, year: int, tabs: list[dict], file_id: str, di
         notes = dict(db.execute("SELECT row_id, note FROM sheet_notes WHERE file_id=?", (file_id,)).fetchall())
         out = [{"key": x["key"], "digest": got["tabs"][x["key"]]["digest"],
                 **layout(x["rows"], year, x["t"], got["tabs"][x["key"]]["rows"], notes, x["months"])} for x in tabs]
+        typed = [(x["key"], *e) for x in out for e in x.pop("typed")]
         # The script refuses if somebody typed in the file since it was read: then read it again.
         if not call("write", file=file_id, tabs=out, cols=COLS, wrap=WRAP).get("changed"):
             db.execute("UPDATE sheet_files SET hash=?, synced_at=? WHERE person_id=? AND year=?",
                        (digest, now.strftime("%Y-%m-%d %H:%M"), p["id"], year))
+            db.execute("DELETE FROM sheet_expenses WHERE person_id=? AND month LIKE ?", (p["id"], f"{year}-%"))
+            db.executemany("INSERT INTO sheet_expenses VALUES (?,?,?,?,?,?,?)",
+                           [(p["id"], lid, f"{year}-{m:02}-01", rid, kind, what, v) for lid, rid, m, kind, what, v in typed])
             db.execute("DELETE FROM sheet_notes WHERE file_id=?", (file_id,))
             db.executemany("INSERT INTO sheet_notes VALUES (?,?,?)",
                            [(file_id, r["id"], r["cells"][COMMENT]) for x in tabs for r in x["rows"]

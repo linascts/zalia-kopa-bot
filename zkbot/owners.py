@@ -10,12 +10,13 @@ Everything else is ours:
 
 How a month is worked out (the same for every page and the export):
 
-  Gross             = what guests paid for the stay, VAT included, without the city tax
+  Gross             = what guests paid for the stay, VAT included, without the city tax; a part of it is
+                      extra income, such as a late check-out or a pet (see `extra_income`)
   Channel fees      = what Airbnb / Booking.com keep, their VAT included (see `channel_fee`)
   Income            = what the channel leaves us, taxes excluded         (= Gross - Channel fees)
   Cleaning          = fixed price per cleaning if set, else the guest's cleaning fee
   Administration    = fee % of Gross: before the channels take their commission
-  Expenses          = entered by the team for that month
+  Expenses          = entered by the team for that month, and those typed in the owner's Google Sheet
   Owner keeps       = Income - Cleaning - Administration - Expenses
 
 Income is spread over the nights (a stay over the month end counts in both months, like
@@ -26,6 +27,7 @@ admin cancelled that reservation's cleaning job.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -80,6 +82,15 @@ def setup(db: sqlite3.Connection) -> None:
             id TEXT PRIMARY KEY,                       -- the reservation
             payments TEXT NOT NULL,                    -- its payments when the notes were read
             notes TEXT NOT NULL                        -- [{amount, date, note}], JSON
+        );
+        CREATE TABLE IF NOT EXISTS sheet_expenses (    -- what people typed in an owner's Google Sheet, see `sheets`
+            person_id INTEGER NOT NULL,                -- whose sheet: an apartment's owners each have their own
+            listing_id TEXT NOT NULL,
+            month TEXT NOT NULL,                       -- its first day
+            row_id TEXT NOT NULL,                      -- 'g:<reservation>', or 'm:<month>' or '' for the month
+            kind TEXT NOT NULL,
+            note TEXT NOT NULL DEFAULT '',
+            amount REAL NOT NULL
         );
         CREATE TABLE IF NOT EXISTS property_owners (
             listing_id TEXT NOT NULL,                  -- the apartment's (canonical) listing
@@ -168,7 +179,7 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
 MONEY_PAST_DAYS = 70        # regular refresh: changes after check-out (refunds, adjustments)
 MONEY_FUTURE_DAYS = 400     # and everything already booked
 MONEY_BACKFILL_DAYS = 760   # the first time: two years back, for last-year comparisons
-BACKFILL = "4"              # raise it to have those two years read again, after a change in what is stored
+BACKFILL = "5"              # raise it to have those two years read again, after a change in what is stored
 
 
 def money_window(store, today: date) -> tuple[date, date]:
@@ -316,6 +327,16 @@ BOOKING_STATUS = {"laukia": "Laukia patvirtinimo", "patvirtinta": "Patvirtinta",
 ACTIVE_BOOKING = ("laukia", "patvirtinta")
 
 
+def sheet_expenses(db: sqlite3.Connection, person_id: int | None, listing_ids, first: date, nxt: date) -> list[sqlite3.Row]:
+    """What was typed in this owner's Google Sheet, as it was when the app last filled it."""
+    ids = list(listing_ids)
+    if person_id is None or not ids:
+        return []
+    return db.execute(f"""SELECT * FROM sheet_expenses WHERE person_id=? AND listing_id IN ({",".join("?" * len(ids))})
+                          AND month >= ? AND month < ? ORDER BY month, row_id""",
+                      (person_id, *ids, first.isoformat(), nxt.isoformat())).fetchall()
+
+
 def bookings(db: sqlite3.Connection, listing_ids: set[str] | None, lo: date, hi: date,
              active_only: bool = True) -> list[sqlite3.Row]:
     q, a = "SELECT * FROM owner_bookings WHERE end > ? AND start < ?", [lo.isoformat(), hi.isoformat()]
@@ -381,6 +402,7 @@ class Month:
     prior_accommodation: float = 0.0
     stays: int = 0
     gross: float = 0.0
+    extra: float = 0.0       # the part of gross that is extra income
     channel_fees: float = 0.0
     income: float = 0.0
     accommodation: float = 0.0
@@ -445,7 +467,7 @@ class Month:
         return MONTHS_SHORT[self.first.month - 1]
 
     def add(self, o: "Month") -> None:
-        for k in ("nights", "sold_nights", "prior_nights", "prior_income", "prior_accommodation", "stays", "gross", "channel_fees", "income", "accommodation", "cleanings", "cleaning",
+        for k in ("nights", "sold_nights", "prior_nights", "prior_income", "prior_accommodation", "stays", "gross", "extra", "channel_fees", "income", "accommodation", "cleanings", "cleaning",
                   "admin_fee", "expenses"):
             setattr(self, k, getattr(self, k) + getattr(o, k))
         for ch, v in o.channels.items():
@@ -490,6 +512,30 @@ def paid_to_us(r) -> float:
     return sum(p.get("amount") or 0 for p in payments(r) if p.get("kind") in ("pavedimas", "grynais"))
 
 
+EXTRA = {"AFE", "AFED", "PF", "ARC"}     # Guesty's invoice lines: additional fee (and its deduction), pet, Airbnb's Resolution Center
+NOT_EXTRA = {"AF", "AFD", "AFA", "AFO", "CF", "CFE", "CM", "PCM", "CO", "EPF", "GCD", "LOSD", "PRO", "AFWD", "AFMD", "MAR",
+             "MARD", "SDC", "TAXD"}
+
+
+def extra_income(r) -> float:
+    """The part of a stay's price beyond the nights and the cleaning: late check-out, early check-in, a pet..."""
+    try:
+        items = json.loads((r["details"] if "details" in r.keys() else "") or "{}").get("items") or []
+    except (ValueError, AttributeError, TypeError):
+        return 0.0
+    total = 0.0
+    for it in items:
+        if not isinstance(it, dict) or it.get("tax") or it.get("type") in NOT_EXTRA:
+            continue
+        title = str(it.get("title") or "")
+        if re.search(r"clean|valym", title, re.I):
+            continue
+        # a line of a kind we don't know: by its name
+        if it.get("type") in EXTRA or re.search(r"late|early|\bpet|v[ėe]lyv|ankst|šun|gyv[ūu]n|kompensac", title, re.I):
+            total += it.get("amount") or 0
+    return round(min(max(total, 0.0), max(r["payout"] - r["taxes"], 0.0)), 2)
+
+
 def channel_fee(r) -> float:
     """What the channel keeps of a stay. Airbnb's fee in Guesty is whole; Booking.com's lacks a part."""
     if channel_name(r["channel"]) != "Booking.com":
@@ -515,7 +561,7 @@ def stay_figures(r, t: "Terms", no_cleaning: bool = False) -> dict:
     gross, income = stay_income(r)
     cleaning = 0.0 if no_cleaning else t.cleaning_price if t.cleaning_price is not None else r["cleaning_fee"]
     fee = max(t.fee_pct / 100 * gross, 0.0)
-    return {"gross": gross, "channel_fee": channel_fee(r), "income": income, "cleaning": cleaning, "fee": fee,
+    return {"gross": gross, "extra": extra_income(r), "channel_fee": channel_fee(r), "income": income, "cleaning": cleaning, "fee": fee,
             "net": income - cleaning - fee}
 
 
@@ -554,8 +600,10 @@ MONEY_BY_CHECK_IN = True
 
 
 def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, count: int,
-           all_terms: dict[str, Terms] | None = None, by_check_in: bool | None = None) -> list[Month]:
-    """Month by month from `first` for the given apartments: {canonical listing ID: all its listing IDs}."""
+           all_terms: dict[str, Terms] | None = None, by_check_in: bool | None = None,
+           person_id: int | None = None) -> list[Month]:
+    """Month by month from `first` for the given apartments: {canonical listing ID: all its listing IDs}.
+    With `person_id`, the expenses typed in that owner's Google Sheet count too."""
     all_terms = terms(db) if all_terms is None else all_terms
     by_check_in = MONEY_BY_CHECK_IN if by_check_in is None else by_check_in
     out = [Month(add_months(first, i), apartments=len(units)) for i in range(count)]
@@ -572,6 +620,7 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
     def money(m: Month, r, t: Terms, share: float, nights: int, gross: float, income: float) -> None:
         m.sold_nights += nights
         m.gross += gross * share
+        m.extra += extra_income(r) * share
         m.channel_fees += channel_fee(r) * share
         m.income += income * share
         m.accommodation += r["accommodation"] * share
@@ -616,6 +665,8 @@ def months(db: sqlite3.Connection, units: dict[str, set[str]], first: date, coun
     for r in db.execute(f"""SELECT listing_id, day, amount FROM owner_expenses WHERE listing_id IN ({marks})
                             AND day >= ? AND day < ?""", (*canon, lo.isoformat(), hi.isoformat())):
         by_first[month_start(date.fromisoformat(r["day"]))].expenses += r["amount"]
+    for r in sheet_expenses(db, person_id, canon, lo, hi):
+        by_first[date.fromisoformat(r["month"])].expenses += r["amount"]
     for m in out:
         m.admin_fee = max(m.admin_fee, 0.0)
     return out

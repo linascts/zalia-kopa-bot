@@ -17,10 +17,13 @@
   <div class="os-top"><b>{{ r.ci.strftime("%m-%d") }} – {{ r.co.strftime("%m-%d") }}</b><span>{{ r.nights }} nakv. · {{ r.channel }}{% if r.pay %} · {{ PAY_KINDS[r.pay]|lower }}{% endif %}</span>{% if r.now %}<i class="pill p-vyksta">Gyvena dabar</i>{% elif r.future %}<i class="pill p-plan">Būsima</i>{% endif %}</div>
   {% if aps|length > 1 %}<div class="muted small">{{ r.apt|short }}</div>{% endif %}
   <div class="os-grid">
-    <span>Svečias sumokėjo</span><b>{{ eur(r.gross) }}</b>
-    <span>Po kanalo komisinių</span><b>{{ eur(r.income) }}</b>
+    <span>Užsakymo pajamos</span><b>{{ eur(r.gross - r.extra) }}</b>
+    {% if r.extra %}<span>Papildomos pajamos</span><b>{{ eur(r.extra) }}</b>
+    <span>Visos pajamos</span><b>{{ eur(r.gross) }}</b>{% endif %}
+    <span>Sumokėta platformai</span><b>{{ eur(-r.channel_fee) }}</b>
     <span>Valymas{% if r.no_cleaning %} <span class="muted">(nebuvo, atšauktas)</span>{% endif %}</span><b>{{ eur(-r.cleaning) }}</b>
     <span>Administravimas</span><b>{{ eur(-r.fee) }}</b>
+    {% if r.spent %}<span>Išlaidos</span><b>{{ eur(-r.spent) }}</b>{% endif %}
     <span class="os-net">Jums</span><b class="os-net">{{ eur(r.net) }}</b>
   </div>
   {% if r.lines or r.payments or r.taxes %}
@@ -42,8 +45,8 @@
 {% if rows %}
 <section class="card">
   <div class="row"><span>Iš viso nakvynių</span><b>{{ tot.nights }}</b></div>
-  <div class="row"><span>Svečiai sumokėjo</span><b>{{ eur(tot.gross) }}</b></div>
-  <div class="row"><span>Jums (prieš kitas išlaidas)</span><b class="own-strong">{{ eur(tot.net) }}</b></div>
+  <div class="row"><span>Visos pajamos</span><b>{{ eur(tot.gross) }}</b></div>
+  <div class="row"><span>Jums (prieš mėnesio išlaidas)</span><b class="own-strong">{{ eur(tot.net) }}</b></div>
 </section>
 <p class="muted small own-note">Kitos mėnesio išlaidos (priemonės, remontas) matomos skiltyje Apžvalga.</p>
 {% endif %}
