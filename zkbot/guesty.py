@@ -342,9 +342,8 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
         return None
     if str(r.get("source") or "").lower() in ("owner", "owner-guest"):
         return None  # the owner's own stays earn nothing; they are shown in the calendar instead
-    channel_fee = m.get("hostServiceFeeIncTax")
-    if channel_fee in (None, ""):
-        channel_fee = m.get("hostServiceFee")
+    # Guesty breaks the commission down with its tax only for newer reservations: an older one can have 0 there
+    channel_fee = _num(m.get("hostServiceFeeIncTax")) or _num(m.get("hostServiceFee"))
     acc = m.get("fareAccommodationAdjusted")
     if acc in (None, ""):
         acc = m.get("fareAccommodation")
@@ -354,7 +353,7 @@ def money_record(r: dict[str, Any]) -> dict[str, Any] | None:
         "channel": str(r.get("source") or (r.get("integration") or {}).get("platform") or ""),
         "currency": str(m.get("currency") or "EUR"),
         "accommodation": _num(acc), "cleaning_fee": _num(m.get("fareCleaning")),
-        "payout": _num(m.get("hostPayout")), "channel_fee": _num(channel_fee), "taxes": max(_num(m.get("totalTaxes")) - included_vat(m), 0.0),
+        "payout": _num(m.get("hostPayout")), "channel_fee": channel_fee, "taxes": max(_num(m.get("totalTaxes")) - included_vat(m), 0.0),
         "guests": int(_num(r.get("guestsCount"))) or sum(
             _count(r, k) for k in ("numberOfAdults", "numberOfChildren", "numberOfInfants")),
         "pay": payment_kind(r),

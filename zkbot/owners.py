@@ -154,7 +154,7 @@ def save_money(db: sqlite3.Connection, records: list[dict], checkout_from: date,
 MONEY_PAST_DAYS = 70        # regular refresh: changes after check-out (refunds, adjustments)
 MONEY_FUTURE_DAYS = 400     # and everything already booked
 MONEY_BACKFILL_DAYS = 760   # the first time: two years back, for last-year comparisons
-BACKFILL = "2"              # raise it to have those two years read again, after a change in what is stored
+BACKFILL = "3"              # raise it to have those two years read again, after a change in what is stored
 
 
 def money_window(store, today: date) -> tuple[date, date]:

@@ -553,3 +553,14 @@ def test_vat_in_the_price_is_income_and_the_city_tax_is_not():
     assert round(stay({"title": "Taxes", "normalType": "VAT", "amount": 50.33, "isTax": True}, city)["gross"], 2) == 290
     assert round(stay({"title": "PVM 21 %", "amount": 50.33, "isTax": True}, city)["gross"], 2) == 290
     assert round(stay({"title": "Private transfer", "amount": 0}, city)["gross"], 2) == 239.67
+
+
+def test_commission_of_an_older_reservation_without_its_tax_breakdown():
+    def fee(**money):
+        return money_record({"_id": "R", "listingId": "L1", "checkInDateLocalized": "2026-11-29",
+                             "checkOutDateLocalized": "2026-12-01", "source": "Booking.com",
+                             "money": {"hostPayout": 200, **money}})["channel_fee"]
+    assert fee(hostServiceFeeIncTax=0, hostServiceFee=24) == 24
+    assert fee(hostServiceFeeIncTax=29.04, hostServiceFee=24) == 29.04
+    assert fee(hostServiceFee=24) == 24
+    assert fee(hostServiceFeeIncTax=0, hostServiceFee=0) == 0
