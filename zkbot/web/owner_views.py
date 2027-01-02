@@ -637,7 +637,7 @@ def register(app: FastAPI, h: SimpleNamespace) -> None:
                   for o in S.cleaners(include_inactive=True) if is_owner(o)]
         root = S.meta("sheets_root")
         return render("admin_sheets.html", page="owners", url=sheets.script_url(S), script=script, people=people,
-                      ACCESS=sheets.ACCESS, synced=S.meta("sheets_sync"), error=S.meta("sheets_error"),
+                      ACCESS=sheets.ACCESS, synced=S.meta("sheets_sync"), error=S.meta("sheets_error"), notes_error=S.meta("payment_notes_error"),
                       old_script=S.meta("sheets_old_script"), ok=ok,
                       klaida=klaida, root=f"https://drive.google.com/drive/folders/{root}" if root else "")
 
